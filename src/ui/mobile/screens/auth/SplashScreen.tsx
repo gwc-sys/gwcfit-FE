@@ -589,6 +589,6 @@ const createStyles = (colors: any, isDark: boolean) =>
     inactiveDotCircle: {
       width: 5,
       height: 4,
-      backgroundColor: isDark ? "#2C2C2E" : "#D1D1D6",
+      backgroundColor: isDark ? "rgba(255,255,255,0.22)" : "rgba(0,0,0,0.18)",
     },
   });

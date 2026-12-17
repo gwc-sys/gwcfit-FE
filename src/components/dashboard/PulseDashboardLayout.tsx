@@ -31,12 +31,17 @@ import { useLogout } from "../../hooks/useAuthActions";
 import { requestLogoutConfirmation } from "../../utils/logoutConfirmation";
 import { useNotificationDelivery } from "../../services/notificationDelivery";
 import { notificationsApi } from "../../services/api/notifications";
+import { membersApi } from "../../services/api/members";
 import { Screen } from "../Screen";
 import { useMyGym } from "../../hooks/useOperations";
 import { showAlert } from "../../utils/appAlert";
-import { usersApi } from "../../services/api/operations";
+import { memberInquiriesApi, usersApi } from "../../services/api/operations";
 
 const shownPlatformPaymentAlerts = new Set<string>();
+
+// Navigation screens remount when an owner chooses a section. Keep this UI
+// preference outside an individual screen so the collapsed rail stays intact.
+let gymOwnerWebMenuVisible = true;
 
 export type PulseNavItem = {
   label: string;
@@ -50,12 +55,12 @@ type PulseDashboardLayoutProps = {
   activeLabel?: string;
   navItems?: PulseNavItem[];
   roleLabel?: string;
+  hideDefaultHeader?: boolean;
   contentStyle?: StyleProp<ViewStyle>;
   refreshControl?: ReactElement<RefreshControlProps>;
   accountMenuRequest?: number;
   trainerSearchValue?: string;
   onTrainerSearchChange?: (value: string) => void;
-  hideDefaultHeader?: boolean;
 };
 
 type PulseDashboardHeaderProps = {
@@ -68,7 +73,22 @@ type PulseDashboardHeaderProps = {
   notificationBadge?: string;
 };
 
-const baseNavItems: PulseNavItem[] = [
+const trainerNavItems: PulseNavItem[] = [
+  {
+    label: "Dashboard",
+    icon: "grid-outline",
+    route: "AppTabs",
+    params: { screen: "Dashboard" },
+  },
+  { label: "Clients", icon: "people-outline", route: "MemberList" },
+  { label: "Workouts", icon: "barbell-outline", route: "WorkoutPlans" },
+  { label: "Diets", icon: "nutrition-outline", route: "DietPlans" },
+  { label: "Attendance", icon: "calendar-outline", route: "Attendance" },
+  { label: "Messages", icon: "chatbubbles-outline", route: "Notifications" },
+  { label: "Account", icon: "person-circle-outline", route: "Profile" },
+];
+
+const ownerNavItems: PulseNavItem[] = [
   {
     label: "Dashboard",
     icon: "grid-outline",
@@ -76,29 +96,10 @@ const baseNavItems: PulseNavItem[] = [
     params: { screen: "Dashboard" },
   },
   { label: "Members", icon: "people-outline", route: "MemberList" },
-  { label: "Workouts", icon: "barbell-outline", route: "WorkoutPlans" },
-  { label: "Diets", icon: "nutrition-outline", route: "DietPlans" },
-  { label: "Messages", icon: "chatbubbles-outline", route: "Notifications" },
-  { label: "Reports", icon: "analytics-outline", route: "Reports" },
-  {
-    label: "Goals",
-    icon: "flag-outline",
-    route: "FeaturePlaceholder",
-    params: { title: "Goals", message: "Goal tracking is coming soon." },
-  },
-];
-
-const ownerNavItems: PulseNavItem[] = [
-  {
-    label: "Dashboard",
-    icon: "stats-chart-outline",
-    route: "AppTabs",
-    params: { screen: "Dashboard" },
-  },
-  { label: "Members", icon: "people-outline", route: "MemberList" },
   { label: "Trainers", icon: "barbell-outline", route: "Trainers" },
-  { label: "Receptionists", icon: "shield-outline", route: "Staff" },
-  { label: "Invitations", icon: "person-add-outline", route: "Invitations" },
+  { label: "Staff", icon: "person-add-outline", route: "Staff" },
+  { label: "Invitations", icon: "mail-outline", route: "Invitations" },
+  { label: "Inquiries", icon: "chatbox-ellipses-outline", route: "Inquiries" },
   { label: "Attendance", icon: "calendar-outline", route: "Attendance" },
   { label: "Workouts", icon: "pulse-outline", route: "WorkoutPlans" },
   { label: "Nutrition", icon: "restaurant-outline", route: "DietPlans" },
@@ -115,47 +116,21 @@ const ownerNavItems: PulseNavItem[] = [
 // route registration and permission/business rules remain unchanged.
 const receptionistNavItems: PulseNavItem[] = ownerNavItems.filter(
   ({ label }) =>
-    !["Receptionists", "Workouts", "Nutrition", "Messages", "Reports"].includes(
+    !["Staff", "Receptionists", "Workouts", "Nutrition", "Messages", "Reports"].includes(
       label,
     ),
 );
 
-const platformNavItems: PulseNavItem[] = [
-  {
-    label: "Overview",
-    icon: "grid-outline",
-    route: "AppTabs",
-    params: { screen: "Dashboard" },
-  },
-  { label: "Gyms", icon: "business-outline", route: "ManageGyms" },
-  { label: "Invitations", icon: "ticket-outline", route: "Invitations" },
-  { label: "Members", icon: "people-outline", route: "MemberList" },
-  { label: "Staff", icon: "person-outline", route: "Staff" },
-  {
-    label: "Membership plans",
-    icon: "pricetag-outline",
-    route: "MembershipPlans",
-  },
-  { label: "Payments", icon: "card-outline", route: "Payments" },
-  { label: "Reports", icon: "analytics-outline", route: "Reports" },
-  { label: "Settings", icon: "settings-outline", route: "Settings" },
-  { label: "Account", icon: "person-circle-outline", route: "Profile" },
-];
-
 function getNavItems(role?: string) {
-  if (role === "super_admin") {
-    return platformNavItems;
-  }
-
   if (role === "receptionist") {
     return receptionistNavItems;
   }
 
-  if (role === "gym_owner" || role === "sub_admin" || role === "receptionist") {
+  if (role === "gym_owner") {
     return ownerNavItems;
   }
 
-  return baseNavItems;
+  return trainerNavItems;
 }
 
 function firstName(name?: string | null) {
@@ -176,12 +151,12 @@ export function usePulseDashboardLayoutPresentation({
   activeLabel = "Dashboard",
   navItems,
   roleLabel,
+  hideDefaultHeader = false,
   contentStyle,
   refreshControl,
   accountMenuRequest = 0,
   trainerSearchValue,
   onTrainerSearchChange,
-  hideDefaultHeader = false,
 }: PulseDashboardLayoutProps) {
   const navigation = useNavigation<any>();
   const { colors, isDark, toggleColorScheme } = useAppTheme();
@@ -192,10 +167,17 @@ export function usePulseDashboardLayoutPresentation({
   const sidebarItems = navItems ?? getNavItems(user?.role);
   const resolvedRoleLabel =
     roleLabel ?? (user?.role ? formatRole(user.role) : "Trainer");
-  // Keep behavior tied to the permission-bearing role, not a translated label.
-  // Labels can change per locale or product wording without changing access.
-  const isPlatformAdmin = user?.role === "super_admin";
   const isGymOwner = user?.role === "gym_owner";
+  const isReceptionist = user?.role === "receptionist";
+  const useWorkspaceShell = isGymOwner || isReceptionist;
+  const workspaceMembersQuery = useQuery({
+    queryKey: ["members", "dashboard"],
+    queryFn: () => membersApi.list({ limit: 200 }),
+    enabled: useWorkspaceShell && Boolean(user?.gym_id),
+    staleTime: 60_000,
+    retry: false,
+  });
+  const workspaceMembers = workspaceMembersQuery.data ?? [];
   const myGymQuery = useMyGym(Boolean(user?.gym_id));
   useEffect(() => {
     if (myGymQuery.data?.name && user?.gym_id === myGymQuery.data.id && user.gym_name !== myGymQuery.data.name) {
@@ -205,20 +187,30 @@ export function usePulseDashboardLayoutPresentation({
   const savedGymName = myGymQuery.data?.name?.trim() || user?.gym_name?.trim() || "your gym";
   const paymentGraceEndsAt = myGymQuery.data?.settings?.payment_grace_ends_at;
   const isTrainer = user?.role === "trainer";
-  const userName = user?.full_name ?? "John Trainer";
+  const userName = user?.full_name?.trim() || "Account";
+  const showTrainerSearch = Boolean(onTrainerSearchChange);
   const notificationQuery = useQuery({
     queryKey: ["notifications", "unread-count", user?.id, user?.gym_id, user?.role],
     queryFn: ({ signal }) => notificationsApi.unreadCount(signal),
     enabled: Boolean(user),
+    staleTime: 60_000,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
     refetchInterval: 60000,
-    refetchIntervalInBackground: true,
+    refetchIntervalInBackground: false,
     retry: false,
   });
   const unreadNotificationCount = notificationQuery.data ?? 0;
   useNotificationDelivery(navigation, user?.id, unreadNotificationCount);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [localTrainerSearch, setLocalTrainerSearch] = useState("");
-  const [webMenuVisible, setWebMenuVisible] = useState(true);
+  const [webMenuVisible, setWebMenuVisibleState] = useState(
+    () => gymOwnerWebMenuVisible,
+  );
+  const setWebMenuVisible = (visible: boolean) => {
+    gymOwnerWebMenuVisible = visible;
+    setWebMenuVisibleState(visible);
+  };
   const logout = useLogout();
   const styles = useMemo(
     () => createStyles(colors, width, height, insets.bottom),
@@ -268,7 +260,7 @@ export function usePulseDashboardLayoutPresentation({
     );
   }, [isGymOwner, paymentGraceEndsAt, user?.id]);
 
-  return { kind: "view1" as const, props: { hideDefaultHeader, paymentGraceEndsAt, savedGymName, styles, contentStyle, refreshControl, isDesktop, isTrainer, isGymOwner, GymOwnerSidebar, activeLabel, navigation, isPlatformAdmin, colors, resolvedRoleLabel, sidebarItems, setAccountMenuOpen, userName, MobileBrandButton, firstName, ownerDate, unreadNotificationCount, resolvedTrainerSearch, setResolvedTrainerSearch, trainerDate, children, accountMenuOpen, user, OwnerAccountItem, isDark, toggleColorScheme, logout, webMenuVisible, setWebMenuVisible } };
+  return { kind: "view1" as const, props: { hideDefaultHeader, paymentGraceEndsAt, savedGymName, styles, contentStyle, refreshControl, isDesktop, isTrainer, isGymOwner, isReceptionist, workspaceMembers, GymOwnerSidebar, activeLabel, navigation, colors, resolvedRoleLabel, sidebarItems, setAccountMenuOpen, userName, MobileBrandButton, firstName, ownerDate, unreadNotificationCount, showTrainerSearch, resolvedTrainerSearch, setResolvedTrainerSearch, trainerDate, children, accountMenuOpen, user, OwnerAccountItem, isDark, toggleColorScheme, logout, webMenuVisible, setWebMenuVisible } };
 }
 
 export function PulseDashboardLayout(...args: Parameters<typeof usePulseDashboardLayoutPresentation>): React.JSX.Element {
@@ -288,29 +280,42 @@ export function useGymOwnerSidebarPresentation({
 }) {
   const { colors } = useAppTheme();
   const user = useAuthStore((state) => state.user);
+  const isGymOwner = user?.role === "gym_owner";
+  const isReceptionist = user?.role === "receptionist";
   const userCountsQuery = useQuery({
     queryKey: ["users", "counts", "gym-admin-dashboard"],
     queryFn: () => usersApi.counts(),
-    enabled: user?.role === "gym_owner",
+    enabled: isGymOwner,
     retry: false,
     staleTime: 60000,
+    refetchOnMount: false,
   });
   const userCounts = userCountsQuery.data ?? {
-    total: 4,
-    member: 2,
-    trainer: 1,
-    receptionist: 1,
-    sub_admin: 0,
+    total: 0,
+    member: 0,
+    trainer: 0,
+    receptionist: 0,
   };
+  const memberInquiryCountQuery = useQuery({
+    queryKey: ["member-inquiries", "open-count", user?.gym_id],
+    queryFn: memberInquiriesApi.count,
+    enabled: isGymOwner && Boolean(user?.gym_id),
+    retry: false,
+    staleTime: 60_000,
+    refetchOnMount: false,
+  });
   return {
     kind: "view1" as const,
     props: {
       styles,
       colors,
-      ownerNavItems,
+      ownerNavItems: isReceptionist ? receptionistNavItems : ownerNavItems,
+      workspaceSubtitle: isReceptionist ? "Reception Workspace" : "Gym Owner Workspace",
+      showBadges: isGymOwner,
       activeLabel,
       onNavigate,
       userCounts,
+      memberInquiryCount: memberInquiryCountQuery.data?.count ?? 0,
       onCollapse,
     },
   };
@@ -380,7 +385,7 @@ export function usePulseDashboardHeaderPresentation({
     [colors, width],
   );
   const headerUser = useAuthStore((state) => state.user);
-  const unread = useQuery({ queryKey: ["notifications", "unread-count", headerUser?.id, headerUser?.gym_id, headerUser?.role], queryFn: ({ signal }) => notificationsApi.unreadCount(signal), enabled: Boolean(headerUser) && Boolean(onNotifications), refetchInterval: 60000, refetchIntervalInBackground: true });
+  const unread = useQuery({ queryKey: ["notifications", "unread-count", headerUser?.id, headerUser?.gym_id, headerUser?.role], queryFn: ({ signal }) => notificationsApi.unreadCount(signal), enabled: Boolean(headerUser) && Boolean(onNotifications), staleTime: 60_000, refetchOnMount: false, refetchOnWindowFocus: false, refetchInterval: 60000, refetchIntervalInBackground: false });
   const resolvedBadge = notificationBadge ?? (unread.data ? (unread.data >= 10 ? "10+" : String(unread.data)) : undefined);
   const resolvedDate =
     dateLabel ??

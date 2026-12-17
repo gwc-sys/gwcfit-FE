@@ -131,8 +131,10 @@ import { colors as defaultThemeColors } from "../../../theme/theme";
 export const ownerProfileStyles = createOwnerProfileStyles(defaultThemeColors);
 export const ownerCalendarStyles = createOwnerCalendarStyles(defaultThemeColors);
 
-export const createOwnerDashboardStyles = (c: ThemeColors) =>
-  StyleSheet.create({
+export const createOwnerDashboardStyles = (c: ThemeColors) => {
+  // Light Mode uses a clear brand outline; Dark Mode retains its quieter divider.
+  const panelBorder = c.background === "#F2F2F7" ? c.primary : c.border;
+  return StyleSheet.create({
     sharedHeaderReplacement: { display: "none" },
     header: {
       flexDirection: "row",
@@ -167,8 +169,8 @@ export const createOwnerDashboardStyles = (c: ThemeColors) =>
     metricGrid: {
       flexDirection: "row",
       flexWrap: "wrap",
-      gap: 16,
-      marginBottom: 2,
+      gap: 20,
+      marginBottom: 20,
     },
     metric: {
       flex: 1,
@@ -176,7 +178,7 @@ export const createOwnerDashboardStyles = (c: ThemeColors) =>
       minHeight: 142,
       backgroundColor: c.surface,
       borderWidth: 1,
-      borderColor: c.border,
+      borderColor: panelBorder,
       borderRadius: 18,
       padding: 20,
       justifyContent: "space-between",
@@ -266,8 +268,8 @@ export const createOwnerDashboardStyles = (c: ThemeColors) =>
     dashboardGrid: {
       flexDirection: "row",
       flexWrap: "wrap",
-      gap: 16,
-      marginBottom: 2,
+      gap: 20,
+      marginBottom: 20,
     },
     panelHeader: {
       flexDirection: "row",
@@ -299,7 +301,7 @@ export const createOwnerDashboardStyles = (c: ThemeColors) =>
       minHeight: 296,
       backgroundColor: c.surface,
       borderWidth: 1,
-      borderColor: c.border,
+      borderColor: panelBorder,
       borderRadius: 18,
       padding: 20,
       justifyContent: "space-between",
@@ -401,7 +403,7 @@ export const createOwnerDashboardStyles = (c: ThemeColors) =>
       minHeight: 296,
       backgroundColor: c.surface,
       borderWidth: 1,
-      borderColor: c.border,
+      borderColor: panelBorder,
       borderRadius: 18,
       padding: 20,
       justifyContent: "space-between",
@@ -486,7 +488,7 @@ export const createOwnerDashboardStyles = (c: ThemeColors) =>
       minHeight: 296,
       backgroundColor: c.surface,
       borderWidth: 1,
-      borderColor: c.border,
+      borderColor: panelBorder,
       borderRadius: 18,
       padding: 20,
       justifyContent: "space-between",
@@ -553,7 +555,7 @@ export const createOwnerDashboardStyles = (c: ThemeColors) =>
       minHeight: 286,
       backgroundColor: c.surface,
       borderWidth: 1,
-      borderColor: c.border,
+      borderColor: panelBorder,
       borderRadius: 18,
       padding: 20,
       justifyContent: "space-between",
@@ -698,9 +700,6 @@ export const createOwnerDashboardStyles = (c: ThemeColors) =>
     revenueBarPeak: {
       height: 70,
       backgroundColor: "#E91E63",
-      ...(Platform.OS === "web"
-        ? { boxShadow: "0 6px 20px rgba(233, 30, 99, 0.45)" }
-        : {}),
     },
     chartLabel: {
       fontSize: 11,
@@ -819,7 +818,7 @@ export const createOwnerDashboardStyles = (c: ThemeColors) =>
     quickPanel: {
       backgroundColor: c.surface,
       borderWidth: 1,
-      borderColor: c.border,
+      borderColor: panelBorder,
       borderRadius: 18,
       padding: 20,
       gap: 16,
@@ -1063,6 +1062,7 @@ export const createOwnerDashboardStyles = (c: ThemeColors) =>
       justifyContent: "space-around",
     },
   });
+};
 
 export const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({

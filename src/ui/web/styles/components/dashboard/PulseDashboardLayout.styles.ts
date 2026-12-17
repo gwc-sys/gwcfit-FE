@@ -24,6 +24,8 @@ export const createStyles = (
 ) => {
   const compact = width < 560;
   const isDesktop = width >= 1100;
+  const compactOwnerMenu = isDesktop && height < 900;
+  const ownerRowHeight = height < 760 ? 40 : compactOwnerMenu ? 44 : 48;
 
   return StyleSheet.create({
     root: {
@@ -39,6 +41,8 @@ export const createStyles = (
     },
     shellDesktop: {
       width: "100%",
+      flex: 1,
+      minHeight: 0,
       flexDirection: "row",
       gap: 0,
       padding: 0,
@@ -168,14 +172,13 @@ export const createStyles = (
       position: Platform.OS === "web" ? ("sticky" as any) : "relative",
       top: Platform.OS === "web" ? spacing.md : 0,
       alignSelf: "flex-start",
-      overflow: "hidden",
       borderColor: colors.border,
       borderRadius: 18,
       padding: 0,
       backgroundColor: colors.surface,
       zIndex: 20,
       ...(Platform.OS === "web"
-        ? { boxShadow: "0 10px 24px rgba(0,0,0,0.18)" }
+        ? ({ boxShadow: "0 10px 24px rgba(0,0,0,0.18)", overflowY: "auto", overflowX: "hidden" } as any)
         : { shadowOpacity: 0.18 }),
     },
     trainerSidebarContent: {
@@ -185,8 +188,10 @@ export const createStyles = (
       paddingBottom: 18,
     },
     ownerSidebar: {
-      width: 244,
-      flexBasis: 244,
+      width: 315,
+      minWidth: 315,
+      flexBasis: 315,
+      flexShrink: 0,
       padding: 0,
       backgroundColor: colors.surface,
       borderRightWidth: 1,
@@ -199,27 +204,28 @@ export const createStyles = (
       zIndex: 20,
       ...(Platform.OS === "web"
         ? ({
-            scrollbarWidth: "none",
-            msOverflowStyle: "none",
+            overflowY: "auto",
+            overflowX: "hidden",
+            scrollbarWidth: "thin",
           } as any)
         : {}),
     },
     ownerSidebarContent: {
       flexGrow: 1,
       minHeight: "100%",
-      gap: 12,
-      paddingHorizontal: 14,
-      paddingTop: 16,
-      paddingBottom: 32,
+      gap: 0,
+      paddingHorizontal: 16,
+      paddingTop: compactOwnerMenu ? 10 : 16,
+      paddingBottom: compactOwnerMenu ? 10 : 16,
       backgroundColor: colors.surface,
     },
     ownerBrandRow: {
-      minHeight: 48,
+      minHeight: compactOwnerMenu ? 52 : 62,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      paddingHorizontal: 4,
-      marginBottom: 8,
+      paddingHorizontal: 0,
+      marginBottom: compactOwnerMenu ? 8 : 16,
     },
     ownerBrandMark: {
       width: 36,
@@ -229,9 +235,9 @@ export const createStyles = (
       borderRadius: 10,
       backgroundColor: "#FF3B30",
     },
-    ownerBrandName: { fontSize: 16, color: colors.ink, fontWeight: "800", letterSpacing: -0.2 },
+    ownerBrandName: { fontSize: compactOwnerMenu ? 16 : 18, color: colors.ink, fontWeight: "700", letterSpacing: -0.2 },
     ownerBrandAccent: { color: colors.primary },
-    ownerBrandRole: { fontSize: 9, color: colors.textSecondary, letterSpacing: 1, fontWeight: "700", marginTop: 2 },
+    ownerBrandRole: { fontSize: compactOwnerMenu ? 11 : 12, color: colors.textSecondary, fontWeight: "400", marginTop: 2 },
     ownerGymSwitcher: {
       minHeight: 74,
       flexDirection: "row",
@@ -254,30 +260,23 @@ export const createStyles = (
     ownerGymCopy: { flex: 1 },
     ownerGymName: { fontSize: 14, color: colors.ink, fontWeight: "600" },
     ownerGymMeta: { fontSize: 11, color: colors.textSecondary, marginTop: 3 },
-    ownerNavList: { gap: 4, marginTop: 4 },
+    ownerNavList: { gap: 4 },
+    ownerNavSection: { gap: compactOwnerMenu ? 1 : 4, marginBottom: compactOwnerMenu ? 9 : 16 },
+    ownerNavSectionTitle: { color: colors.textSecondary, fontSize: 12, fontWeight: "600", paddingHorizontal: 0, marginBottom: compactOwnerMenu ? 3 : 6 },
+    ownerNavDivider: { height: 1, backgroundColor: colors.border, marginBottom: compactOwnerMenu ? 9 : 16 },
     ownerNavItem: {
-      minHeight: 42,
+      minHeight: ownerRowHeight,
       flexDirection: "row",
       alignItems: "center",
-      gap: 12,
-      paddingHorizontal: 14,
-      borderRadius: 9999,
+      gap: 14,
+      paddingHorizontal: 10,
+      borderRadius: 10,
     },
     ownerNavItemActive: {
-      backgroundColor: "#E91E63",
-      borderRadius: 9999,
-      ...(Platform.OS === "web"
-        ? { boxShadow: "0 6px 20px rgba(233, 30, 99, 0.48)" }
-        : {
-            shadowColor: "#E91E63",
-            shadowOffset: { width: 0, height: 6 },
-            shadowOpacity: 0.48,
-            shadowRadius: 14,
-            elevation: 8,
-          }),
+      backgroundColor: colors.primarySoft,
     },
-    ownerNavLabel: { fontSize: 13, color: colors.textSecondary, fontWeight: "500" },
-    ownerNavLabelActive: { color: colors.white, fontWeight: "700" },
+    ownerNavLabel: { fontSize: compactOwnerMenu ? 15 : 16, color: colors.ink, fontWeight: "400" },
+    ownerNavLabelActive: { color: colors.primary, fontWeight: "600" },
     ownerSettingsSection: {
       marginTop: 7,
       paddingTop: 9,
@@ -624,9 +623,9 @@ export const createStyles = (
       marginLeft: "auto",
     },
     ownerNavBadgeText: {
-      color: colors.ink,
-      fontSize: 11.5,
-      fontWeight: "700",
+      color: colors.textSecondary,
+      fontSize: 12,
+      fontWeight: "500",
     },
     ownerBrandIcon: {
       width: 36,
@@ -940,6 +939,7 @@ export const createStyles = (
     },
     mainPanel: {
       flex: 1,
+      minHeight: 0,
       minWidth: 0,
       borderRadius: 0,
       borderWidth: 0,
@@ -948,6 +948,10 @@ export const createStyles = (
       padding: compact ? spacing.md : isDesktop ? spacing.xxl : spacing.lg,
       gap: spacing.lg,
       ...(!isDesktop ? shadows.none : shadows.soft),
+    },
+    dashboardContentScroll: {
+      flex: 1,
+      minHeight: 0,
     },
     desktopMenuToolbar: {
       minHeight: 36,

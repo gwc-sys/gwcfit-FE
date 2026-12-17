@@ -1,10 +1,14 @@
-import { Pressable } from "./NativePressable";
 import { Ionicons } from "@expo/vector-icons";
 import { useMemo } from "react";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
+
 import { useAppTheme } from "../../../theme/AppThemeProvider";
-import { getResponsiveFontSize, radius, spacing, typography } from "../theme/theme";
+import { controlMetrics, getMobileGlassTokens, getResponsiveFontSize, radius, spacing, typography } from "../theme/theme";
 import type { ThemeColors } from "../theme/theme";
+import { triggerHaptic } from "../utils/haptics";
+import { AdaptiveGlassSurface } from "./AdaptiveGlassSurface";
+import { Pressable } from "./NativePressable";
 
 type AppHeaderProps = {
   title: string;
@@ -23,48 +27,73 @@ export function AppHeader({
   onRightPress,
   light,
 }: AppHeaderProps) {
-  const { colors } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
+  const reduceMotion = useReducedMotion();
   const { width } = useWindowDimensions();
-  const styles = useMemo(() => createStyles(colors), [colors]);
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const iconColor = light ? colors.white : colors.primary;
 
   return (
     <View style={styles.row}>
       {onBack ? (
-        <Pressable accessibilityLabel="Go back"
-          accessibilityRole="button"
-          onPress={onBack}
-          style={[styles.iconButton, light && styles.lightIconButton]}
+        <AdaptiveGlassSurface
+          variant={light ? "clear" : "regular"}
+          shape="circle"
+          interactive
+          style={styles.glassButtonShell}
         >
-          <Ionicons name="chevron-back" size={24} color={iconColor} />
-        </Pressable>
+          <Pressable
+            accessibilityLabel="Go back"
+            accessibilityRole="button"
+            onPress={() => {
+              triggerHaptic("light", { reduceMotion });
+              onBack();
+            }}
+            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+          >
+            <Ionicons name="chevron-back" size={22} color={iconColor} />
+          </Pressable>
+        </AdaptiveGlassSurface>
       ) : (
         <View style={styles.placeholder} />
       )}
       <View style={styles.center}>
         <Text
-
-          style={[styles.title, { fontSize: getResponsiveFontSize(width, typography.h3.fontSize) }, light && styles.lightText]}
+          accessibilityRole="header"
+          numberOfLines={1}
+          style={[
+            styles.title,
+            { fontSize: getResponsiveFontSize(width, typography.h3.fontSize) },
+            light && styles.lightText,
+          ]}
         >
           {title}
         </Text>
         {subtitle ? (
-          <Text
-
-            style={[styles.subtitle, light && styles.lightSub]}
-            >
+          <Text numberOfLines={1} style={[styles.subtitle, light && styles.lightSub]}>
             {subtitle}
           </Text>
         ) : null}
       </View>
       {rightIcon ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={onRightPress}
-          style={[styles.iconButton, light && styles.lightIconButton]}
-         accessibilityLabel={`${title} action`}>
-          <Ionicons name={rightIcon} size={24} color={iconColor} />
-        </Pressable>
+        <AdaptiveGlassSurface
+          variant={light ? "clear" : "regular"}
+          shape="circle"
+          interactive
+          style={styles.glassButtonShell}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${title} action`}
+            onPress={() => {
+              triggerHaptic("light", { reduceMotion });
+              onRightPress?.();
+            }}
+            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+          >
+            <Ionicons name={rightIcon} size={22} color={iconColor} />
+          </Pressable>
+        </AdaptiveGlassSurface>
       ) : (
         <View style={styles.placeholder} />
       )}
@@ -72,29 +101,32 @@ export function AppHeader({
   );
 }
 
-const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => {
+  const glass = getMobileGlassTokens(isDark);
+  return StyleSheet.create({
     row: {
-      minHeight: 58,
+      minHeight: 56,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
       gap: spacing.md,
     },
+    glassButtonShell: {
+      borderRadius: radius.pill,
+    },
     iconButton: {
-      width: 48,
-      height: 48,
+      width: controlMetrics.minimumTouchSize,
+      height: controlMetrics.minimumTouchSize,
       alignItems: "center",
       justifyContent: "center",
       borderRadius: radius.pill,
-      backgroundColor: "transparent",
     },
-    lightIconButton: {
-      backgroundColor: "rgba(255,255,255,0.2)",
+    pressed: {
+      opacity: 0.72,
     },
     placeholder: {
-      width: 48,
-      height: 48,
+      width: controlMetrics.minimumTouchSize,
+      height: controlMetrics.minimumTouchSize,
     },
     center: {
       flex: 1,
@@ -103,17 +135,19 @@ const createStyles = (colors: ThemeColors) =>
     },
     title: {
       ...typography.h3,
+      letterSpacing: -0.3,
       color: colors.ink,
     },
     subtitle: {
       ...typography.small,
-      color: colors.muted,
+      color: glass.textSecondary,
       marginTop: 2,
     },
     lightText: {
       color: colors.white,
     },
     lightSub: {
-      color: "rgba(255,255,255,0.72)",
+      color: "rgba(255,255,255,0.78)",
     },
   });
+};

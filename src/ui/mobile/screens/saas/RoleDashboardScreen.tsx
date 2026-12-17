@@ -1,4 +1,3 @@
-import { SuperAdminDashboardScreen } from "../../../../screens/saas/SuperAdminDashboardScreen";
 import { GymAdminDashboardScreen } from "../../../../screens/saas/GymAdminDashboardScreen";
 import { GymOwnerDashboardScreen } from "../../../../screens/saas/GymOwnerDashboardScreen";
 import { TrainerDashboardScreen } from "../../../../screens/saas/TrainerDashboardScreen";
@@ -10,10 +9,6 @@ export function RoleDashboardScreenView({ model }: { model: ReturnType<typeof us
   if (model == null) return null;
   if (typeof model !== "object" || !("kind" in model)) return model;
   switch (model.kind) {
-    case "view1": {
-      
-      return (<SuperAdminDashboardScreen />);
-    }
     case "view2": {
       
       return (<MemberDashboardScreen />);

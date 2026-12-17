@@ -1,5 +1,5 @@
 import type * as React from "react";
-import { PaymentScreenView, MetricView, PaymentFiltersView, TableView, PlatformPaymentsDashboardView, ChartView, RecentView, ReceiptModalView, ReceiptDetailView } from "./PaymentScreen.presentation";
+import { PaymentScreenView, MetricView, PaymentFiltersView, TableView, ChartView, RecentView, ReceiptModalView, ReceiptDetailView } from "./PaymentScreen.presentation";
 import { makeMemberSelectorStyles, makeStyles } from "./PaymentScreen.styles";
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -30,13 +30,12 @@ import { PrimaryButton } from "../../components/PrimaryButton";
 import { Screen } from "../../components/Screen";
 import { membersApi } from "../../services/api/members";
 import { membershipPlansApi, paymentsApi } from "../../services/api/operations";
-import { gymsApi } from "../../services/api/operations";
 import { getApiErrorMessage } from "../../services/api/client";
 import { useAuthStore } from "../../store/useAuthStore";
 import { useAppTheme } from "../../theme/AppThemeProvider";
 import { radius, spacing, typography } from "../../theme/theme";
 import type { ThemeColors } from "../../theme/theme";
-import type { DeveloperGym, Gym, Member, Payment } from "../../types/saas";
+import type { Payment } from "../../types/saas";
 import { formatCurrency } from "../../utils/formatters";
 import { AccessDeniedScreen } from "./AccessDeniedScreen";
 
@@ -51,7 +50,6 @@ export function usePaymentScreenPresentation() {
     [colors, width],
   );
   const allowed = useAuthStore((s) => s.hasPermission("manage_payments"));
-  const isSuperAdmin = useAuthStore((s) => s.user?.role === "super_admin");
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState("all");
@@ -83,18 +81,6 @@ export function usePaymentScreenPresentation() {
     queryKey: ["operations", "membership-plans", "payments-dashboard"],
     queryFn: () => membershipPlansApi.list({ limit: 100 }),
     enabled: allowed,
-  });
-  const gq = useQuery({
-    queryKey: ["gyms", "payments-platform-dashboard"],
-    queryFn: () => gymsApi.list({ limit: 200 }),
-    enabled: allowed && isSuperAdmin,
-    retry: false,
-  });
-  const developerGq = useQuery({
-    queryKey: ["gyms", "developer", "payments-platform-dashboard"],
-    queryFn: gymsApi.listDeveloper,
-    enabled: allowed && isSuperAdmin,
-    retry: false,
   });
   const payments = pq.data ?? [],
     allMembers = mq.data ?? [],
@@ -156,9 +142,6 @@ export function usePaymentScreenPresentation() {
     },
   });
   if (!allowed) return { kind: "view1" as const, props: {  } };
-  if (isSuperAdmin) {
-    return { kind: "view2" as const, props: { PlatformPaymentsDashboard, payments, allMembers, gq, developerGq, pq, mq } };
-  }
   return { kind: "view3" as const, props: { styles, colors, search, setSearch, Metric, total, pending, members, setTab, tab, PaymentFilters, plans, planFilter, setPlanFilter, statusFilter, setStatusFilter, methodFilter, setMethodFilter, monthFilter, setMonthFilter, Table, shown, Chart, Recent, payments, setShowMembers, member, showMembers, memberSearch, setMemberSearch, setMemberId, setPlanId, planId, amount, setAmount, setMethod, method, notice, save, Quick } };
 }
 
@@ -219,59 +202,6 @@ export function useTablePresentation({ data, s }: { data: Payment[]; s: any }) {
 
 function Table(...args: Parameters<typeof useTablePresentation>): React.JSX.Element {
   return <TableView model={useTablePresentation(...args)} />;
-}
-export function usePlatformPaymentsDashboardPresentation({
-  payments,
-  members,
-  gyms,
-  developerGyms,
-  loading,
-  error,
-}: {
-  payments: Payment[];
-  members: Member[];
-  gyms: Gym[];
-  developerGyms: DeveloperGym[];
-  loading: boolean;
-  error: unknown;
-}) {
-  const { colors } = useAppTheme();
-  const styles = useMemo(() => makeStyles(colors, 1200), [colors]);
-  const [selectedMetric, setSelectedMetric] = useState<string | null>("subscribed");
-  const paid = payments.filter((item) => item.status === "paid");
-  const due = payments.filter((item) => item.status !== "paid" && item.status !== "refunded");
-  const totalRevenue = paid.reduce((sum, item) => sum + item.amount_cents, 0);
-  const totalDues = due.reduce((sum, item) => sum + item.amount_cents, 0);
-  const isCurrentSubscription = (gym: DeveloperGym) => {
-    const subscription = gym.subscription;
-    if (!subscription || (subscription.status !== "active" && subscription.status !== "trialing")) return false;
-    return !subscription.current_period_ends_at || new Date(subscription.current_period_ends_at).getTime() >= Date.now();
-  };
-  const subscribedGyms = developerGyms.filter(isCurrentSubscription);
-  const trialGyms = developerGyms.filter((gym) => isCurrentSubscription(gym) && gym.subscription?.status === "trialing");
-  const applicationRevenue = developerGyms
-    .filter((gym) => isCurrentSubscription(gym) && gym.subscription?.status === "active")
-    .reduce((sum, gym) => sum + (gym.subscription?.amount_cents ?? 0), 0);
-  const subscriptionRevenue = developerGyms
-    .filter(isCurrentSubscription)
-    .reduce((sum, gym) => sum + (gym.subscription?.amount_cents ?? 0), 0);
-  const gymRows = gyms.map((gym) => ({
-    gym,
-    revenue: paid.filter((item) => item.gym_id === gym.id).reduce((sum, item) => sum + item.amount_cents, 0),
-    dues: due.filter((item) => item.gym_id === gym.id).reduce((sum, item) => sum + item.amount_cents, 0),
-    members: members.filter((item) => item.gym_id === gym.id).length,
-  })).sort((left, right) => right.revenue - left.revenue);
-  const maxRevenue = Math.max(...gymRows.map((row) => row.revenue), 1);
-  const expiryMembers = members.filter((member) => member.membership_ends_at).sort((left, right) => new Date(left.membership_ends_at!).getTime() - new Date(right.membership_ends_at!).getTime()).slice(0, 12);
-  const relatedGymRows = selectedMetric === "application" || selectedMetric === "subscribed" || selectedMetric === "trial" || selectedMetric === "subscription-value"
-    ? developerGyms.filter((gym) => selectedMetric === "application" ? isCurrentSubscription(gym) && gym.subscription?.status === "active" : selectedMetric === "trial" ? isCurrentSubscription(gym) && gym.subscription?.status === "trialing" : isCurrentSubscription(gym))
-    : gymRows.filter((row) => selectedMetric === "active" ? row.gym.status === "active" : selectedMetric === "revenue" || selectedMetric === "dues" || selectedMetric === "members");
-  const relatedMetricTitle = selectedMetric === "application" ? "Gyms with active paid application plans" : selectedMetric === "subscribed" ? "Currently subscribed gyms" : selectedMetric === "trial" ? "Gyms using the free trial" : selectedMetric === "subscription-value" ? "Gyms included in subscription value" : selectedMetric === "revenue" ? "Gym member revenue by gym" : selectedMetric === "dues" ? "Pending dues by gym" : selectedMetric === "active" ? "Active gyms" : selectedMetric === "members" ? "Member count by gym" : "Select a metric card to view related gyms";
-  return { kind: "view1" as const, props: { styles, colors, loading, error, Metric, totalRevenue, setSelectedMetric, selectedMetric, totalDues, gyms, members, applicationRevenue, subscribedGyms, trialGyms, subscriptionRevenue, relatedMetricTitle, relatedGymRows, gymRows, maxRevenue, expiryMembers, developerGyms , activeGymCount: gyms.filter((gym) => gym.status === "active").length} };
-}
-
-function PlatformPaymentsDashboard(...args: Parameters<typeof usePlatformPaymentsDashboardPresentation>): React.JSX.Element {
-  return <PlatformPaymentsDashboardView model={usePlatformPaymentsDashboardPresentation(...args)} />;
 }
 
 export function useChartPresentation({ s }: any) {

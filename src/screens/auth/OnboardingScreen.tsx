@@ -5,7 +5,6 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { LinearGradient } from "expo-linear-gradient";
 import { useState } from "react";
 import {
-  ImageBackground,
   Pressable,
   StyleSheet,
   Text,

@@ -5,7 +5,6 @@ import {
   KeyboardAvoidingView,
   Modal,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Switch,
@@ -15,6 +14,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { Pressable } from "../../components/NativePressable";
 import { controlMetrics } from "../../theme/theme";
 import { showAlert } from "../../../../utils/appAlert";
 import { getApiErrorMessage } from "../../../../services/api/client";
@@ -24,7 +24,6 @@ import { membershipPlansApi } from "../../../../services/api/operations";
 import type {
   useMembershipPlanScreenPresentation,
   usePlanCardPresentation,
-  usePlatformPlanCrudModalPresentation,
   usePlanActionModalPresentation,
   usePlanEditModalPresentation,
 } from "../../../../screens/saas/MembershipPlanScreen";
@@ -68,7 +67,6 @@ export function MembershipPlanScreenView({
     }
     case "view2": {
       const {
-        isSuperAdmin,
         styles,
         query,
         colors,
@@ -78,9 +76,6 @@ export function MembershipPlanScreenView({
         detailsPlan,
         editingPlan,
         queryClient,
-        PlatformPlanCrudModal,
-        platformPlanDraft,
-        setPlatformPlanDraft,
       } = model.props;
 
       // Filtered saved plans list
@@ -121,9 +116,11 @@ export function MembershipPlanScreenView({
         );
       };
 
+      const isDark = colors.background === "#000000";
+
       return (
         <ScrollView
-          style={{ flex: 1, backgroundColor: "#000000" }}
+          style={{ flex: 1, backgroundColor: colors.background }}
           contentContainerStyle={styles.screen}
           keyboardShouldPersistTaps="handled"
         >
@@ -141,13 +138,7 @@ export function MembershipPlanScreenView({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Create New Plan"
-              onPress={() => {
-                if (isSuperAdmin) {
-                  setPlatformPlanDraft("new");
-                } else {
-                  setNewModalVisible(true);
-                }
-              }}
+              onPress={() => setNewModalVisible(true)}
               style={styles.createPlanBtn}
             >
               <Ionicons name="add" size={17} color="#FFFFFF" />
@@ -228,7 +219,7 @@ export function MembershipPlanScreenView({
                       <Ionicons
                         name={isExpanded ? "chevron-up" : "chevron-down"}
                         size={16}
-                        color="#F2F2F7"
+                        color={colors.textSecondary}
                       />
                     </View>
                   </Pressable>
@@ -266,7 +257,7 @@ export function MembershipPlanScreenView({
                             onPress={() => setEditingPlan(plan)}
                             style={styles.editPlanBtnSmall}
                           >
-                            <Ionicons name="pencil-outline" size={13} color="#FFFFFF" />
+                            <Ionicons name="pencil-outline" size={13} color={colors.ink} />
                             <Text style={styles.editPlanBtnSmallText}>Edit Plan</Text>
                           </Pressable>
                         </View>
@@ -293,12 +284,12 @@ export function MembershipPlanScreenView({
 
             {/* Search Input */}
             <View style={styles.savedSearchBar}>
-              <Ionicons name="search" size={16} color="#1C1C1E" />
+              <Ionicons name="search" size={16} color={colors.textSecondary} />
               <TextInput
                 value={search}
                 onChangeText={setSearch}
                 placeholder="Search membership plans..."
-                placeholderTextColor="#1C1C1E"
+                placeholderTextColor={colors.muted}
                 style={styles.savedSearchInput}
               />
             </View>
@@ -343,7 +334,7 @@ export function MembershipPlanScreenView({
                       onPress={() => setEditingPlan(plan)}
                       style={styles.actionBtnSquare}
                     >
-                      <Ionicons name="pencil-outline" size={15} color="#F2F2F7" />
+                      <Ionicons name="pencil-outline" size={15} color={colors.textSecondary} />
                     </Pressable>
 
                     <Pressable
@@ -352,7 +343,7 @@ export function MembershipPlanScreenView({
                       onPress={() => handleDeletePlan(plan)}
                       style={styles.actionBtnSquare}
                     >
-                      <Ionicons name="trash-outline" size={15} color="#F2F2F7" />
+                      <Ionicons name="trash-outline" size={15} color={colors.textSecondary} />
                     </Pressable>
                   </View>
                 </View>
@@ -394,6 +385,8 @@ export function MembershipPlanScreenView({
                 });
               }}
               styles={styles}
+              colors={colors}
+              isDark={isDark}
             />
           ) : null}
 
@@ -408,17 +401,8 @@ export function MembershipPlanScreenView({
                 });
               }}
               styles={styles}
-            />
-          ) : null}
-
-          {isSuperAdmin && platformPlanDraft ? (
-            <PlatformPlanCrudModal
-              plan={platformPlanDraft}
-              onClose={() => setPlatformPlanDraft(null)}
-              onSaved={() => {
-                setPlatformPlanDraft(null);
-                queryClient.invalidateQueries({ queryKey: ["platform-plans"] });
-              }}
+              colors={colors}
+              isDark={isDark}
             />
           ) : null}
         </ScrollView>
@@ -435,11 +419,15 @@ function PlanEditSheetModal({
   onClose,
   onSaved,
   styles,
+  colors,
+  isDark,
 }: {
   plan: any;
   onClose: () => void;
   onSaved: () => void;
   styles: any;
+  colors: any;
+  isDark: boolean;
 }) {
   const [name, setName] = useState(plan.name || "");
   const [subtitle, setSubtitle] = useState(plan.description || "");
@@ -569,20 +557,20 @@ function PlanEditSheetModal({
                   value={name}
                   onChangeText={setName}
                   style={styles.inputRowTextInput}
-                  placeholderTextColor="#1C1C1E"
+                  placeholderTextColor={colors.muted}
                 />
               </View>
-              <View style={{ height: 1, backgroundColor: "#1C1C1E" }} />
+              <View style={{ height: 1, backgroundColor: colors.border }} />
               <View style={styles.inputRowField}>
                 <Text style={styles.inputRowLabel}>Subtitle</Text>
                 <TextInput
                   value={subtitle}
                   onChangeText={setSubtitle}
                   style={styles.inputRowTextInput}
-                  placeholderTextColor="#1C1C1E"
+                  placeholderTextColor={colors.muted}
                 />
               </View>
-              <View style={{ height: 1, backgroundColor: "#1C1C1E" }} />
+              <View style={{ height: 1, backgroundColor: colors.border }} />
               <View style={styles.inputRowField}>
                 <Text style={styles.inputRowLabel}>Package Fee</Text>
                 <View style={{ flexDirection: "row", alignItems: "center" }}>
@@ -594,7 +582,7 @@ function PlanEditSheetModal({
                     onChangeText={setPrice}
                     keyboardType="numeric"
                     style={[styles.inputRowTextInput, { flex: 1 }]}
-                    placeholderTextColor="#1C1C1E"
+                    placeholderTextColor={colors.muted}
                   />
                 </View>
               </View>
@@ -631,7 +619,7 @@ function PlanEditSheetModal({
             {/* Section 3: Included Perks */}
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
               <Text style={styles.sectionKicker}>INCLUDED PERKS ({perks.length})</Text>
-              <Text style={{ color: "#F2F2F7", fontSize: 11 }}>Tap × to remove</Text>
+              <Text style={{ color: colors.textSecondary, fontSize: 11 }}>Tap × to remove</Text>
             </View>
 
             <View style={styles.perksChipsWrap}>
@@ -655,7 +643,7 @@ function PlanEditSheetModal({
                 value={customPerk}
                 onChangeText={setCustomPerk}
                 placeholder="Add custom perk (e.g. Steam & Sauna)..."
-                placeholderTextColor="#1C1C1E"
+                placeholderTextColor={colors.muted}
                 style={styles.addPerkInput}
               />
               <Pressable
@@ -663,7 +651,7 @@ function PlanEditSheetModal({
                 onPress={() => handleAddPerk(customPerk)}
                 style={styles.addPerkBtn}
               >
-                <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 13 }}>+ Add</Text>
+                <Text style={{ color: colors.ink, fontWeight: "700", fontSize: 13 }}>+ Add</Text>
               </Pressable>
             </View>
 
@@ -675,15 +663,15 @@ function PlanEditSheetModal({
                   accessibilityRole="button"
                   onPress={() => handleAddPerk(sug)}
                   style={{
-                    backgroundColor: "#000000",
+                    backgroundColor: colors.surface,
                     borderWidth: 1,
-                    borderColor: "#1C1C1E",
+                    borderColor: colors.border,
                     borderRadius: 14,
                     paddingHorizontal: 10,
                     paddingVertical: 5,
                   }}
                 >
-                  <Text style={{ color: "#F2F2F7", fontSize: 11 }}>+ {sug}</Text>
+                  <Text style={{ color: colors.textSecondary, fontSize: 11 }}>+ {sug}</Text>
                 </Pressable>
               ))}
             </ScrollView>
@@ -711,15 +699,18 @@ function PlanEditSheetModal({
             {/* Section 5: Highlight with POPULAR badge */}
             <View style={styles.popularSwitchRow}>
               <View>
-                <Text style={{ color: "#FFFFFF", fontSize: 14, fontWeight: "700" }}>
+                <Text style={{ color: colors.ink, fontSize: 14, fontWeight: "700" }}>
                   Highlight with POPULAR badge
                 </Text>
-                <Text style={{ color: "#F2F2F7", fontSize: 11, marginTop: 2 }}>
+                <Text style={{ color: colors.textSecondary, fontSize: 11, marginTop: 2 }}>
                   Pins a vibrant pink badge to this membership row
                 </Text>
               </View>
               <Switch
-                trackColor={{ false: "#1C1C1E", true: "#34C759" }}
+                trackColor={{
+                  false: isDark ? "rgba(255,255,255,0.16)" : "rgba(0,0,0,0.14)",
+                  true: "#34C759",
+                }}
                 thumbColor="#FFFFFF"
                 value={isPopular}
                 onValueChange={setIsPopular}
@@ -753,10 +744,14 @@ function PlanCreateSheetModal({
   onClose,
   onSaved,
   styles,
+  colors,
+  isDark,
 }: {
   onClose: () => void;
   onSaved: () => void;
   styles: any;
+  colors: any;
+  isDark: boolean;
 }) {
   const [name, setName] = useState("");
   const [subtitle, setSubtitle] = useState("");
@@ -876,20 +871,20 @@ function PlanCreateSheetModal({
                   value={name}
                   onChangeText={setName}
                   style={styles.inputRowTextInput}
-                  placeholderTextColor="#1C1C1E"
+                  placeholderTextColor={colors.muted}
                 />
               </View>
-              <View style={{ height: 1, backgroundColor: "#1C1C1E" }} />
+              <View style={{ height: 1, backgroundColor: colors.border }} />
               <View style={styles.inputRowField}>
                 <Text style={styles.inputRowLabel}>Subtitle</Text>
                 <TextInput
                   value={subtitle}
                   onChangeText={setSubtitle}
                   style={styles.inputRowTextInput}
-                  placeholderTextColor="#1C1C1E"
+                  placeholderTextColor={colors.muted}
                 />
               </View>
-              <View style={{ height: 1, backgroundColor: "#1C1C1E" }} />
+              <View style={{ height: 1, backgroundColor: colors.border }} />
               <View style={styles.inputRowField}>
                 <Text style={styles.inputRowLabel}>Package Fee</Text>
                 <View style={{ flexDirection: "row", alignItems: "center" }}>
@@ -901,7 +896,7 @@ function PlanCreateSheetModal({
                     onChangeText={setPrice}
                     keyboardType="numeric"
                     style={[styles.inputRowTextInput, { flex: 1 }]}
-                    placeholderTextColor="#1C1C1E"
+                    placeholderTextColor={colors.muted}
                   />
                 </View>
               </View>
@@ -938,7 +933,7 @@ function PlanCreateSheetModal({
             {/* Section 3: Included Perks */}
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
               <Text style={styles.sectionKicker}>INCLUDED PERKS ({perks.length})</Text>
-              <Text style={{ color: "#F2F2F7", fontSize: 11 }}>Tap × to remove</Text>
+              <Text style={{ color: colors.textSecondary, fontSize: 11 }}>Tap × to remove</Text>
             </View>
 
             <View style={styles.perksChipsWrap}>
@@ -962,7 +957,7 @@ function PlanCreateSheetModal({
                 value={customPerk}
                 onChangeText={setCustomPerk}
                 placeholder="Add custom perk (e.g. Steam & Sauna)..."
-                placeholderTextColor="#1C1C1E"
+                placeholderTextColor={colors.muted}
                 style={styles.addPerkInput}
               />
               <Pressable
@@ -970,7 +965,7 @@ function PlanCreateSheetModal({
                 onPress={() => handleAddPerk(customPerk)}
                 style={styles.addPerkBtn}
               >
-                <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 13 }}>+ Add</Text>
+                <Text style={{ color: colors.ink, fontWeight: "700", fontSize: 13 }}>+ Add</Text>
               </Pressable>
             </View>
 
@@ -982,15 +977,15 @@ function PlanCreateSheetModal({
                   accessibilityRole="button"
                   onPress={() => handleAddPerk(sug)}
                   style={{
-                    backgroundColor: "#000000",
+                    backgroundColor: colors.surface,
                     borderWidth: 1,
-                    borderColor: "#1C1C1E",
+                    borderColor: colors.border,
                     borderRadius: 14,
                     paddingHorizontal: 10,
                     paddingVertical: 5,
                   }}
                 >
-                  <Text style={{ color: "#F2F2F7", fontSize: 11 }}>+ {sug}</Text>
+                  <Text style={{ color: colors.textSecondary, fontSize: 11 }}>+ {sug}</Text>
                 </Pressable>
               ))}
             </ScrollView>
@@ -1018,15 +1013,18 @@ function PlanCreateSheetModal({
             {/* Section 5: Highlight with POPULAR badge */}
             <View style={styles.popularSwitchRow}>
               <View>
-                <Text style={{ color: "#FFFFFF", fontSize: 14, fontWeight: "700" }}>
+                <Text style={{ color: colors.ink, fontSize: 14, fontWeight: "700" }}>
                   Highlight with POPULAR badge
                 </Text>
-                <Text style={{ color: "#F2F2F7", fontSize: 11, marginTop: 2 }}>
+                <Text style={{ color: colors.textSecondary, fontSize: 11, marginTop: 2 }}>
                   Pins a vibrant pink badge to this membership row
                 </Text>
               </View>
               <Switch
-                trackColor={{ false: "#1C1C1E", true: "#34C759" }}
+                trackColor={{
+                  false: isDark ? "rgba(255,255,255,0.16)" : "rgba(0,0,0,0.14)",
+                  true: "#34C759",
+                }}
                 thumbColor="#FFFFFF"
                 value={isPopular}
                 onValueChange={setIsPopular}
@@ -1126,20 +1124,6 @@ export function PlanCardView({
           </View>
         </View>
       );
-    }
-  }
-}
-
-export function PlatformPlanCrudModalView({
-  model,
-}: {
-  model: ReturnType<typeof usePlatformPlanCrudModalPresentation>;
-}): React.ReactNode {
-  if (model == null) return null;
-  if (typeof model !== "object" || !("kind" in model)) return model;
-  switch (model.kind) {
-    case "view1": {
-      return null;
     }
   }
 }

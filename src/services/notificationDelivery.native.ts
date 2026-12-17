@@ -129,11 +129,26 @@ export function useNotificationDelivery(navigation: any, userId: string | undefi
     const open = (response: any) => {
       if (!active || useAuthStore.getState().user?.id !== userId) return;
       const data = response?.notification?.request?.content?.data ?? {};
+      if (data.kind === "workout_live_track") {
+        const actionId = response?.actionIdentifier;
+        if (
+          !actionId ||
+          actionId === "expo.modules.notifications.actions.DEFAULT" ||
+          actionId === "com.apple.UNNotificationDefaultActionIdentifier"
+        ) {
+          navigation?.navigate?.("MemberWorkout");
+        }
+        return;
+      }
       if (data.receiverId && data.receiverId !== userId) return;
       if (typeof data.notificationId === "string") {
         void notificationsApi.markRead(data.notificationId).then(refresh).catch(() => {});
       }
-      navigation.navigate("Notifications");
+      if (data.category === "membership_expiry" || data.route === "MemberMembership") {
+        navigation?.navigate?.("MemberMembership");
+      } else {
+        navigation.navigate("Notifications");
+      }
       refresh();
     };
     void enableNotificationDelivery(false).catch(() => {});

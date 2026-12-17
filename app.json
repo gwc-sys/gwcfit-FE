@@ -18,15 +18,25 @@
       "bundleIdentifier": "com.pulsefit.gymsaas",
       "userInterfaceStyle": "automatic",
       "supportsTablet": true,
+      "entitlements": {
+        "com.apple.developer.healthkit": true,
+        "com.apple.developer.healthkit.access": []
+      },
       "infoPlist": {
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": true
         },
+        "NSMotionUsageDescription": "Allow PulseFit to read real steps, walking distance, and active duration from Core Motion.",
+        "NSHealthShareUsageDescription": "Allow PulseFit to read your authorized Apple Health steps, workouts, distance, and active energy to display accurate daily rings.",
+        "NSHealthUpdateUsageDescription": "Allow PulseFit to save completed gym workouts and outdoor sessions to Apple Health when enabled.",
+        "NSLocationWhenInUseUsageDescription": "Allow PulseFit to measure outdoor walking, running, and cycling distance using GPS while a workout is active.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Optional: allow PulseFit to continue recording outdoor walking, running, or cycling routes when your screen is locked during an active workout.",
         "LSApplicationQueriesSchemes": [
           "gpay",
           "bhim",
           "phonepe",
-          "upi"
+          "upi",
+          "x-apple-health"
         ]
       }
     },
@@ -39,10 +49,23 @@
         "backgroundColor": "#0F172A"
       },
       "permissions": [
-        "android.permission.ACTIVITY_RECOGNITION"
+        "android.permission.ACTIVITY_RECOGNITION",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.BODY_SENSORS",
+        "android.permission.CAMERA",
+        "android.permission.health.READ_STEPS",
+        "android.permission.health.READ_DISTANCE",
+        "android.permission.health.READ_ACTIVE_CALORIES_BURNED",
+        "android.permission.health.READ_TOTAL_CALORIES_BURNED",
+        "android.permission.health.READ_EXERCISE"
       ]
     },
     "plugins": [
+      "./plugins/withFitnessPermissions",
+      "./plugins/withAttendanceNfc",
+      "./plugins/withWorkoutLiveActivity",
       "expo-asset",
       [
         "expo-secure-store",
@@ -77,7 +100,6 @@
         "expo-image-picker",
         {
           "photosPermission": "Allow PulseFit to select your gym payment QR from photos.",
-          "cameraPermission": false,
           "microphonePermission": false
         }
       ],

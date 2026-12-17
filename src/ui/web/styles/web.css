@@ -669,3 +669,127 @@
     transform: none;
   }
 }
+
+/* ── Apple Liquid Glass & Glassmorphism Global Web Layer ───────────────────
+   Uses translucent backdrop blur, curved specular sheen, and inset rims
+   (compatible with global border-color suppression above). */
+[data-pulse-ui="web"] {
+  background-color: var(--pulse-bg);
+  background-image: var(--lg-canvas);
+  background-attachment: fixed;
+}
+
+.pulse-auth--light {
+  --auth-bg: transparent;
+  --auth-surface: rgba(255, 255, 255, 0.62);
+  --auth-line: rgba(255, 255, 255, 0.78);
+  --auth-line-outer: rgba(15, 23, 42, 0.09);
+  --auth-specular: rgba(255, 255, 255, 0.92);
+  --auth-pill: rgba(255, 255, 255, 0.66);
+  --auth-card: rgba(255, 255, 255, 0.72);
+  --auth-card-shadow:
+    0 28px 72px -12px rgba(15, 23, 42, 0.16),
+    0 0 0 1px rgba(15, 23, 42, 0.08),
+    inset 0 1.5px 0 0 rgba(255, 255, 255, 0.95);
+  --auth-input: rgba(255, 255, 255, 0.62);
+  --auth-input-line: rgba(15, 23, 42, 0.14);
+}
+
+.pulse-auth--dark {
+  --auth-bg: transparent;
+  --auth-surface: rgba(28, 31, 44, 0.58);
+  --auth-line: rgba(255, 255, 255, 0.18);
+  --auth-line-outer: rgba(255, 255, 255, 0.08);
+  --auth-specular: rgba(255, 255, 255, 0.24);
+  --auth-pill: rgba(255, 255, 255, 0.09);
+  --auth-card: rgba(28, 30, 42, 0.64);
+  --auth-card-shadow:
+    0 32px 84px -12px rgba(0, 0, 0, 0.72),
+    0 0 0 1px rgba(255, 255, 255, 0.12),
+    inset 0 1.5px 0 0 rgba(255, 255, 255, 0.24);
+  --auth-input: rgba(255, 255, 255, 0.08);
+  --auth-input-line: rgba(255, 255, 255, 0.18);
+}
+
+.pulse-auth {
+  background-image: var(--lg-canvas);
+  background-attachment: fixed;
+}
+
+.pulse-auth .pulse-auth-pill,
+.pulse-auth-eyebrow,
+.pulse-auth-chip,
+.pulse-auth-stats {
+  backdrop-filter: var(--lg-blur-mid);
+  -webkit-backdrop-filter: var(--lg-blur-mid);
+  background-image: var(--lg-sheen);
+  box-shadow:
+    inset 0 0 0 1px var(--auth-line),
+    0 0 0 1px var(--auth-line-outer),
+    inset 0 1px 0 0 var(--auth-specular),
+    0 8px 24px -8px rgba(15, 23, 42, 0.14);
+}
+
+.pulse-auth-card {
+  background-image: var(--lg-sheen);
+  backdrop-filter: var(--lg-blur-heavy);
+  -webkit-backdrop-filter: var(--lg-blur-heavy);
+  box-shadow: inset 0 0 0 1px var(--auth-line), var(--auth-card-shadow);
+}
+
+.pulse-auth-input-wrap input {
+  backdrop-filter: var(--lg-blur-light);
+  -webkit-backdrop-filter: var(--lg-blur-light);
+  box-shadow: inset 0 0 0 1px var(--auth-input-line), inset 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+.pulse-auth .pulse-auth-submit {
+  border-radius: 999px;
+  background: linear-gradient(145deg, rgba(246, 48, 114, 0.96) 0%, rgba(218, 20, 90, 0.96) 100%);
+  box-shadow: 0 12px 28px -6px rgba(233, 30, 99, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.pulse-auth .pulse-auth-submit:hover {
+  box-shadow: 0 16px 34px -6px rgba(233, 30, 99, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.52);
+}
+
+.pulse-auth-error-banner {
+  backdrop-filter: var(--lg-blur-light);
+  -webkit-backdrop-filter: var(--lg-blur-light);
+  box-shadow: inset 0 0 0 1px rgba(255, 59, 48, 0.28);
+}
+
+.pulse-web-error section {
+  background: var(--lg-surface-strong);
+  background-image: var(--lg-sheen);
+  backdrop-filter: var(--lg-blur-heavy);
+  -webkit-backdrop-filter: var(--lg-blur-heavy);
+  border-radius: 28px;
+  box-shadow: var(--lg-shadow-float);
+}
+
+.pulse-table-scroll {
+  background: var(--lg-surface);
+  background-image: var(--lg-sheen);
+  backdrop-filter: var(--lg-blur-mid);
+  -webkit-backdrop-filter: var(--lg-blur-mid);
+  border-radius: 18px;
+  box-shadow: var(--lg-shadow-card);
+}
+
+.pulse-table th {
+  background: var(--lg-surface-strong);
+  backdrop-filter: var(--lg-blur-light);
+  -webkit-backdrop-filter: var(--lg-blur-light);
+}
+
+.pulse-table tbody tr:hover {
+  background: var(--lg-surface-hover);
+}
+
+.pulse-table-status-paid,
+.pulse-table-status-pending {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26);
+}

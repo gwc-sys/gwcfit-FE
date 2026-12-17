@@ -1,1 +1,1 @@
-export { ReportsScreenView, OwnerRevenueViewView, RevenueVolumeChartView, PlatformReportViewView, ReportBarView } from "../../ui/web/pages/saas/ReportsScreen";
+export { ReportsScreenView, OwnerRevenueViewView, RevenueVolumeChartView, ReportBarView } from "../../ui/web/pages/saas/ReportsScreen";

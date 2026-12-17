@@ -1,8 +1,9 @@
-import { API_BASE_URL, apiClient } from "./api/client";
+import { API_BASE_URL, apiClient, getActiveRateLimitDelayMs } from "./api/client";
 import { useAuthStore } from "../store/useAuthStore";
 
 type Connection = { listeners: Set<() => void>; stop: () => void };
 const connections = new Map<string, Connection>();
+const AUTH_PROBE_MIN_INTERVAL_MS = 30_000;
 
 // Share one authenticated connection between mounted dashboard screens.
 export function subscribeNotificationChanges(userId: string, listener: () => void): () => void {
@@ -16,7 +17,12 @@ export function subscribeNotificationChanges(userId: string, listener: () => voi
     let retry: ReturnType<typeof setTimeout> | undefined;
     let watchdog: ReturnType<typeof setTimeout> | undefined;
     let attempts = 0;
-    const current = () => !stopped && useAuthStore.getState().user?.id === userId && useAuthStore.getState().user?.gym_id === gymId && useAuthStore.getState().user?.role === role;
+    let lastAuthProbeAt = 0;
+    const current = () =>
+      !stopped &&
+      useAuthStore.getState().user?.id === userId &&
+      useAuthStore.getState().user?.gym_id === gymId &&
+      useAuthStore.getState().user?.role === role;
     const alive = () => {
       clearTimeout(watchdog);
       watchdog = setTimeout(() => socket?.close(), 45000);
@@ -33,35 +39,51 @@ export function subscribeNotificationChanges(userId: string, listener: () => voi
       }
       alive();
       socket.onopen = () => {
-        if (!current()) { socket?.close(); return; }
+        if (!current()) {
+          socket?.close();
+          return;
+        }
         socket?.send(JSON.stringify({ access_token: token }));
       };
-      socket.onmessage = event => {
+      socket.onmessage = (event) => {
         if (!current()) return;
         alive();
         try {
           const message = JSON.parse(event.data);
-          if (message.type === "ready" || message.type === "notifications_changed") {
+          if (message.type === "ready") {
+            attempts = 0;
+            return;
+          }
+          if (message.type === "notifications_changed") {
             attempts = 0;
             for (const notify of listeners) notify();
           }
-        } catch { /* Ignore malformed frames; fallback queries still recover history. */ }
+        } catch {
+          /* Ignore malformed frames; fallback queries still recover history. */
+        }
       };
       socket.onerror = () => socket?.close();
-      socket.onclose = event => {
+      socket.onclose = (event) => {
         clearTimeout(watchdog);
         if (!current()) return;
-        for (const notify of listeners) notify();
         if (event.code === 4401) {
-          // Use the existing single-flight HTTP refresh flow before reconnecting.
-          void apiClient.get("/auth/me").catch(() => {}).finally(schedule);
-        } else schedule();
+          const now = Date.now();
+          if (getActiveRateLimitDelayMs() === 0 && now - lastAuthProbeAt >= AUTH_PROBE_MIN_INTERVAL_MS) {
+            lastAuthProbeAt = now;
+            // Use the existing single-flight HTTP refresh flow before reconnecting.
+            void apiClient.get("/auth/me").catch(() => {}).finally(schedule);
+            return;
+          }
+        }
+        schedule();
       };
     };
     const schedule = () => {
       if (!current()) return;
       clearTimeout(retry);
-      retry = setTimeout(connect, Math.min(30000, 1000 * 2 ** Math.min(attempts++, 5)) + Math.random() * 250);
+      const backoffMs = Math.min(30000, 1000 * 2 ** Math.min(attempts++, 5)) + Math.random() * 250;
+      const delayMs = Math.max(backoffMs, getActiveRateLimitDelayMs());
+      retry = setTimeout(connect, delayMs);
     };
     const unsubscribeAuth = useAuthStore.subscribe((state) => {
       if (state.user?.id !== userId || state.user?.gym_id !== gymId || state.user?.role !== role) stop();
@@ -78,7 +100,9 @@ export function subscribeNotificationChanges(userId: string, listener: () => voi
     connections.set(userId, connection);
     listeners.add(listener);
     connect();
-  } else connection.listeners.add(listener);
+  } else {
+    connection.listeners.add(listener);
+  }
   const active = connection;
   return () => {
     active.listeners.delete(listener);

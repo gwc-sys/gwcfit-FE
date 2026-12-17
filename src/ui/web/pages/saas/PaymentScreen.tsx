@@ -10,8 +10,9 @@ import { getApiErrorMessage } from "../../../../services/api/client";
 import type { Gym, Member, Payment } from "../../../../types/saas";
 import { formatCurrency } from "../../../../utils/formatters";
 import { AccessDeniedScreen } from "../../../../screens/saas/AccessDeniedScreen";
+import { useAppTheme } from "../../../../theme/AppThemeProvider";
 import type * as React from "react";
-import type { usePaymentScreenPresentation, useMetricPresentation, usePaymentFiltersPresentation, useTablePresentation, usePlatformPaymentsDashboardPresentation, useChartPresentation, useRecentPresentation, useReceiptModalPresentation, useReceiptDetailPresentation } from "../../../../screens/saas/PaymentScreen";
+import type { usePaymentScreenPresentation, useMetricPresentation, usePaymentFiltersPresentation, useTablePresentation, useChartPresentation, useRecentPresentation, useReceiptModalPresentation, useReceiptDetailPresentation } from "../../../../screens/saas/PaymentScreen";
 
 export function PaymentScreenView({ model }: { model: ReturnType<typeof usePaymentScreenPresentation> }): React.ReactNode {
   if (model == null) return null;
@@ -21,14 +22,10 @@ export function PaymentScreenView({ model }: { model: ReturnType<typeof usePayme
       
       return (<AccessDeniedScreen />);
     }
-    case "view2": {
-      const { PlatformPaymentsDashboard, payments, allMembers, gq, developerGq, pq, mq } = model.props;
-      return (<PlatformPaymentsDashboard payments={payments} members={allMembers} gyms={gq.data ?? []} developerGyms={developerGq.data ?? []} loading={pq.isLoading || mq.isLoading || gq.isLoading || developerGq.isLoading} error={pq.error || mq.error || gq.error || developerGq.error} />);
-    }
     case "view3": {
       const { styles, colors, search, setSearch, Metric, total, pending, members, setTab, tab, PaymentFilters, plans, planFilter, setPlanFilter, statusFilter, setStatusFilter, methodFilter, setMethodFilter, monthFilter, setMonthFilter, Table, shown, Chart, Recent, payments, setShowMembers, member, showMembers, memberSearch, setMemberSearch, setMemberId, setPlanId, planId, amount, setAmount, setMethod, method, notice, save, Quick } = model.props;
       return (
-        <Screen scroll keyboard contentContainerStyle={styles.screen}>
+        <Screen scroll keyboard topInset={0} horizontalInset={0} contentContainerStyle={styles.screen}>
           {/* Header Card */}
           <View style={styles.header}>
             <View style={styles.headerCopy}>
@@ -113,17 +110,17 @@ export function PaymentScreenView({ model }: { model: ReturnType<typeof usePayme
                 </View>
 
                 <View style={styles.paymentSearch}>
-                  <Ionicons name="search" size={18} color="#F2F2F7" />
+                  <Ionicons name="search" size={18} color={colors.muted} />
                   <TextInput
                     value={search}
                     onChangeText={setSearch}
                     placeholder="Search name or member ID..."
-                    placeholderTextColor="#F2F2F7"
+                    placeholderTextColor={colors.muted}
                     style={styles.paymentSearchInput}
                   />
                   {search ? (
                     <Pressable accessibilityRole="button" onPress={() => setSearch("")}>
-                      <Ionicons name="close-circle" size={18} color="#F2F2F7" />
+                      <Ionicons name="close-circle" size={18} color={colors.muted} />
                     </Pressable>
                   ) : null}
                 </View>
@@ -138,7 +135,7 @@ export function PaymentScreenView({ model }: { model: ReturnType<typeof usePayme
                 <Text style={styles.sideCardTitle}>Update Member Dues</Text>
 
                 <View style={styles.paymentSearch}>
-                  <Ionicons name="search" size={18} color="#F2F2F7" />
+                  <Ionicons name="search" size={18} color={colors.muted} />
                   <TextInput
                     value={memberSearch}
                     onChangeText={(v) => {
@@ -146,12 +143,12 @@ export function PaymentScreenView({ model }: { model: ReturnType<typeof usePayme
                       if (!showMembers) setShowMembers(true);
                     }}
                     placeholder="Search name or member ID..."
-                    placeholderTextColor="#F2F2F7"
+                    placeholderTextColor={colors.muted}
                     style={styles.paymentSearchInput}
                   />
                   {memberSearch ? (
                     <Pressable accessibilityRole="button" onPress={() => setMemberSearch("")}>
-                      <Ionicons name="close-circle" size={18} color="#F2F2F7" />
+                      <Ionicons name="close-circle" size={18} color={colors.muted} />
                     </Pressable>
                   ) : null}
                 </View>
@@ -219,7 +216,7 @@ export function PaymentScreenView({ model }: { model: ReturnType<typeof usePayme
                   onChangeText={setAmount}
                   keyboardType="numeric"
                   placeholder="0"
-                  placeholderTextColor="#F2F2F7"
+                  placeholderTextColor={colors.muted}
                   style={styles.amountInput}
                 />
 
@@ -394,6 +391,7 @@ export function PaymentFiltersView({ model }: { model: ReturnType<typeof usePaym
 }
 
 export function TableView({ model }: { model: ReturnType<typeof useTablePresentation> }): React.ReactNode {
+  const { colors } = useAppTheme();
   const { data, s } = model.props;
   if (!data || !data.length) {
     return (
@@ -453,7 +451,7 @@ export function TableView({ model }: { model: ReturnType<typeof useTablePresenta
               accessibilityLabel="More options"
               style={s.actionButton}
             >
-              <Ionicons name="ellipsis-vertical" size={16} color="#FFFFFF" />
+              <Ionicons name="ellipsis-vertical" size={16} color={colors.ink} />
             </Pressable>
           </View>
         </View>
@@ -462,28 +460,8 @@ export function TableView({ model }: { model: ReturnType<typeof useTablePresenta
   );
 }
 
-export function PlatformPaymentsDashboardView({ model }: { model: ReturnType<typeof usePlatformPaymentsDashboardPresentation> }): React.ReactNode {
-  if (model == null) return null;
-  if (typeof model !== "object" || !("kind" in model)) return model;
-  switch (model.kind) {
-    case "view1": {
-      const { styles, colors, loading, error, Metric, totalRevenue, setSelectedMetric, selectedMetric, totalDues, gyms, members, applicationRevenue, subscribedGyms, trialGyms, subscriptionRevenue, relatedMetricTitle, relatedGymRows, gymRows, maxRevenue, expiryMembers, developerGyms , activeGymCount } = model.props;
-      return (<Screen scroll contentContainerStyle={styles.screen}>
-    <View style={styles.header}><View><Text style={styles.title}>Platform Payments</Text><Text style={styles.sub}>Application subscriptions, current plans, and billing across every gym.</Text></View><View style={styles.platformPill}><Ionicons name="shield-checkmark-outline" size={15} color={colors.primary} /><Text style={styles.platformPillText}>All gyms</Text></View></View>
-    {loading ? <ActivityIndicator color={colors.primary} /> : null}
-    {error ? <Text style={styles.errorText}>{getApiErrorMessage(error)}</Text> : null}
-    <View style={styles.metrics}><Metric s={styles} icon="card" color="#34C759" label="Active Subscription Value" value={formatCurrency(applicationRevenue, "INR")} onPress={() => setSelectedMetric("application")} selected={selectedMetric === "application"} /><Metric s={styles} icon="ribbon" color="#E91E63" label="Subscribed Gyms" value={String(subscribedGyms.length)} onPress={() => setSelectedMetric("subscribed")} selected={selectedMetric === "subscribed"} /><Metric s={styles} icon="hourglass" color="#E91E63" label="Free-trial Gyms" value={String(trialGyms.length)} onPress={() => setSelectedMetric("trial")} selected={selectedMetric === "trial"} /><Metric s={styles} icon="trending-up" color="#E91E63" label="Subscription Value" value={formatCurrency(subscriptionRevenue, "INR")} onPress={() => setSelectedMetric("subscription-value")} selected={selectedMetric === "subscription-value"} /></View>
-    <View style={styles.panel}><Text style={styles.panelTitle}>Application subscriptions & current plans</Text><Text style={styles.panelSubtitle}>The application plan each gym uses, its subscription status, and end date</Text><View style={styles.platformTableHeader}><Text style={styles.subscriptionGymHeader}>Gym</Text><Text style={styles.subscriptionPlanHeader}>Plan</Text><Text style={styles.subscriptionStatusHeader}>Status</Text><Text style={styles.subscriptionAmountHeader}>Plan amount</Text></View>{developerGyms.map((gym) => { const subscription = gym.subscription; const expired = !!subscription?.current_period_ends_at && new Date(subscription.current_period_ends_at).getTime() < Date.now(); const status = expired && (subscription?.status === "active" || subscription?.status === "trialing") ? "expired" : subscription?.status ?? "not started"; return <View key={`subscription-${gym.id}`} style={styles.platformRow}><View style={styles.subscriptionGym}><Text style={styles.cellText}>{gym.name}</Text><Text style={styles.cellMeta}>{gym.owner_email ?? "No owner email"}</Text></View><View style={styles.subscriptionPlan}><Text style={styles.cellText}>{subscription?.plan_name ?? "No subscription"}</Text><Text style={styles.cellMeta}>{subscription?.current_period_ends_at ? `Ends ${new Date(subscription.current_period_ends_at).toLocaleDateString("en-IN")}` : subscription ? "No end date set" : "No current plan"}</Text></View><Text style={[styles.subscriptionStatus, { color: status === "active" ? colors.success : status === "trialing" ? colors.warning : colors.textMuted }]}>{status}</Text><Text style={styles.moneyText}>{subscription ? formatCurrency(subscription.amount_cents, subscription.currency) : formatCurrency(0, "INR")}</Text></View>; })}{!developerGyms.length ? <Text style={styles.emptyText}>No gym subscription records available.</Text> : null}</View>
-    <View style={styles.metrics}><Metric s={styles} icon="cash" color="#34C759" label="Gym Member Revenue" value={formatCurrency(totalRevenue, "INR")} onPress={() => setSelectedMetric("revenue")} selected={selectedMetric === "revenue"} /><Metric s={styles} icon="time" color="#E91E63" label="Pending Dues" value={formatCurrency(totalDues, "INR")} onPress={() => setSelectedMetric("dues")} selected={selectedMetric === "dues"} /><Metric s={styles} icon="business" color="#E91E63" label="Active Gyms" value={String(activeGymCount)} onPress={() => setSelectedMetric("active")} selected={selectedMetric === "active"} /><Metric s={styles} icon="people" color="#E91E63" label="Total Members" value={String(members.length)} onPress={() => setSelectedMetric("members")} selected={selectedMetric === "members"} /></View>
-    {selectedMetric ? <View style={styles.panel}><View style={styles.relatedHeader}><View><Text style={styles.panelTitle}>{relatedMetricTitle}</Text><Text style={styles.panelSubtitle}>{relatedGymRows.length} related gym{relatedGymRows.length === 1 ? "" : "s"}</Text></View><Pressable accessibilityRole="button" onPress={() => setSelectedMetric(null)}><Ionicons name="close-circle-outline" size={22} color={colors.muted} /></Pressable></View>{relatedGymRows.map((item: any) => { const row = "gym" in item ? item : null; const gym = row?.gym ?? item; const subscription = gym.subscription; const revenue = row?.revenue ?? 0; const dues = row?.dues ?? 0; const membersCount = row?.members ?? gym.member_count ?? 0; const metricValue = selectedMetric === "revenue" ? formatCurrency(revenue, "INR") : selectedMetric === "dues" ? formatCurrency(dues, "INR") : selectedMetric === "application" || selectedMetric === "subscription-value" ? formatCurrency(subscription?.amount_cents ?? 0, subscription?.currency ?? "INR") : String(membersCount); const metricLabel = selectedMetric === "revenue" ? "member revenue" : selectedMetric === "dues" ? "pending dues" : selectedMetric === "application" || selectedMetric === "subscription-value" ? subscription?.plan_name ?? "subscription" : `${membersCount} members`; return <View key={`related-${gym.id}`} style={styles.relatedGymRow}><View style={styles.relatedGymCopy}><Text style={styles.cellText}>{gym.name}</Text><Text style={styles.cellMeta}>{subscription?.status ?? gym.status} Â· {gym.owner_email ?? "Platform gym"}</Text></View><View style={styles.relatedGymValue}><Text style={styles.moneyText}>{metricValue}</Text><Text style={styles.cellMeta}>{metricLabel}</Text></View></View>; })}{!relatedGymRows.length ? <Text style={styles.emptyText}>No gyms match this metric yet.</Text> : null}</View> : null}
-    <View style={styles.panel}><Text style={styles.panelTitle}>Gym-wise revenue & dues</Text><Text style={styles.panelSubtitle}>Paid collections and outstanding payment records</Text><View style={styles.platformTableHeader}><Text style={styles.platformHeaderText}>Gym</Text><Text style={styles.platformHeaderText}>Revenue</Text><Text style={styles.platformHeaderText}>Dues</Text></View>{gymRows.map((row) => <View key={row.gym.id} style={styles.platformRow}><View style={styles.gymCell}><View style={styles.gymStatusDot} /><View><Text style={styles.cellText}>{row.gym.name}</Text><Text style={styles.cellMeta}>{row.members} members</Text></View></View><View style={styles.moneyCell}><View style={styles.miniTrack}><View style={[styles.miniFill, { width: `${Math.max(row.revenue ? 4 : 0, row.revenue / maxRevenue * 100)}%`, backgroundColor: colors.success }]} /></View><Text style={styles.moneyText}>{formatCurrency(row.revenue, "INR")}</Text></View><Text style={[styles.moneyText, { color: row.dues ? colors.warning : colors.textMuted }]}>{formatCurrency(row.dues, "INR")}</Text></View>)}{!gymRows.length ? <Text style={styles.emptyText}>No gym billing records available.</Text> : null}</View>
-    <View style={styles.panel}><Text style={styles.panelTitle}>Upcoming expiries</Text><Text style={styles.panelSubtitle}>Members with the nearest membership end dates</Text>{expiryMembers.map((member) => { const date = new Date(`${member.membership_ends_at}T00:00:00`); const days = Math.ceil((date.getTime() - Date.now()) / 86400000); return <View key={member.id} style={styles.expiryRow}><View><Text style={styles.cellText}>{member.member_name ?? `${member.first_name} ${member.last_name}`}</Text><Text style={styles.cellMeta}>{member.gym_name ?? "Gym"} · {member.membership_plan_name ?? "Membership plan"}</Text></View><View style={styles.expiryValue}><Text style={styles.expiryDate}>{date.toLocaleDateString("en-IN")}</Text><Text style={[styles.cellMeta, { color: days <= 7 ? colors.danger : colors.warning }]}>{days < 0 ? "Expired" : `${days} days left`}</Text></View></View>})}{!expiryMembers.length ? <Text style={styles.emptyText}>No membership expiry dates are available.</Text> : null}</View>
-  </Screen>);
-    }
-  }
-}
-
 export function ChartView({ model }: { model: ReturnType<typeof useChartPresentation> }): React.ReactNode {
+  const { colors } = useAppTheme();
   if (model == null) return null;
   if (typeof model !== "object" || !("kind" in model)) return model;
   switch (model.kind) {
@@ -508,7 +486,7 @@ export function ChartView({ model }: { model: ReturnType<typeof useChartPresenta
                 key={`axis-${ratio}`}
                 x={88 + ratio * 280}
                 y="270"
-                fill="#F2F2F7"
+                fill={colors.muted}
                 fontSize="8"
                 textAnchor="middle"
               >
@@ -525,7 +503,7 @@ export function ChartView({ model }: { model: ReturnType<typeof useChartPresenta
                   key={`date-${index}`}
                   x="76"
                   y={rowY + 4}
-                  fill="#F2F2F7"
+                  fill={colors.muted}
                   fontSize="9"
                   textAnchor="end"
                 >
@@ -572,6 +550,7 @@ export function ChartView({ model }: { model: ReturnType<typeof useChartPresenta
 }
 
 export function RecentView({ model }: { model: ReturnType<typeof useRecentPresentation> }): React.ReactNode {
+  const { colors } = useAppTheme();
   if (model == null) return null;
   if (typeof model !== "object" || !("kind" in model)) return model;
   switch (model.kind) {
@@ -634,7 +613,7 @@ export function RecentView({ model }: { model: ReturnType<typeof useRecentPresen
                 </Text>
               </View>
               <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setShowPaidRecords(false)}>
-                <Ionicons name="close" size={25} color="#F2F2F7" />
+                <Ionicons name="close" size={25} color={colors.ink} />
               </Pressable>
             </View>
             <ScrollView style={s.recordsList}>
@@ -687,7 +666,7 @@ export function RecentView({ model }: { model: ReturnType<typeof useRecentPresen
             <View style={s.recordsHeader}>
               <Text style={s.recordsTitle}>Membership Reminders</Text>
               <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setShowReminders(false)}>
-                <Ionicons name="close" size={25} color="#F2F2F7" />
+                <Ionicons name="close" size={25} color={colors.ink} />
               </Pressable>
             </View>
             <ScrollView style={s.recordsList}>
@@ -737,7 +716,7 @@ export function RecentView({ model }: { model: ReturnType<typeof useRecentPresen
                 <Text style={s.muted}>Select a member to generate receipt</Text>
               </View>
               <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setShowReceiptMembers(false)}>
-                <Ionicons name="close" size={25} color="#F2F2F7" />
+                <Ionicons name="close" size={25} color={colors.ink} />
               </Pressable>
             </View>
             <ScrollView style={s.recordsList}>
@@ -796,6 +775,7 @@ export function RecentView({ model }: { model: ReturnType<typeof useRecentPresen
 }
 
 export function ReceiptModalView({ model }: { model: ReturnType<typeof useReceiptModalPresentation> }): React.ReactNode {
+  const { colors } = useAppTheme();
   if (model == null) return null;
   if (typeof model !== "object" || !("kind" in model)) return model;
   switch (model.kind) {
@@ -813,7 +793,7 @@ export function ReceiptModalView({ model }: { model: ReturnType<typeof useReceip
           <View style={s.receiptTop}>
             <Text style={s.receiptTitle}>Generate Receipt</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose}>
-              <Ionicons name="close" size={26} color="#F2F2F7" />
+              <Ionicons name="close" size={26} color={colors.ink} />
             </Pressable>
           </View>
           <View style={s.receiptColumns}>

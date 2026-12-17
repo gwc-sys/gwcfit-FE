@@ -66,11 +66,11 @@ export const spacing = {
 
 export const radii = {
   sm: 10,
-  md: 12,
-  lg: 16,
-  xl: 20,
-  card: 12, // grouped mobile surfaces
-  container: 20, // large container
+  md: 14,
+  lg: 18,
+  xl: 22,
+  card: 16, // Apple grouped mobile surfaces
+  container: 22, // large container & sheets
   pill: 999
 };
 
@@ -82,19 +82,22 @@ export const font = {
 
 export const semanticTypography = {
   pageTitle: {
-    fontSize: 28,
-    lineHeight: 34,
-    fontWeight: "700" as const
+    fontSize: 34,
+    lineHeight: 41,
+    fontWeight: "700" as const,
+    letterSpacing: -0.6
   },
   sectionHeading: {
-    fontSize: 20,
-    lineHeight: 26,
-    fontWeight: "600" as const
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: "600" as const,
+    letterSpacing: -0.35
   },
   cardHeading: {
     fontSize: 17,
     lineHeight: 22,
-    fontWeight: "600" as const
+    fontWeight: "600" as const,
+    letterSpacing: -0.2
   },
   body: {
     fontSize: 17,
@@ -116,10 +119,16 @@ export const semanticTypography = {
     lineHeight: 18,
     fontWeight: "400" as const
   },
+  footnote: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "500" as const
+  },
   dashboardMetric: {
     fontSize: 32,
     lineHeight: 38,
     fontWeight: "700" as const,
+    letterSpacing: -0.6,
     fontVariant: ["tabular-nums"] as ("tabular-nums")[]
   }
 } as const;
@@ -391,5 +400,174 @@ export const type = {
   body: typography.body.fontSize,
   small: typography.small.fontSize
 };
+
+/**
+ * Exact approved 8-color PulseFit base tokens for mobile screens & glass derivation.
+ * Kept local in addition to BASE_COLORS so isolated mobile suites always resolve cleanly.
+ */
+export const MOBILE_PALETTE = {
+  lightBackground: "#F2F2F7",
+  lightSurface: "#FFFFFF",
+  lightText: "#000000",
+  darkBackground: "#000000",
+  darkSurface: "#1C1C1E",
+  darkText: "#FFFFFF",
+  accent: "#E91E63",
+  link: "#007AFF",
+  success: "#34C759",
+  error: "#FF3B30",
+} as const;
+
+export type MobileGlassTokens = {
+  regularBg: string;
+  clearBg: string;
+  tintedBg: string;
+  opaqueBg: string;
+  rimBorder: string;
+  tintedBorder: string;
+  specularColors: readonly [string, string, string];
+  textPrimary: string;
+  textSecondary: string;
+  textTertiary: string;
+  hairline: string;
+  trackBg: string;
+  scrim: string;
+  activePillBg: string;
+  activePillBorder: string;
+  floatingShadow: {
+    shadowColor: string;
+    shadowOffset: { width: number; height: number };
+    shadowOpacity: number;
+    shadowRadius: number;
+    elevation: number;
+  };
+};
+
+export function getMobileGlassTokens(
+  isDark: boolean,
+  options?: { reduceTransparency?: boolean },
+): MobileGlassTokens {
+  const reduceTransparency = Boolean(options?.reduceTransparency);
+  const opaqueBg = isDark ? MOBILE_PALETTE.darkSurface : MOBILE_PALETTE.lightSurface;
+
+  return {
+    regularBg: reduceTransparency
+      ? opaqueBg
+      : isDark
+        ? "rgba(28, 28, 30, 0.84)"
+        : "rgba(255, 255, 255, 0.86)",
+    clearBg: reduceTransparency
+      ? opaqueBg
+      : isDark
+        ? "rgba(28, 28, 30, 0.66)"
+        : "rgba(255, 255, 255, 0.72)",
+    tintedBg: reduceTransparency
+      ? isDark
+        ? "rgba(233, 30, 99, 0.24)"
+        : "rgba(233, 30, 99, 0.14)"
+      : isDark
+        ? "rgba(233, 30, 99, 0.20)"
+        : "rgba(233, 30, 99, 0.12)",
+    opaqueBg,
+    rimBorder: reduceTransparency
+      ? isDark
+        ? "rgba(255, 255, 255, 0.28)"
+        : "rgba(0, 0, 0, 0.18)"
+      : isDark
+        ? "rgba(255, 255, 255, 0.15)"
+        : "rgba(0, 0, 0, 0.08)",
+    tintedBorder: isDark
+      ? "rgba(233, 30, 99, 0.38)"
+      : "rgba(233, 30, 99, 0.28)",
+    specularColors: isDark
+      ? ["rgba(255, 255, 255, 0.16)", "rgba(255, 255, 255, 0.03)", "rgba(255, 255, 255, 0)"]
+      : ["rgba(255, 255, 255, 0.78)", "rgba(255, 255, 255, 0.16)", "rgba(255, 255, 255, 0)"],
+    textPrimary: isDark ? MOBILE_PALETTE.darkText : MOBILE_PALETTE.lightText,
+    textSecondary: isDark ? "rgba(255, 255, 255, 0.70)" : "rgba(0, 0, 0, 0.62)",
+    textTertiary: isDark ? "rgba(255, 255, 255, 0.54)" : "rgba(0, 0, 0, 0.48)",
+    hairline: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(0, 0, 0, 0.08)",
+    trackBg: isDark ? "rgba(255, 255, 255, 0.09)" : "rgba(0, 0, 0, 0.06)",
+    scrim: isDark ? "rgba(0, 0, 0, 0.62)" : "rgba(0, 0, 0, 0.34)",
+    activePillBg: isDark ? "rgba(233, 30, 99, 0.18)" : "rgba(233, 30, 99, 0.12)",
+    activePillBorder: isDark ? "rgba(233, 30, 99, 0.34)" : "rgba(233, 30, 99, 0.24)",
+    floatingShadow: {
+      shadowColor: "#000000",
+      shadowOffset: { width: 0, height: isDark ? 8 : 6 },
+      shadowOpacity: isDark ? 0.36 : 0.10,
+      shadowRadius: isDark ? 18 : 14,
+      elevation: isDark ? 10 : 6,
+    },
+  };
+}
+
+export type MobileSemanticPalette = {
+  isDark: boolean;
+  background: string;
+  surface: string;
+  surfaceInset: string;
+  textPrimary: string;
+  textSecondary: string;
+  textTertiary: string;
+  border: string;
+  hairline: string;
+  track: string;
+  accent: string;
+  accentSoft: string;
+  accentBorder: string;
+  link: string;
+  linkSoft: string;
+  linkBorder: string;
+  success: string;
+  successSoft: string;
+  successBorder: string;
+  error: string;
+  errorSoft: string;
+  errorBorder: string;
+  white: string;
+};
+
+/**
+ * Provides full Light & Dark semantic colors for mobile screens strictly derived
+ * from the 8 approved PulseFit base colors + black/white opacities.
+ */
+export function getMobileSemanticPalette(isDark: boolean): MobileSemanticPalette {
+  return {
+    isDark,
+    background: isDark ? MOBILE_PALETTE.darkBackground : MOBILE_PALETTE.lightBackground,
+    surface: isDark ? MOBILE_PALETTE.darkSurface : MOBILE_PALETTE.lightSurface,
+    surfaceInset: isDark ? "rgba(255, 255, 255, 0.05)" : MOBILE_PALETTE.lightBackground,
+    textPrimary: isDark ? MOBILE_PALETTE.darkText : MOBILE_PALETTE.lightText,
+    textSecondary: isDark ? "rgba(255, 255, 255, 0.70)" : "rgba(0, 0, 0, 0.62)",
+    textTertiary: isDark ? "rgba(255, 255, 255, 0.54)" : "rgba(0, 0, 0, 0.48)",
+    border: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(0, 0, 0, 0.08)",
+    hairline: isDark ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.07)",
+    track: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(0, 0, 0, 0.07)",
+    accent: MOBILE_PALETTE.accent,
+    accentSoft: isDark ? "rgba(233, 30, 99, 0.16)" : "rgba(233, 30, 99, 0.10)",
+    accentBorder: isDark ? "rgba(233, 30, 99, 0.34)" : "rgba(233, 30, 99, 0.24)",
+    link: MOBILE_PALETTE.link,
+    linkSoft: isDark ? "rgba(0, 122, 255, 0.16)" : "rgba(0, 122, 255, 0.10)",
+    linkBorder: isDark ? "rgba(0, 122, 255, 0.34)" : "rgba(0, 122, 255, 0.24)",
+    success: MOBILE_PALETTE.success,
+    successSoft: isDark ? "rgba(52, 199, 89, 0.16)" : "rgba(52, 199, 89, 0.11)",
+    successBorder: isDark ? "rgba(52, 199, 89, 0.34)" : "rgba(52, 199, 89, 0.26)",
+    error: MOBILE_PALETTE.error,
+    errorSoft: isDark ? "rgba(255, 59, 48, 0.16)" : "rgba(255, 59, 48, 0.10)",
+    errorBorder: isDark ? "rgba(255, 59, 48, 0.34)" : "rgba(255, 59, 48, 0.24)",
+    white: MOBILE_PALETTE.lightSurface,
+  };
+}
+
+/**
+ * Checks whether the current runtime can render native Apple Liquid Glass (iOS 26+).
+ */
+export function isIosLiquidGlassOS(
+  platformOS: string = Platform.OS,
+  platformVersion: string | number | undefined = Platform.Version,
+): boolean {
+  if (platformOS !== "ios") return false;
+  const major = parseInt(String(platformVersion ?? "0").split(".")[0] ?? "0", 10);
+  return Number.isFinite(major) && major >= 26;
+}
 
 export default {};

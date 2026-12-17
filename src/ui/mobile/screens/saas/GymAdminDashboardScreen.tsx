@@ -20,7 +20,6 @@ import { requestLogoutConfirmation } from "../../../../utils/logoutConfirmation"
 import { repdbExerciseLibrary } from "../../../../data/repdbExerciseLibrary";
 import { useAppTheme } from "../../../../theme/AppThemeProvider";
 import { controlMetrics } from "../../theme/theme";
-import { referenceDashboardStyles } from "../../styles/screens/saas/GymOwnerDashboardScreen.styles";
 import { GymOwnerDashboardContentView as OwnerContentView } from "./GymOwnerDashboardScreen";
 import type * as React from "react";
 import type { useGymAdminDashboardScreenPresentation, useGymOwnerDashboardContentPresentation, useOwnerProfileMenuPresentation, useProfileMenuItemPresentation, useOwnerMetricPresentation, useDistributionRowPresentation, useSimpleChartPresentation, useStatusPanelPresentation, usePlansPanelPresentation, useRevenuePanelPresentation, useRecentMembersPanelPresentation } from "../../../../screens/saas/GymAdminDashboardScreen";
@@ -90,7 +89,6 @@ export function GymAdminDashboardScreenView({ model }: { model: ReturnType<typeo
         title={getWelcomeTitle(user?.full_name)}
         subtitle={dashboardCopy.body}
         onNotifications={() => navigation.navigate("Notifications")}
-        onMessages={() => navigation.navigate("Notifications")}
       />
 
       {canManageReports ? (
@@ -175,13 +173,6 @@ export function GymAdminDashboardScreenView({ model }: { model: ReturnType<typeo
                 icon="headset-outline"
                 trend="Front desk"
                 tone="warning"
-              />
-              <MetricCard
-                label="Sub Admins"
-                value={String(userCounts.sub_admin)}
-                icon="code-slash-outline"
-                trend="Delegated admins"
-                tone="primary"
               />
             </View>
           ) : null}
@@ -689,12 +680,6 @@ export function GymOwnerDashboardContentView({ model }: { model: ReturnType<type
                 color="#E91E63"
                 styles={styles}
               />
-              <DistributionRow
-                label="Others"
-                value={userCounts.sub_admin}
-                color="#007AFF"
-                styles={styles}
-              />
             </View>
           </View>
         </View>
@@ -957,7 +942,7 @@ export function ProfileMenuItemView({ model }: { model: ReturnType<typeof usePro
         disabled && ownerProfileStyles.disabled,
       ]}
      accessibilityState={{ disabled: disabled }}>
-      <Ionicons name={icon} size={20} color={danger ? "#FF3B30" : ownerProfileStyles.itemText?.color || "#8E8E93"} />
+      <Ionicons name={icon} size={20} color={danger ? "#FF3B30" : ownerProfileStyles.itemText?.color || "#E91E63"} />
       <Text
         style={[
           ownerProfileStyles.itemText,
@@ -1022,7 +1007,7 @@ export function SimpleChartView({ model }: { model: ReturnType<typeof useSimpleC
       <View style={styles.chartRangeWrap}>
         <Pressable accessibilityRole="button" style={styles.chartRangeButton} onPress={() => setOpen((current) => !current)}>
           <Text style={styles.smallText}>{range} {range === 1 ? "Day" : "Days"}</Text>
-          <Ionicons name={open ? "chevron-up" : "chevron-down"} size={13} color={styles.smallText?.color || "#8E8E93"} />
+          <Ionicons name={open ? "chevron-up" : "chevron-down"} size={13} color={styles.smallText?.color || "#E91E63"} />
         </Pressable>
         {open ? <View style={styles.chartRangeMenu}>{[1, 2, 3, 5, 7].map((option) => <Pressable accessibilityRole="button" key={option} style={styles.chartRangeOption} onPress={() => { setRange(option); setOpen(false); }}><Text style={[styles.smallText, option === range && styles.chartRangeSelected]}>{option} {option === 1 ? "Day" : "Days"}</Text></Pressable>)}</View> : null}
       </View>

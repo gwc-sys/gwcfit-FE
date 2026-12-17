@@ -1,4 +1,5 @@
 import { getMemberC, darkThemeColors } from "../../../../theme/colors";
+import { useAppTheme } from "../../../../theme/AppThemeProvider";
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import {
   View,
@@ -14,22 +15,14 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { useNavigation } from "@react-navigation/native";
-import {
-  useMemberAttendance,
-  useCheckInMember,
-  useCheckOutMember,
-  useMemberNotifications,
-  memberQueryKeys,
-} from "../../../../hooks/useMember";
-import { useAuthStore } from "../../../../store/useAuthStore";
+import QRCode from "react-native-qrcode-svg";
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { attendanceApi } from "../../../../services/api/operations";
 import { getApiErrorMessage } from "../../../../services/api/client";
+import { formatVerificationMethodLabel } from "../../../../services/attendanceNfc";
+import { showAlert } from "../../../../utils/appAlert";
 
-// ─── Cyberpunk Theme Palette ──────────────────────────────────────────────────
-const C = getMemberC(darkThemeColors);
+type MemberPalette = ReturnType<typeof getMemberC>;
+type AttendanceStyles = ReturnType<typeof createStyles>;
 
 // ─── Gradient Button ──────────────────────────────────────────────────────────
 function GradientBtn({
@@ -92,6 +85,7 @@ interface MetricCardProps {
   iconBgColor: string;
   barColor: string;
   barPercent: number;
+  styles: AttendanceStyles;
 }
 
 function MetricCard({
@@ -106,6 +100,7 @@ function MetricCard({
   iconBgColor,
   barColor,
   barPercent,
+  styles,
 }: MetricCardProps) {
   return (
     <View style={styles.metricCard}>
@@ -151,20 +146,22 @@ function QRScannerModal({
   visible,
   onClose,
   onScanToken,
-  onSimulate,
   isPending,
   isSuccessMessage,
   errorMessage,
   onClearError,
+  C,
+  styles,
 }: {
   visible: boolean;
   onClose: () => void;
   onScanToken: (token: string) => Promise<void> | void;
-  onSimulate: () => void;
   isPending?: boolean;
   isSuccessMessage?: string | null;
   errorMessage?: string | null;
   onClearError?: () => void;
+  C: MemberPalette;
+  styles: AttendanceStyles;
 }) {
   const scanAnim = useRef(new Animated.Value(0)).current;
   const [permission, requestPermission] = useCameraPermissions();
@@ -386,19 +383,7 @@ function QRScannerModal({
             </View>
           ) : null}
 
-          {/* Simulate Action Button */}
-          <GradientBtn
-            onPress={onSimulate}
-            disabled={isPending}
-            style={{ width: "100%", marginTop: 16 }}
-          >
-            <Ionicons name="flash-outline" size={16} color={C.white} />
-            <Text style={styles.simulateBtnText}>
-              {isPending ? "Processing Scan..." : "Simulate Instant Scan & Check-in"}
-            </Text>
-          </GradientBtn>
-
-          {/* Manual Token Entry Toggle */}
+          {/* Manual Token Entry Toggle (real server-verified opaque or daily QR token) */}
           <Pressable
             accessibilityRole="button"
             onPress={() => setShowManualInput((prev) => !prev)}
@@ -450,6 +435,8 @@ function QRScannerModal({
 interface HistoryLogItem {
   id: string;
   sessionTitle: string;
+  methodLabel: string;
+  isNfc: boolean;
   checkIn: string;
   checkOut: string;
   duration: string;
@@ -461,16 +448,24 @@ function HistoryRow({
   item,
   isLast,
   showDetailedData,
+  C,
+  styles,
 }: {
   item: HistoryLogItem;
   isLast: boolean;
   showDetailedData: boolean;
+  C: MemberPalette;
+  styles: AttendanceStyles;
 }) {
   return (
     <View style={[styles.historyRow, !isLast && styles.historyRowBorder]}>
       {/* Icon */}
       <View style={styles.historyIconWrap}>
-        <Ionicons name="log-in-outline" size={20} color={C.green} />
+        <Ionicons
+          name={item.isNfc ? "wifi-outline" : "log-in-outline"}
+          size={20}
+          color={item.isNfc ? "#007AFF" : C.green}
+        />
       </View>
 
       {/* Main Info */}
@@ -479,6 +474,25 @@ function HistoryRow({
           <Text style={styles.historySessionTitle}>{item.sessionTitle}</Text>
           <View style={styles.statusBadgeCompleted}>
             <Text style={styles.statusBadgeText}>{item.status}</Text>
+          </View>
+          <View
+            style={[
+              styles.statusBadgeCompleted,
+              {
+                backgroundColor: item.isNfc
+                  ? "rgba(0, 122, 255, 0.16)"
+                  : "rgba(233, 30, 99, 0.14)",
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.statusBadgeText,
+                { color: item.isNfc ? "#007AFF" : C.primary },
+              ]}
+            >
+              {item.methodLabel}
+            </Text>
           </View>
         </View>
 
@@ -511,69 +525,96 @@ function HistoryRow({
   );
 }
 
-// ─── Main Attendance View ─────────────────────────────────────────────────────
-export function MemberAttendanceScreenView(_props?: any) {
-  const navigation = useNavigation<any>();
-  const query = useMemberAttendance();
-  const unreadNotifications = useMemberNotifications(true).data ?? [];
-  const checkInMutation = useCheckInMember();
-  const checkOutMutation = useCheckOutMember();
-  const user = useAuthStore((state) => state.user);
+// ─── Main Attendance View (Pure presentation — receives all data/mutations from controller) ─
+export function MemberAttendanceScreenView({ model }: { model?: any } = {}) {
+  const theme = typeof useAppTheme === "function" ? useAppTheme() : null;
+  const isDark = theme?.isDark ?? true;
+  const C = useMemo(() => getMemberC(theme?.colors ?? darkThemeColors), [theme?.colors]);
+  const styles = useMemo(() => createStyles(C, isDark), [C, isDark]);
+
+  const props = model?.props ?? {};
+  const navigation = props.navigation;
+  const query = props.query;
+  const attendance = props.data ?? query?.data;
+  const unreadNotifications = Array.isArray(props.unreadNotifications) ? props.unreadNotifications : [];
+  const user = props.user;
+  const scanMutation = props.scanMutation;
+  const nfcPass = props.nfcPass;
 
   const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [dynamicQrModalOpen, setDynamicQrModalOpen] = useState(false);
   const [filterTab, setFilterTab] = useState<"All Logs" | "This Week">("All Logs");
-  const [showLogData, setShowLogData] = useState(true);
+  const [showLogData] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [scanError, setScanError] = useState<string | null>(null);
 
-  // Backend data mapping (100% real API data)
-  const attendance = query.data;
-  const todayVisits = attendance
-    ? `${attendance.today_visit_count}/${attendance.daily_visit_limit}`
-    : "1/1";
-  const monthPercent = attendance ? Math.round(attendance.attendance_percentage) : 20;
-  const missedDaysCount = attendance ? attendance.missed_days : 4;
+  const todayFormatted = useMemo(
+    () =>
+      new Intl.DateTimeFormat("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      }).format(new Date()),
+    []
+  );
+  const elapsedDaysInMonth = new Date().getDate();
+  const dailyLimit = attendance?.daily_visit_limit ?? 1;
+  const todayVisitCount = attendance?.today_visit_count ?? 0;
+  const todayVisits = `${todayVisitCount}/${dailyLimit}`;
+  const monthlyAttended = attendance?.monthly_attendance_count ?? 0;
+  const monthPercent = attendance ? Math.round(attendance.attendance_percentage) : 0;
+  const missedDaysCount = attendance ? attendance.missed_days : 0;
   const weeklyDaysCount = attendance
     ? attendance.history.filter(
-        (r) => Date.now() - new Date(r.check_in_at).getTime() <= 604800000
-      ).length || 1
-    : 1;
+        (r: any) => Date.now() - new Date(r.check_in_at).getTime() <= 604800000
+      ).length
+    : 0;
+  const todayPercent = dailyLimit > 0 ? Math.min(100, Math.round((todayVisitCount / dailyLimit) * 100)) : 0;
 
   const latestCheckIn = attendance?.history?.[0]?.check_in_at;
   const checkInTimeStr = latestCheckIn
     ? new Date(latestCheckIn).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })
-    : "08:48 AM";
-  const checkInSubtitle = attendance?.today_status === "checked_in" || (attendance?.today_visit_count && attendance.today_visit_count > 0)
-    ? `Checked in at ${checkInTimeStr}`
-    : "No visits logged today";
+    : null;
+  const checkInSubtitle =
+    (attendance?.today_status === "checked_in" || todayVisitCount > 0) && checkInTimeStr
+      ? `Checked in at ${checkInTimeStr}`
+      : "No visits logged today";
 
   // Real history mapped strictly from backend API history
   const displayLogs: HistoryLogItem[] = useMemo(() => {
     if (attendance?.history && attendance.history.length > 0) {
-      return attendance.history.map((h, i) => {
+      return attendance.history.map((h: any, i: number) => {
         const inDate = new Date(h.check_in_at);
         const outDate = h.check_out_at ? new Date(h.check_out_at) : null;
-        const diffMs = outDate ? outDate.getTime() - inDate.getTime() : 3600000;
-        const diffMins = Math.max(1, Math.round(diffMs / 60000));
-        const hours = Math.floor(diffMins / 60);
-        const mins = diffMins % 60;
-        const durStr = hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
+        const diffMs = outDate ? Math.max(60_000, outDate.getTime() - inDate.getTime()) : null;
+        const durStr =
+          diffMs !== null
+            ? (() => {
+                const diffMins = Math.max(1, Math.round(diffMs / 60000));
+                const hours = Math.floor(diffMins / 60);
+                const mins = diffMins % 60;
+                return hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
+              })()
+            : "In progress";
 
         return {
           id: h.attendance_uuid || `log-${i}`,
-          sessionTitle: `${h.gym_name || "ZD Fitness"} - Session #${attendance.history.length - i}`,
+          sessionTitle: `${h.gym_name || props.gymName || user?.gym_name || "Main Branch"} - Session #${attendance.history.length - i}`,
+          methodLabel: formatVerificationMethodLabel(h.verification_method, h.source),
+          isNfc: h.source === "nfc" || h.verification_method === "nfc_hce_apdu",
           checkIn: inDate.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }),
           checkOut: outDate
             ? outDate.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })
             : "Active",
           duration: durStr,
           date: inDate.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
-          status: "COMPLETED" as const,
+          status: outDate ? ("COMPLETED" as const) : ("ACTIVE" as const),
         };
       });
     }
     return [];
-  }, [attendance]);
+  }, [attendance, props.gymName, user?.gym_name]);
 
   // Filtered list
   const filteredLogs = useMemo(() => {
@@ -582,7 +623,7 @@ export function MemberAttendanceScreenView(_props?: any) {
       const now = Date.now();
       result = displayLogs.filter((_, i) => {
         const record = attendance.history[i];
-        return record ? (now - new Date(record.check_in_at).getTime() <= 604800000) : true;
+        return record ? now - new Date(record.check_in_at).getTime() <= 604800000 : true;
       });
     }
     if (searchQuery.trim()) {
@@ -590,6 +631,7 @@ export function MemberAttendanceScreenView(_props?: any) {
       result = result.filter(
         (l) =>
           l.sessionTitle.toLowerCase().includes(q) ||
+          l.methodLabel.toLowerCase().includes(q) ||
           l.date.toLowerCase().includes(q) ||
           l.checkIn.toLowerCase().includes(q)
       );
@@ -597,87 +639,51 @@ export function MemberAttendanceScreenView(_props?: any) {
     return result;
   }, [displayLogs, filterTab, searchQuery, attendance?.history]);
 
-  const queryClient = useQueryClient();
-  const [scanError, setScanError] = useState<string | null>(null);
-
-  const scanDailyQrMutation = useMutation({
-    mutationFn: (token: string) => attendanceApi.scanDailyQr(token),
-    onSuccess: (record) => {
-      const isCheckout = Boolean(record.check_out_at);
-      setToastMessage(
-        isCheckout
-          ? "Checked out successfully! Great session!"
-          : "Checked in successfully! Have a great workout!"
-      );
-      setScanError(null);
-      void query.refetch();
-      void queryClient.invalidateQueries({ queryKey: memberQueryKeys.attendance() });
-      void queryClient.invalidateQueries({ queryKey: memberQueryKeys.dashboard() });
-      void queryClient.invalidateQueries({ queryKey: memberQueryKeys.activity() });
-      setTimeout(() => {
-        setQrModalOpen(false);
-        setToastMessage(null);
-      }, 1400);
-    },
-    onError: (err: any) => {
-      const msg = getApiErrorMessage(err) || "Failed to validate attendance QR code.";
-      setScanError(msg);
-    },
-  });
-
   const handleScanToken = async (token: string) => {
     setScanError(null);
     try {
-      await scanDailyQrMutation.mutateAsync(token);
-    } catch {
-      // Handled in mutation onError
+      let isCheckout = false;
+      if (nfcPass?.redeemGymQr) {
+        const res = await nfcPass.redeemGymQr(token);
+        isCheckout = res.action === "check_out";
+      } else if (scanMutation?.mutateAsync) {
+        const record = await scanMutation.mutateAsync(token);
+        isCheckout = Boolean(record?.check_out_at);
+      } else {
+        setScanError("QR verification controller is unavailable.");
+        return;
+      }
+      setToastMessage(
+        isCheckout
+          ? "Attendance marked • Checked out successfully!"
+          : "Attendance marked • Checked in successfully!"
+      );
+      void query?.refetch?.();
+      setTimeout(() => {
+        setQrModalOpen(false);
+        setToastMessage(null);
+      }, 1800);
+    } catch (err: any) {
+      const errCode = String(
+        err?.response?.headers?.["x-attendance-error-code"] ||
+          err?.response?.data?.error?.code ||
+          ""
+      ).toUpperCase();
+      const msg = getApiErrorMessage(err) || "Failed to validate attendance QR code.";
+      if (errCode === "ALREADY_CHECKED_IN" || errCode === "CHECKOUT_TOO_EARLY") {
+        const popupMessage = msg.toLowerCase().includes("already checked in")
+          ? msg
+          : `You are already checked in! ${msg} This QR code remains active for other members.`;
+        setScanError(popupMessage);
+        showAlert("Already Checked In", popupMessage);
+        return;
+      }
+      setScanError(msg);
     }
   };
 
-  const handleSimulateScan = () => {
-    setScanError(null);
-    if (attendance?.can_check_out) {
-      checkOutMutation.mutate(
-        { source: "qr_code" } as any,
-        {
-          onSuccess: () => {
-            setToastMessage("Checked out successfully! Great session!");
-            void query.refetch();
-            void queryClient.invalidateQueries({ queryKey: memberQueryKeys.attendance() });
-            void queryClient.invalidateQueries({ queryKey: memberQueryKeys.dashboard() });
-            void queryClient.invalidateQueries({ queryKey: memberQueryKeys.activity() });
-            setTimeout(() => {
-              setQrModalOpen(false);
-              setToastMessage(null);
-            }, 1200);
-          },
-          onError: (err: any) => {
-            setScanError(getApiErrorMessage(err) || "Failed to process check-out.");
-          },
-        }
-      );
-    } else {
-      checkInMutation.mutate(
-        { source: "qr_code" } as any,
-        {
-          onSuccess: () => {
-            setToastMessage("Checked in successfully! Have a great workout!");
-            void query.refetch();
-            void queryClient.invalidateQueries({ queryKey: memberQueryKeys.attendance() });
-            void queryClient.invalidateQueries({ queryKey: memberQueryKeys.dashboard() });
-            void queryClient.invalidateQueries({ queryKey: memberQueryKeys.activity() });
-            setTimeout(() => {
-              setQrModalOpen(false);
-              setToastMessage(null);
-            }, 1200);
-          },
-          onError: (err: any) => {
-            setScanError(getApiErrorMessage(err) || "Failed to process check-in.");
-          },
-        }
-      );
-    }
-  };
+  const isScanPending = Boolean(scanMutation?.isPending || nfcPass?.isRedeemingGymQr);
+  const enrolledCredentials = Array.isArray(nfcPass?.credentials) ? nfcPass.credentials : [];
 
   return (
     <View style={styles.root}>
@@ -710,18 +716,17 @@ export function MemberAttendanceScreenView(_props?: any) {
           {/* Date pill */}
           <View style={styles.datePill}>
             <Ionicons name="calendar-outline" size={14} color={C.primary} />
-            <Text style={styles.datePillText}>Nov 5, 2026</Text>
-            <Ionicons name="chevron-down" size={13} color={C.muted} />
+            <Text style={styles.datePillText}>{todayFormatted}</Text>
           </View>
 
           {/* Notification bell with red badge */}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Notifications"
-            onPress={() => navigation.navigate("MemberNotifications")}
+            onPress={() => navigation?.navigate?.("MemberNotifications")}
             style={styles.bellBtn}
           >
-            <Ionicons name="notifications-outline" size={18} color={C.white} />
+            <Ionicons name="notifications-outline" size={18} color={C.ink} />
             {unreadNotifications.length > 0 ? <View style={styles.bellBadgeDot} /> : null}
           </Pressable>
 
@@ -751,52 +756,60 @@ export function MemberAttendanceScreenView(_props?: any) {
             iconColor={C.primary}
             iconBgColor="rgba(233, 30, 99, 0.15)"
             barColor={C.primary}
-            barPercent={100}
+            barPercent={todayPercent}
+            styles={styles}
           />
 
           {/* Card 2: This Month */}
           <MetricCard
             title="This Month"
             value={`${monthPercent}%`}
-            subtitle="22 / 30 Days Attended"
+            subtitle={`${monthlyAttended} / ${elapsedDaysInMonth} Days Attended`}
             targetBadge="Target: 80%"
             iconName="pie-chart-outline"
             iconColor={C.green}
             iconBgColor={C.greenBg}
             barColor={C.green}
             barPercent={monthPercent}
+            styles={styles}
           />
 
           {/* Card 3: This Week */}
           <MetricCard
             title="This Week"
             value={`${weeklyDaysCount}`}
-            unit="Days"
-            subtitle="Great streak this week!"
+            unit={weeklyDaysCount === 1 ? "Day" : "Days"}
+            subtitle={weeklyDaysCount > 0 ? "Active check-ins in last 7 days" : "No sessions this week yet"}
             iconName="time-outline"
             iconColor={C.cyan}
             iconBgColor={C.cyanBg}
             barColor={C.cyan}
-            barPercent={80}
+            barPercent={Math.min(100, Math.round((weeklyDaysCount / 7) * 100))}
+            styles={styles}
           />
 
           {/* Card 4: Missed Days */}
           <MetricCard
             title="Missed Days"
             value={`${missedDaysCount}`}
-            subtitle="Keep going!"
+            subtitle="Elapsed days without a visit"
             iconName="warning-outline"
             iconColor={C.amber}
             iconBgColor={C.amberBg}
             barColor={C.amber}
-            barPercent={40}
+            barPercent={elapsedDaysInMonth > 0 ? Math.min(100, Math.round((missedDaysCount / elapsedDaysInMonth) * 100)) : 0}
+            styles={styles}
           />
         </View>
 
         {/* ── Center Card: Scan the gym's daily QR ── */}
         <View style={styles.qrCardContainer}>
           <LinearGradient
-            colors={["rgba(52, 199, 89, 0.14)", "#1C1C1E", "#000000"]}
+            colors={
+              isDark
+                ? ["rgba(52, 199, 89, 0.14)", "#1C1C1E", "#000000"]
+                : ["rgba(52, 199, 89, 0.12)", "#FFFFFF", "#F2F2F7"]
+            }
             start={{ x: 0.5, y: 0 }}
             end={{ x: 0.5, y: 1 }}
             style={styles.qrCardGradient}
@@ -810,26 +823,56 @@ export function MemberAttendanceScreenView(_props?: any) {
               <View style={[styles.qrCorner, styles.qrCornerTR]} />
               <View style={[styles.qrCorner, styles.qrCornerBL]} />
               <View style={[styles.qrCorner, styles.qrCornerBR]} />
-              <Ionicons name="qr-code-outline" size={38} color={C.white} />
+              <Ionicons name="qr-code-outline" size={38} color={C.ink} />
             </View>
 
             {/* Big Card Title */}
-            <Text style={styles.qrCardTitle}>Scan the gym's daily QR</Text>
+            <Text style={styles.qrCardTitle}>Dynamic Attendance Pass & QR Scanner</Text>
 
             {/* Subtitle explanation */}
             <Text style={styles.qrCardSubtitle}>
               Checkout is available 30 minutes after check-in. Each pair of scans{"\n"}
-              completes one visit. You can visit up to 1 times per day.
+              completes one visit. You can visit up to {dailyLimit} time{dailyLimit === 1 ? "" : "s"} per day.
             </Text>
 
-            {/* CTA Button */}
-            <GradientBtn
-              onPress={() => setQrModalOpen(true)}
-              style={styles.openQrBtn}
-            >
-              <Ionicons name="camera-outline" size={17} color={C.white} />
-              <Text style={styles.openQrBtnText}>Open QR scanner</Text>
-            </GradientBtn>
+            {/* CTA Buttons: Mode A Dynamic Member QR + Mode B Gym QR Scanner */}
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, justifyContent: "center" }}>
+              {nfcPass ? (
+                <GradientBtn
+                  onPress={() => {
+                    setDynamicQrModalOpen(true);
+                    nfcPass.setAutoRotateQr?.(true);
+                    void nfcPass.issueMemberQr?.("auto")?.catch?.(() => undefined);
+                  }}
+                  style={styles.openQrBtn}
+                >
+                  <Ionicons name="qr-code-outline" size={17} color={C.white} />
+                  <Text style={styles.openQrBtnText}>Show My Dynamic QR</Text>
+                </GradientBtn>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setQrModalOpen(true)}
+                style={{
+                  borderRadius: 50,
+                  borderWidth: 1,
+                  borderColor: C.cardBorder,
+                  backgroundColor: isDark ? "rgba(255,255,255,0.06)" : C.card,
+                  paddingVertical: 14,
+                  paddingHorizontal: 24,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 8,
+                }}
+              >
+                <Ionicons name="camera-outline" size={17} color={C.ink} />
+                <Text style={[styles.openQrBtnText, { color: C.ink }]}>Scan Gym QR</Text>
+              </Pressable>
+            </View>
+
+            <Text style={{ color: C.muted, fontSize: 12, marginTop: 12, textAlign: "center" }}>
+              NFC tap pass requires the PulseFit Android mobile app (iPhone & web browsers use dynamic single-use QR).
+            </Text>
           </LinearGradient>
         </View>
 
@@ -902,20 +945,162 @@ export function MemberAttendanceScreenView(_props?: any) {
                   item={item}
                   isLast={index === filteredLogs.length - 1}
                   showDetailedData={showLogData}
+                  C={C}
+                  styles={styles}
                 />
               ))
             )}
           </View>
         </View>
+
+        {/* ── Enrolled Pass Devices (Read-only overview with Revoke option) ── */}
+        {enrolledCredentials.length > 0 ? (
+          <View style={styles.historyCardContainer}>
+            <View style={styles.historyHeaderRow}>
+              <View style={styles.historyHeaderLeft}>
+                <View style={styles.historyRedIconWrap}>
+                  <Ionicons name="phone-portrait-outline" size={16} color={C.primary} />
+                </View>
+                <View>
+                  <Text style={styles.historySectionTitle}>Enrolled NFC Pass Devices</Text>
+                  <Text style={styles.historySectionSubtitle}>
+                    Hardware-backed ECDSA P-256 credentials registered to your account
+                  </Text>
+                </View>
+              </View>
+            </View>
+            <View style={{ gap: 8, marginTop: 8 }}>
+              {enrolledCredentials.map((cred: any) => (
+                <View
+                  key={cred.id}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    padding: 12,
+                    borderRadius: 12,
+                    backgroundColor: isDark ? "rgba(255,255,255,0.04)" : "#F2F2F7",
+                    borderWidth: 1,
+                    borderColor: C.cardBorder,
+                  }}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: C.ink, fontWeight: "700", fontSize: 13.5 }}>
+                      {cred.device_label}
+                    </Text>
+                    <Text style={{ color: C.muted, fontSize: 12 }}>
+                      {`${String(cred.platform || "").toUpperCase()} • ${String(cred.key_protection_level || "key").toUpperCase()} • Counter: ${cred.last_counter ?? 0} • ${String(cred.status || "").toUpperCase()}`}
+                    </Text>
+                  </View>
+                  {cred.status === "active" && nfcPass?.revokeDevice ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => void nfcPass.revokeDevice(cred.id, "Revoked from web dashboard")}
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 6,
+                        borderRadius: 8,
+                        backgroundColor: "rgba(255, 59, 48, 0.16)",
+                      }}
+                    >
+                      <Text style={{ color: "#FF3B30", fontWeight: "700", fontSize: 12 }}>Revoke</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ))}
+            </View>
+          </View>
+        ) : null}
       </ScrollView>
 
-      {/* ── Floating Ask Gemini Pill (bottom-right) ── */}
-      <View style={styles.floatingGeminiPill}>
-        <Ionicons name="sparkles" size={13} color="#007AFF" />
-        <Text style={styles.floatingGeminiText}>Ask Gemini</Text>
-      </View>
+      {/* ── Mode A Dynamic Opaque Member QR Modal ── */}
+      {nfcPass ? (
+        <Modal
+          visible={dynamicQrModalOpen}
+          transparent
+          animationType="fade"
+          onRequestClose={() => {
+            setDynamicQrModalOpen(false);
+            nfcPass.setAutoRotateQr?.(false);
+          }}
+        >
+          <Pressable
+            style={styles.modalBackdrop}
+            onPress={() => {
+              setDynamicQrModalOpen(false);
+              nfcPass.setAutoRotateQr?.(false);
+            }}
+          >
+            <Pressable style={styles.modalDialog} onPress={(e) => e.stopPropagation()}>
+              <View style={styles.modalHeader}>
+                <View style={styles.modalHeaderLeft}>
+                  <View style={styles.modalCameraIconWrap}>
+                    <Ionicons name="qr-code-outline" size={20} color={C.primary} />
+                  </View>
+                  <View>
+                    <Text style={styles.modalTitle}>Dynamic Member QR Pass</Text>
+                    <Text style={styles.modalSubtitle}>
+                      Single-use opaque code — show to reception staff
+                    </Text>
+                  </View>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Close dynamic QR"
+                  style={styles.modalCloseBtn}
+                  onPress={() => {
+                    setDynamicQrModalOpen(false);
+                    nfcPass.setAutoRotateQr?.(false);
+                  }}
+                >
+                  <Ionicons name="close" size={18} color={C.muted} />
+                </Pressable>
+              </View>
 
-      {/* ── QR Scanner Modal ── */}
+              <View
+                style={{
+                  backgroundColor: "#FFFFFF",
+                  padding: 18,
+                  borderRadius: 16,
+                  alignSelf: "center",
+                  marginVertical: 14,
+                }}
+              >
+                {nfcPass.memberQr?.token ? (
+                  <QRCode value={nfcPass.memberQr.token} size={200} backgroundColor="#FFFFFF" color="#000000" />
+                ) : (
+                  <Text style={{ color: "#1C1C1E", fontSize: 13, padding: 24 }}>
+                    {nfcPass.isIssuingQr ? "Issuing single-use QR…" : "Click Refresh to generate QR"}
+                  </Text>
+                )}
+              </View>
+
+              <Text style={{ color: C.green, fontSize: 12.5, fontWeight: "700", textAlign: "center" }}>
+                {nfcPass.memberQrSecondsLeft > 0
+                  ? `Expires in ${nfcPass.memberQrSecondsLeft}s • Contains zero personal PII`
+                  : "Rotating token…"}
+              </Text>
+
+              {nfcPass.errorMessage ? (
+                <Text style={{ color: "#FF3B30", fontSize: 12, textAlign: "center", marginTop: 8 }}>
+                  {nfcPass.errorMessage}
+                </Text>
+              ) : null}
+
+              <GradientBtn
+                onPress={() => void nfcPass.issueMemberQr?.("auto")}
+                disabled={Boolean(nfcPass.isIssuingQr)}
+                style={{ width: "100%", marginTop: 14 }}
+              >
+                <Ionicons name="refresh-outline" size={16} color={C.white} />
+                <Text style={styles.simulateBtnText}>Refresh Dynamic QR</Text>
+              </GradientBtn>
+            </Pressable>
+          </Pressable>
+        </Modal>
+      ) : null}
+
+      {/* ── QR Scanner Modal (Mode B Rotating Session QR / Legacy Daily QR) ── */}
       <QRScannerModal
         visible={qrModalOpen}
         onClose={() => {
@@ -923,15 +1108,12 @@ export function MemberAttendanceScreenView(_props?: any) {
           setScanError(null);
         }}
         onScanToken={handleScanToken}
-        onSimulate={handleSimulateScan}
-        isPending={
-          scanDailyQrMutation.isPending ||
-          checkInMutation.isPending ||
-          checkOutMutation.isPending
-        }
+        isPending={isScanPending}
         isSuccessMessage={toastMessage}
         errorMessage={scanError}
         onClearError={() => setScanError(null)}
+        C={C}
+        styles={styles}
       />
     </View>
   );
@@ -949,7 +1131,13 @@ export function HistoryRowView(_props?: any) {
 }
 
 // ─── Stylesheet ───────────────────────────────────────────────────────────────
-const styles = StyleSheet.create({
+function createStyles(C: MemberPalette, isDark: boolean) {
+  const insetBg = isDark ? "rgba(255, 255, 255, 0.05)" : "#F2F2F7";
+  const trackBg = isDark ? "rgba(255, 255, 255, 0.14)" : "rgba(0, 0, 0, 0.10)";
+  const modalBackdropBg = isDark ? "rgba(0, 0, 0, 0.8)" : "rgba(0, 0, 0, 0.45)";
+  const subtleBorder = isDark ? "rgba(255, 255, 255, 0.06)" : "rgba(0, 0, 0, 0.07)";
+
+  return StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: C.bg,
@@ -983,7 +1171,7 @@ const styles = StyleSheet.create({
   pageTitle: {
     fontSize: 26,
     fontWeight: "800",
-    color: C.white,
+    color: C.ink,
     letterSpacing: -0.5,
   },
   pageSubtitle: {
@@ -998,7 +1186,7 @@ const styles = StyleSheet.create({
   searchBar: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: C.card,
+    backgroundColor: insetBg,
     borderWidth: 1,
     borderColor: C.cardBorder,
     borderRadius: 12,
@@ -1008,7 +1196,7 @@ const styles = StyleSheet.create({
     minWidth: 210,
   },
   searchInput: {
-    color: C.white,
+    color: C.ink,
     fontSize: 13,
     flex: 1,
     padding: 0,
@@ -1031,7 +1219,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 7,
-    backgroundColor: C.card,
+    backgroundColor: insetBg,
     borderWidth: 1,
     borderColor: C.cardBorder,
     borderRadius: 12,
@@ -1039,7 +1227,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   datePillText: {
-    color: C.white,
+    color: C.ink,
     fontSize: 13,
     fontWeight: "600",
   },
@@ -1047,7 +1235,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: C.card,
+    backgroundColor: insetBg,
     borderWidth: 1,
     borderColor: C.cardBorder,
     alignItems: "center",
@@ -1133,13 +1321,13 @@ const styles = StyleSheet.create({
   metricValue: {
     fontSize: 30,
     fontWeight: "800",
-    color: C.white,
+    color: C.ink,
     letterSpacing: -1,
   },
   metricUnit: {
     fontSize: 15,
     fontWeight: "700",
-    color: C.white,
+    color: C.ink,
   },
   targetBadge: {
     fontSize: 12,
@@ -1158,7 +1346,7 @@ const styles = StyleSheet.create({
   },
   progressBarTrack: {
     height: 4,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: trackBg,
     borderRadius: 2,
     marginTop: 12,
     overflow: "hidden",
@@ -1173,7 +1361,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     overflow: "hidden",
     borderWidth: 1,
-    borderColor: "rgba(52, 199, 89, 0.2)",
+    borderColor: "rgba(52, 199, 89, 0.25)",
   },
   qrCardGradient: {
     paddingVertical: 44,
@@ -1194,9 +1382,9 @@ const styles = StyleSheet.create({
     width: 78,
     height: 78,
     borderRadius: 20,
-    backgroundColor: "rgba(0, 0, 0, 0.9)",
+    backgroundColor: isDark ? "rgba(0, 0, 0, 0.9)" : C.card,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: C.cardBorder,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 16,
@@ -1239,7 +1427,7 @@ const styles = StyleSheet.create({
   qrCardTitle: {
     fontSize: 24,
     fontWeight: "800",
-    color: C.white,
+    color: C.ink,
     textAlign: "center",
     marginBottom: 8,
   },
@@ -1299,7 +1487,7 @@ const styles = StyleSheet.create({
   historySectionTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: C.white,
+    color: C.ink,
   },
   historySectionSubtitle: {
     fontSize: 12,
@@ -1314,7 +1502,7 @@ const styles = StyleSheet.create({
   },
   filterPillsGroup: {
     flexDirection: "row",
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderRadius: 14,
     padding: 3,
     borderWidth: 1,
@@ -1326,7 +1514,7 @@ const styles = StyleSheet.create({
     borderRadius: 11,
   },
   filterTabPillActive: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: C.card,
   },
   filterTabPillText: {
     fontSize: 12,
@@ -1334,7 +1522,7 @@ const styles = StyleSheet.create({
     color: C.muted,
   },
   filterTabPillTextActive: {
-    color: C.white,
+    color: C.ink,
   },
   toggleRow: {
     flexDirection: "row",
@@ -1350,7 +1538,7 @@ const styles = StyleSheet.create({
     width: 42,
     height: 24,
     borderRadius: 12,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: trackBg,
     justifyContent: "center",
     paddingHorizontal: 2,
   },
@@ -1381,7 +1569,7 @@ const styles = StyleSheet.create({
   },
   historyRowBorder: {
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255, 255, 255, 0.05)",
+    borderBottomColor: subtleBorder,
   },
   historyIconWrap: {
     width: 40,
@@ -1406,7 +1594,7 @@ const styles = StyleSheet.create({
   historySessionTitle: {
     fontSize: 14,
     fontWeight: "700",
-    color: C.white,
+    color: C.ink,
   },
   statusBadgeCompleted: {
     backgroundColor: C.greenBg,
@@ -1427,7 +1615,7 @@ const styles = StyleSheet.create({
     color: C.muted,
   },
   timeHighlight: {
-    color: C.white,
+    color: C.ink,
     fontWeight: "600",
   },
   historyRightCol: {
@@ -1453,35 +1641,10 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
 
-  // ── Floating Gemini Pill
-  floatingGeminiPill: {
-    position: "absolute",
-    bottom: 20,
-    right: 28,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    backgroundColor: "#1C1C1E",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.12)",
-    borderRadius: 24,
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    shadowColor: "#000000",
-    shadowOpacity: 0.4,
-    shadowRadius: 10,
-    elevation: 10,
-  },
-  floatingGeminiText: {
-    color: C.white,
-    fontWeight: "600",
-    fontSize: 13,
-  },
-
   // ── QR Scanner Modal
   modalBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.8)",
+    backgroundColor: modalBackdropBg,
     alignItems: "center",
     justifyContent: "center",
     padding: 20,
@@ -1489,7 +1652,7 @@ const styles = StyleSheet.create({
   modalDialog: {
     width: "100%",
     maxWidth: 440,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: C.card,
     borderWidth: 1,
     borderColor: C.cardBorder,
     borderRadius: 24,
@@ -1519,7 +1682,7 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 17,
     fontWeight: "800",
-    color: C.white,
+    color: C.ink,
   },
   modalSubtitle: {
     fontSize: 12,
@@ -1530,20 +1693,20 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     alignItems: "center",
     justifyContent: "center",
   },
 
-  // ── Viewport
+  // ── Viewport (camera viewfinder stays dark for scan contrast)
   scannerViewport: {
-    backgroundColor: C.scannerBg,
+    backgroundColor: "#000000",
     borderRadius: 18,
     height: 230,
     overflow: "hidden",
     position: "relative",
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.07)",
+    borderColor: C.cardBorder,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1651,7 +1814,7 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
   },
   searchingPillText: {
-    color: C.muted,
+    color: "#F2F2F7",
     fontSize: 12,
     fontWeight: "500",
   },
@@ -1716,14 +1879,14 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   permissionPromptText: {
-    color: C.white,
+    color: "#FFFFFF",
     fontSize: 13,
     fontWeight: "600",
     textAlign: "center",
     marginBottom: 4,
   },
   permissionPromptSubtext: {
-    color: C.muted,
+    color: "rgba(255, 255, 255, 0.7)",
     fontSize: 11,
     textAlign: "center",
     marginBottom: 14,
@@ -1784,17 +1947,17 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   manualInputField: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderWidth: 1,
     borderColor: C.cardBorder,
     borderRadius: 10,
-    color: C.white,
+    color: C.ink,
     fontSize: 12,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
   manualInputSubmitBtn: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderWidth: 1,
     borderColor: C.cardBorder,
     borderRadius: 10,
@@ -1802,12 +1965,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   manualInputSubmitText: {
-    color: C.white,
+    color: C.ink,
     fontSize: 12,
     fontWeight: "600",
   },
   modalCancelBtn: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderWidth: 1,
     borderColor: C.cardBorder,
     borderRadius: 50,
@@ -1816,8 +1979,9 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   modalCancelBtnText: {
-    color: C.white,
+    color: C.ink,
     fontWeight: "600",
     fontSize: 14,
   },
 });
+}

@@ -5,7 +5,7 @@ import type { ThemeColors } from "../../../theme/theme";
 
 export const createStyles = (colors: ThemeColors) => adaptPageStyles(StyleSheet.create({
   page: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.background,
     paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 120,
@@ -34,8 +34,8 @@ export const createStyles = (colors: ThemeColors) => adaptPageStyles(StyleSheet.
     letterSpacing: -0.5,
   },
   proBadge: {
-    backgroundColor: "#E91E63",
-    borderColor: "#E91E63",
+    backgroundColor: "rgba(233, 30, 99, 0.14)",
+    borderColor: "rgba(233, 30, 99, 0.30)",
     borderWidth: 1,
     paddingHorizontal: 8,
     paddingVertical: 2,
@@ -74,7 +74,7 @@ export const createStyles = (colors: ThemeColors) => adaptPageStyles(StyleSheet.
     minHeight: 88,
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: "#007AFF",
+    borderColor: colors.border,
     borderRadius: 18,
     padding: 14,
     justifyContent: "space-between",
@@ -110,7 +110,7 @@ export const createStyles = (colors: ThemeColors) => adaptPageStyles(StyleSheet.
     width: "100%",
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: "#007AFF",
+    borderColor: colors.border,
     borderRadius: 22,
     padding: 18,
     gap: 14,
@@ -164,7 +164,7 @@ export const createStyles = (colors: ThemeColors) => adaptPageStyles(StyleSheet.
     color: colors.textSecondary,
   },
   roleTextActive: {
-    color: colors.ink,
+    color: "#FFFFFF",
     fontWeight: "700",
   },
 
@@ -190,16 +190,16 @@ export const createStyles = (colors: ThemeColors) => adaptPageStyles(StyleSheet.
   inputBox: {
     backgroundColor: colors.background,
     borderWidth: 1,
-    borderColor: "#007AFF",
+    borderColor: colors.border,
     borderRadius: 12,
     height: 48,
     paddingHorizontal: 14,
     justifyContent: "center",
   },
   inputBoxRow: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.background,
     borderWidth: 1,
-    borderColor: "#007AFF",
+    borderColor: colors.border,
     borderRadius: 12,
     height: 48,
     paddingHorizontal: 14,
@@ -226,16 +226,16 @@ export const createStyles = (colors: ThemeColors) => adaptPageStyles(StyleSheet.
     marginTop: 4,
   },
   primaryCtaText: {
-    color: colors.ink,
+    color: "#FFFFFF",
     fontSize: 15,
     fontWeight: "700",
   },
 
   // Token Box (Newly created code)
   tokenBox: {
-    backgroundColor: "#007AFF",
+    backgroundColor: colors.primarySoft,
     borderWidth: 1,
-    borderColor: "#007AFF",
+    borderColor: "rgba(233, 30, 99, 0.30)",
     borderRadius: 14,
     padding: 14,
     gap: 8,
@@ -280,7 +280,7 @@ export const createStyles = (colors: ThemeColors) => adaptPageStyles(StyleSheet.
     borderRadius: 19,
     backgroundColor: colors.surfaceElevated,
     borderWidth: 1,
-    borderColor: "#007AFF",
+    borderColor: colors.border,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -307,7 +307,7 @@ export const createStyles = (colors: ThemeColors) => adaptPageStyles(StyleSheet.
     color: colors.textSecondary,
   },
   filterPillTextSelected: {
-    color: colors.ink,
+    color: "#FFFFFF",
     fontWeight: "700",
   },
 
@@ -315,7 +315,7 @@ export const createStyles = (colors: ThemeColors) => adaptPageStyles(StyleSheet.
   historySearchBar: {
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: "#007AFF",
+    borderColor: colors.border,
     borderRadius: 12,
     height: 44,
     paddingHorizontal: 12,
@@ -333,7 +333,7 @@ export const createStyles = (colors: ThemeColors) => adaptPageStyles(StyleSheet.
   historyCard: {
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: "#007AFF",
+    borderColor: colors.border,
     borderRadius: 16,
     padding: 14,
     gap: 8,
@@ -374,13 +374,13 @@ export const createStyles = (colors: ThemeColors) => adaptPageStyles(StyleSheet.
     borderRadius: 12,
   },
   badgeUsed: {
-    backgroundColor: "#34C759",
+    backgroundColor: "rgba(52, 199, 89, 0.14)",
   },
   badgeActive: {
-    backgroundColor: "#007AFF",
+    backgroundColor: "rgba(0, 122, 255, 0.14)",
   },
   badgeRevoked: {
-    backgroundColor: "#E91E63",
+    backgroundColor: "rgba(255, 59, 48, 0.14)",
   },
   badgeExpired: {
     backgroundColor: colors.surfaceElevated,
@@ -435,7 +435,7 @@ export const createStyles = (colors: ThemeColors) => adaptPageStyles(StyleSheet.
   copyButton: {
     backgroundColor: colors.surfaceElevated,
     borderWidth: 1,
-    borderColor: "#007AFF",
+    borderColor: colors.border,
     borderRadius: 8,
     paddingHorizontal: 14,
     paddingVertical: 6,
@@ -483,13 +483,13 @@ export const createStyles = (colors: ThemeColors) => adaptPageStyles(StyleSheet.
     color: colors.textSecondary,
   },
   segmentTextSelected: {
-    color: colors.ink,
+    color: "#FFFFFF",
     fontWeight: "700",
   },
   registrationCard: {
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: "#007AFF",
+    borderColor: colors.border,
     borderRadius: 22,
     padding: 18,
     gap: 14,
@@ -510,7 +510,7 @@ export const createStyles = (colors: ThemeColors) => adaptPageStyles(StyleSheet.
   },
   row: {
     borderBottomWidth: 1,
-    borderBottomColor: "#007AFF",
+    borderBottomColor: colors.border,
     paddingVertical: 12,
     gap: 6,
   },
@@ -531,7 +531,7 @@ export const createStyles = (colors: ThemeColors) => adaptPageStyles(StyleSheet.
   },
   badge: {
     alignSelf: "flex-start",
-    backgroundColor: "#007AFF",
+    backgroundColor: "rgba(0, 122, 255, 0.14)",
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 6,
@@ -560,6 +560,6 @@ export const createStyles = (colors: ThemeColors) => adaptPageStyles(StyleSheet.
     borderRadius: 24,
     padding: 20,
     borderWidth: 1,
-    borderColor: "#007AFF",
+    borderColor: colors.border,
   },
 }));

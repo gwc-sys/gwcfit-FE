@@ -1,7 +1,7 @@
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { LinearGradient } from "expo-linear-gradient";
-import { Bell, Bot, Droplets, Flame, Footprints, Sparkles } from "../components/icons";
+import { Bell, Bot, Droplets, Flame, Footprints, Target } from "../components/icons";
 
 import { AppScreen } from "../components/AppScreen";
 import { ExerciseListItem } from "../components/ExerciseListItem";
@@ -91,7 +91,7 @@ export function HomeDashboardScreen({ navigation }: Props) {
           <Text style={[styles.statValue, { color: colors.ink }]}>{profile.waterCups} cups</Text>
         </View>
         <View style={[styles.statPill, { backgroundColor: colors.warningSoft }]}> 
-          <Sparkles color={colors.warning} size={22} />
+          <Target color={colors.warning} size={22} />
           <Text style={[styles.statValue, { color: colors.ink }]}>{profile.goal}</Text>
         </View>
       </View>

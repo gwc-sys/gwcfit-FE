@@ -173,23 +173,154 @@ type RetriableRequestConfig = InternalAxiosRequestConfig & {
 type ApiAuthHandlers = {
   onTokensRefreshed?: (tokens: TokenPair) => void;
   onAuthExpired?: () => void;
+  onPlanRestricted?: (reason: string) => void;
 };
 
 let accessToken: string | null = null;
 let refreshToken: string | null = null;
 let refreshPromise: Promise<TokenPair> | null = null;
 let sessionEpoch = 0;
+let rateLimitBlockedUntilMs = 0;
+let globalRateLimitBlockedUntilMs = 0;
+const endpointCooldownUntilMs = new Map<string, number>();
 let authHandlers: ApiAuthHandlers = {};
+
+const MIN_RETRY_AFTER_MS = 1_000;
+const MAX_RETRY_AFTER_MS = 300_000;
+
+export function parseRetryAfterMs(headerValue: unknown, nowMs: number = Date.now()): number | null {
+  const raw = Array.isArray(headerValue) ? headerValue[0] : headerValue;
+  if (typeof raw === "number") {
+    if (!Number.isFinite(raw) || raw < 0) return null;
+    return Math.min(MAX_RETRY_AFTER_MS, Math.max(MIN_RETRY_AFTER_MS, Math.ceil(raw * 1000)));
+  }
+  if (typeof raw !== "string") {
+    return null;
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return null;
+  }
+  if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+    const seconds = Number(trimmed);
+    if (!Number.isFinite(seconds) || seconds < 0) return null;
+    return Math.min(MAX_RETRY_AFTER_MS, Math.max(MIN_RETRY_AFTER_MS, Math.ceil(seconds * 1000)));
+  }
+  const parsedDateMs = Date.parse(trimmed);
+  if (Number.isFinite(parsedDateMs)) {
+    const deltaMs = parsedDateMs - nowMs;
+    if (deltaMs <= 0) return MIN_RETRY_AFTER_MS;
+    return Math.min(MAX_RETRY_AFTER_MS, Math.max(MIN_RETRY_AFTER_MS, Math.ceil(deltaMs)));
+  }
+  return null;
+}
+
+export function getRetryAfterMs(error: unknown, nowMs: number = Date.now()): number | null {
+  if (!error || typeof error !== "object") {
+    return null;
+  }
+  const response = (error as { response?: { headers?: Record<string, unknown> } }).response;
+  const headers = response?.headers;
+  if (!headers || typeof headers !== "object") {
+    return null;
+  }
+  const raw =
+    headers["retry-after"] ??
+    headers["Retry-After"] ??
+    Object.entries(headers).find(([key]) => key.toLowerCase() === "retry-after")?.[1];
+  return parseRetryAfterMs(raw, nowMs);
+}
+
+export function getActiveRateLimitDelayMs(nowMs: number = Date.now()): number {
+  return Math.max(0, rateLimitBlockedUntilMs - nowMs);
+}
+
+export function resetRateLimitCooldown(): void {
+  rateLimitBlockedUntilMs = 0;
+  globalRateLimitBlockedUntilMs = 0;
+  endpointCooldownUntilMs.clear();
+}
+
+export function getRateLimitBucketForUrl(url?: string): string {
+  if (!url || typeof url !== "string") {
+    return "general";
+  }
+  const withoutOrigin = url.replace(/^[a-z][a-z\d+\-.]*:\/\/[^/]+/i, "");
+  const withoutQuery = withoutOrigin.split(/[?#]/, 1)[0] ?? "";
+  const normalized = withoutQuery.replace(/^\/+/, "").replace(/^api\/v1\/?/i, "").toLowerCase();
+  if (normalized === "reports" || normalized.startsWith("reports/")) {
+    return "reports";
+  }
+  if (normalized === "attendance" || normalized.startsWith("attendance/")) {
+    return "attendance";
+  }
+  if (
+    normalized === "payments" ||
+    normalized.startsWith("payments/") ||
+    normalized === "membership-checkout" ||
+    normalized.startsWith("membership-checkout/")
+  ) {
+    return "payments";
+  }
+  return "general";
+}
+
+function createCooldownError(config: InternalAxiosRequestConfig, retryAfterSeconds: number): AxiosError {
+  const message = "Rate limit cooldown active. Please retry shortly.";
+  const response = {
+    status: 429,
+    statusText: "Too Many Requests",
+    headers: { "retry-after": String(retryAfterSeconds) },
+    data: {
+      detail: message,
+      error: {
+        code: "RATE_LIMIT_EXCEEDED",
+        message,
+      },
+    },
+    config,
+  };
+  return Object.assign(new Error(message), {
+    name: "AxiosError",
+    code: "ERR_RATE_LIMIT_COOLDOWN",
+    config,
+    response,
+    isAxiosError: true,
+    toJSON: () => ({ message, name: "AxiosError", code: "ERR_RATE_LIMIT_COOLDOWN", status: 429 }),
+  }) as unknown as AxiosError;
+}
+
+export type AbortSignalInput = AbortSignal | { signal?: AbortSignal } | undefined;
+
+export function resolveAbortSignal(input?: AbortSignalInput): AbortSignal | undefined {
+  if (!input || typeof input !== "object") {
+    return undefined;
+  }
+  if ("signal" in input) {
+    return input.signal;
+  }
+  return input as AbortSignal;
+}
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 15000
+  timeout: 15000,
+  withCredentials: Platform.OS === "web",
 });
 
 apiClient.interceptors.request.use((config: RetriableRequestConfig) => {
   // Session restoration belongs to the auth store. Reading storage here can
   // resurrect a session while an asynchronous sign-out is clearing it.
   config._sessionEpoch = sessionEpoch;
+  if ((config.method ?? "get").toLowerCase() === "get") {
+    const now = Date.now();
+    const bucket = getRateLimitBucketForUrl(config.url);
+    const blockedUntil = Math.max(globalRateLimitBlockedUntilMs, endpointCooldownUntilMs.get(bucket) ?? 0);
+    if (blockedUntil > now) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((blockedUntil - now) / 1000));
+      return Promise.reject(createCooldownError(config, retryAfterSeconds));
+    }
+  }
   if (accessToken) {
     config.headers.Authorization = `Bearer ${accessToken}`;
   } else {
@@ -206,12 +337,49 @@ apiClient.interceptors.response.use(
     const originalRequest = error.config as RetriableRequestConfig | undefined;
     const statusCode = error.response?.status;
 
+    if (statusCode === 429) {
+      const now = Date.now();
+      const retryAfterMs = getRetryAfterMs(error, now) ?? 5_000;
+      const untilMs = now + retryAfterMs;
+      rateLimitBlockedUntilMs = Math.max(rateLimitBlockedUntilMs, untilMs);
+
+      const bucket = getRateLimitBucketForUrl(originalRequest?.url);
+      endpointCooldownUntilMs.set(bucket, Math.max(endpointCooldownUntilMs.get(bucket) ?? 0, untilMs));
+
+      const headers = (error.response?.headers as Record<string, unknown> | undefined) ?? {};
+      const rawLimit = headers["x-ratelimit-limit"] ?? headers["X-RateLimit-Limit"];
+      const responseData = error.response?.data as { detail?: unknown; error?: { message?: unknown } } | undefined;
+      const msg = `${typeof responseData?.detail === "string" ? responseData.detail : ""} ${
+        typeof responseData?.error?.message === "string" ? responseData.error.message : ""
+      }`;
+      if (String(rawLimit ?? "").trim() === "0" || /temporarily blocked|high traffic/i.test(msg)) {
+        globalRateLimitBlockedUntilMs = Math.max(globalRateLimitBlockedUntilMs, untilMs);
+      }
+    }
+
+    if (statusCode === 403 && originalRequest?._sessionEpoch === sessionEpoch) {
+      const rawHeader =
+        (error.response?.headers as Record<string, unknown> | undefined)?.["x-plan-restriction"] ??
+        (error.response?.headers as Record<string, unknown> | undefined)?.["X-Plan-Restriction"];
+      const bodyCode = (error.response?.data as { error?: { code?: unknown } } | undefined)?.error?.code;
+      const restriction =
+        typeof rawHeader === "string" && rawHeader.trim()
+          ? rawHeader.trim().toLowerCase()
+          : typeof bodyCode === "string" &&
+              ["MEMBER_PLAN_EXPIRED", "GYM_PLAN_EXPIRED", "GYM_PLAN_UNPAID"].includes(bodyCode.toUpperCase())
+            ? bodyCode.toLowerCase()
+            : null;
+      if (restriction) {
+        authHandlers.onPlanRestricted?.(restriction);
+      }
+    }
+
     const publicAuthRequest = /\/auth\/(?:login|register(?:\/owner)?|refresh|forgot-password|reset-password|verify-email)\/?$/.test(originalRequest?.url ?? "");
     if (statusCode !== 401 || !originalRequest || publicAuthRequest || originalRequest._sessionEpoch !== sessionEpoch) {
       return Promise.reject(error);
     }
 
-    if (originalRequest._retry || !refreshToken) {
+    if (originalRequest._retry || (!refreshToken && Platform.OS !== "web")) {
       if (accessToken) {
         setApiTokens(null);
         authHandlers.onAuthExpired?.();
@@ -226,12 +394,15 @@ apiClient.interceptors.response.use(
       refreshPromise =
         refreshPromise ??
         axios
-          .post<TokenPair>(`${API_BASE_URL}/auth/refresh`, {
-            refresh_token: refreshToken
-          }, {
-            timeout: 15000,
-            headers: { "X-Request-ID": createRequestId() }
-          })
+          .post<TokenPair>(
+            `${API_BASE_URL}/auth/refresh`,
+            refreshToken ? { refresh_token: refreshToken } : {},
+            {
+              timeout: 15000,
+              withCredentials: Platform.OS === "web",
+              headers: { "X-Request-ID": createRequestId() },
+            }
+          )
           .then((response) => {
             if (requestEpoch !== sessionEpoch) throw error;
             setApiTokens(response.data, true);
@@ -261,6 +432,9 @@ export function setApiTokens(tokens: TokenPair | null, preserveSession = false) 
   if (!preserveSession) {
     sessionEpoch += 1;
     refreshPromise = null;
+    rateLimitBlockedUntilMs = 0;
+    globalRateLimitBlockedUntilMs = 0;
+    endpointCooldownUntilMs.clear();
   }
   accessToken = tokens?.access_token ?? null;
   refreshToken = tokens?.refresh_token ?? null;
@@ -270,9 +444,15 @@ export function setApiAuthHandlers(handlers: ApiAuthHandlers) {
   authHandlers = handlers;
 }
 
-export function getApiStatus(error: unknown) {
+export function getApiStatus(error: unknown): number | undefined {
   if (axios.isAxiosError(error)) {
     return error.response?.status;
+  }
+  if (error && typeof error === "object" && "response" in error) {
+    const status = (error as { response?: { status?: unknown } }).response?.status;
+    if (typeof status === "number") {
+      return status;
+    }
   }
 
   return undefined;

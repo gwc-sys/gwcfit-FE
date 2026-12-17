@@ -20,6 +20,8 @@ import Svg, {
 } from "react-native-svg";
 import { useNavigation } from "@react-navigation/native";
 import { Screen } from "../../components/Screen";
+import { useAppTheme } from "../../../../theme/AppThemeProvider";
+import type { ThemeColors } from "../../theme/theme";
 import type {
   MemberGoal,
   MemberProfile,
@@ -66,7 +68,7 @@ function computeBmiFromHeightWeight(
   return Number((weightKg / (heightM * heightM)).toFixed(1));
 }
 
-function getBmiCategory(bmi: number | null): {
+function getBmiCategory(bmi: number | null, isDark: boolean): {
   label: string;
   color: string;
   bg: string;
@@ -74,8 +76,8 @@ function getBmiCategory(bmi: number | null): {
   if (bmi == null || !Number.isFinite(bmi)) {
     return {
       label: "No Data",
-      color: "#F2F2F7",
-      bg: "rgba(255, 255, 255, 0.14)",
+      color: isDark ? "#F2F2F7" : "#4B5563",
+      bg: isDark ? "rgba(255, 255, 255, 0.14)" : "rgba(0, 0, 0, 0.06)",
     };
   }
   if (bmi < 18.5) {
@@ -106,7 +108,7 @@ function getBmiCategory(bmi: number | null): {
   };
 }
 
-function getBodyFatCategory(bodyFat: number | null): {
+function getBodyFatCategory(bodyFat: number | null, isDark: boolean): {
   label: string;
   color: string;
   bg: string;
@@ -114,8 +116,8 @@ function getBodyFatCategory(bodyFat: number | null): {
   if (bodyFat == null || !Number.isFinite(bodyFat)) {
     return {
       label: "No Data",
-      color: "#F2F2F7",
-      bg: "rgba(255, 255, 255, 0.14)",
+      color: isDark ? "#F2F2F7" : "#4B5563",
+      bg: isDark ? "rgba(255, 255, 255, 0.14)" : "rgba(0, 0, 0, 0.06)",
     };
   }
   if (bodyFat < 6) {
@@ -151,6 +153,11 @@ export function MemberProgressScreenView({
 }: {
   model?: any;
 }): React.JSX.Element {
+  const { colors, isDark } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+  const mutedText = isDark ? "rgba(255, 255, 255, 0.68)" : "rgba(28, 28, 30, 0.68)";
+  const neutralPillBg = isDark ? "rgba(255, 255, 255, 0.14)" : "rgba(0, 0, 0, 0.06)";
+
   const navigation = useNavigation<any>();
   const { width } = useWindowDimensions();
   const isNarrow = width < 980;
@@ -416,10 +423,10 @@ export function MemberProgressScreenView({
     activeGoal,
   ]);
 
-  const bmiCategory = useMemo(() => getBmiCategory(currentBmi), [currentBmi]);
+  const bmiCategory = useMemo(() => getBmiCategory(currentBmi, isDark), [currentBmi, isDark]);
   const bodyFatCategory = useMemo(
-    () => getBodyFatCategory(currentBodyFat),
-    [currentBodyFat]
+    () => getBodyFatCategory(currentBodyFat, isDark),
+    [currentBodyFat, isDark]
   );
 
   const goalBadgeLabel = useMemo(() => {
@@ -505,7 +512,7 @@ export function MemberProgressScreenView({
         noteColor:
           l.notes && l.notes.toLowerCase().includes("goal")
             ? "#E91E63"
-            : "#F2F2F7",
+            : mutedText,
         rawLog: l,
       };
     });
@@ -954,14 +961,14 @@ export function MemberProgressScreenView({
             <Ionicons
               name="search-outline"
               size={15}
-              color="#F2F2F7"
+              color={mutedText}
               style={{ marginRight: 8 }}
             />
             <TextInput
               value={search}
               onChangeText={setSearch}
               placeholder="Search logs & notes..."
-              placeholderTextColor="#F2F2F7"
+              placeholderTextColor={mutedText}
               style={styles.searchInput}
             />
           </View>
@@ -1000,7 +1007,7 @@ export function MemberProgressScreenView({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Member Profile"
-            onPress={() => navigation.navigate("MemberProfileHome")}
+            onPress={() => navigation.navigate("AppTabs", { screen: "MemberProfileHome" })}
             style={({ pressed }) => [
               styles.avatarCircle,
               pressed && styles.btnPressed,
@@ -1072,14 +1079,14 @@ export function MemberProgressScreenView({
                   backgroundColor:
                     currentWeight != null
                       ? "rgba(233, 30, 99, 0.12)"
-                      : "rgba(255, 255, 255, 0.14)",
+                      : neutralPillBg,
                 },
               ]}
             >
               <Text
                 style={[
                   styles.metricPillBadgeText,
-                  { color: currentWeight != null ? "#E91E63" : "#F2F2F7" },
+                  { color: currentWeight != null ? "#E91E63" : mutedText },
                 ]}
               >
                 {latestWeightLog
@@ -1333,7 +1340,7 @@ export function MemberProgressScreenView({
               value={activeCalories}
               onChangeText={setActiveCalories}
               placeholder="Enter calories burned (optional)"
-              placeholderTextColor="#F2F2F7"
+              placeholderTextColor={mutedText}
               keyboardType="numeric"
               style={styles.fieldInput}
             />
@@ -1359,7 +1366,7 @@ export function MemberProgressScreenView({
                     ? `Current: ${currentWeight.toFixed(1)}`
                     : "Enter weight (kg)"
                 }
-                placeholderTextColor="#F2F2F7"
+                placeholderTextColor={mutedText}
                 keyboardType="numeric"
                 style={styles.fieldInput}
               />
@@ -1383,7 +1390,7 @@ export function MemberProgressScreenView({
                     ? `Current: ${currentBodyFat.toFixed(1)}`
                     : "Optional (%)"
                 }
-                placeholderTextColor="#F2F2F7"
+                placeholderTextColor={mutedText}
                 keyboardType="numeric"
                 style={styles.fieldInput}
               />
@@ -1405,7 +1412,7 @@ export function MemberProgressScreenView({
               value={notes}
               onChangeText={setNotes}
               placeholder="e.g. Felt strong today, stuck to calorie targets..."
-              placeholderTextColor="#F2F2F7"
+              placeholderTextColor={mutedText}
               multiline
               numberOfLines={3}
               style={[styles.fieldInput, styles.notesTextarea]}
@@ -1495,7 +1502,7 @@ export function MemberProgressScreenView({
                 <Ionicons
                   name="analytics-outline"
                   size={28}
-                  color="#F2F2F7"
+                  color={mutedText}
                   style={{ marginBottom: 8 }}
                 />
                 <Text style={styles.emptyChartTitle}>
@@ -1538,7 +1545,7 @@ export function MemberProgressScreenView({
                   {/* Subtle Horizontal Grid Guides */}
                   <Path
                     d="M 20,38 L 480,38 M 20,78 L 480,78 M 20,118 L 480,118"
-                    stroke="rgba(255, 255, 255, 0.05)"
+                    stroke={isDark ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.08)"}
                     strokeDasharray="4 4"
                     strokeWidth={1}
                   />
@@ -1584,7 +1591,7 @@ export function MemberProgressScreenView({
                       <SvgText
                         x={pt.x}
                         y={Math.max(16, pt.y - 12)}
-                        fill="#FFFFFF"
+                        fill={colors.ink}
                         fontSize="10"
                         fontWeight="bold"
                         textAnchor="middle"
@@ -1691,14 +1698,14 @@ export function MemberProgressScreenView({
           >
             <Text style={styles.sortPillText}>
               Sort:{" "}
-              <Text style={{ fontWeight: "600", color: "#FFFFFF" }}>
+              <Text style={{ fontWeight: "600", color: colors.ink }}>
                 {sortOrder === "newest" ? "Newest First" : "Oldest First"}
               </Text>
             </Text>
             <Ionicons
               name="chevron-down"
               size={13}
-              color="#F2F2F7"
+              color={mutedText}
               style={{ marginLeft: 6 }}
             />
           </Pressable>
@@ -1724,14 +1731,14 @@ export function MemberProgressScreenView({
                       {
                         backgroundColor: item.isToday
                           ? "rgba(233, 30, 99, 0.15)"
-                          : "#1C1C1E",
+                          : neutralPillBg,
                       },
                     ]}
                   >
                     <Ionicons
                       name={item.isToday ? "pulse" : "calendar-outline"}
                       size={16}
-                      color={item.isToday ? "#E91E63" : "#F2F2F7"}
+                      color={item.isToday ? "#E91E63" : mutedText}
                     />
                   </View>
 
@@ -1776,7 +1783,7 @@ export function MemberProgressScreenView({
                       <Text
                         style={[
                           styles.feedNoteText,
-                          { color: item.noteColor || "#F2F2F7" },
+                          { color: item.noteColor || mutedText },
                         ]}
                       >
                         {item.note}
@@ -1808,7 +1815,7 @@ export function MemberProgressScreenView({
                       pressed && styles.btnPressed,
                     ]}
                   >
-                    <Ionicons name="trash-outline" size={17} color="#F2F2F7" />
+                    <Ionicons name="trash-outline" size={17} color={mutedText} />
                   </Pressable>
                 </View>
               </View>
@@ -1829,7 +1836,7 @@ export function MemberProgressScreenView({
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Measurement Details</Text>
               <Pressable onPress={() => setSelectedLog(null)}>
-                <Ionicons name="close" size={20} color="#F2F2F7" />
+                <Ionicons name="close" size={20} color={mutedText} />
               </Pressable>
             </View>
 
@@ -1901,7 +1908,7 @@ export function MemberProgressScreenView({
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Body Targets & Height</Text>
               <Pressable onPress={() => setTargetModalOpen(false)}>
-                <Ionicons name="close" size={20} color="#F2F2F7" />
+                <Ionicons name="close" size={20} color={mutedText} />
               </Pressable>
             </View>
 
@@ -1912,7 +1919,7 @@ export function MemberProgressScreenView({
                   value={goalNameInput}
                   onChangeText={setGoalNameInput}
                   placeholder="e.g. Lean Muscle / Weight Loss"
-                  placeholderTextColor="#F2F2F7"
+                  placeholderTextColor={mutedText}
                   style={styles.fieldInput}
                 />
               </View>
@@ -1923,7 +1930,7 @@ export function MemberProgressScreenView({
                   value={targetWeightInput}
                   onChangeText={setTargetWeightInput}
                   placeholder="e.g. 58"
-                  placeholderTextColor="#F2F2F7"
+                  placeholderTextColor={mutedText}
                   keyboardType="numeric"
                   style={styles.fieldInput}
                 />
@@ -1937,7 +1944,7 @@ export function MemberProgressScreenView({
                   value={heightInput}
                   onChangeText={setHeightInput}
                   placeholder="e.g. 165"
-                  placeholderTextColor="#F2F2F7"
+                  placeholderTextColor={mutedText}
                   keyboardType="numeric"
                   style={styles.fieldInput}
                 />
@@ -1958,12 +1965,23 @@ export function MemberProgressScreenView({
 }
 
 // --------------------------------------------------------------------------
-// STYLESHEET (Cyberpunk Dark Glassmorphic Apple Fitness Theme)
+// STYLESHEET (Universal Adaptive Light & Dark Theme)
 // --------------------------------------------------------------------------
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => {
+  const bg = colors.background;
+  const cardBg = colors.surface;
+  const insetBg = isDark ? "rgba(255, 255, 255, 0.05)" : "#F2F2F7";
+  const trackBg = isDark ? "rgba(255, 255, 255, 0.12)" : "rgba(0, 0, 0, 0.09)";
+  const border = colors.border;
+  const subtleBorder = isDark ? "rgba(255, 255, 255, 0.06)" : "rgba(0, 0, 0, 0.07)";
+  const modalBackdropBg = isDark ? "rgba(0, 0, 0, 0.75)" : "rgba(0, 0, 0, 0.45)";
+  const ink = colors.ink;
+  const muted = isDark ? "rgba(255, 255, 255, 0.68)" : "rgba(28, 28, 30, 0.68)";
+
+  return StyleSheet.create({
   screenContainer: {
     flex: 1,
-    backgroundColor: "#000000",
+    backgroundColor: bg,
   },
   scrollContent: {
     paddingHorizontal: 24,
@@ -1994,12 +2012,12 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 24,
     fontWeight: "800",
-    color: "#FFFFFF",
+    color: ink,
     letterSpacing: -0.3,
   },
   headerSubtitle: {
     fontSize: 13,
-    color: "#F2F2F7",
+    color: muted,
     marginTop: 4,
     fontWeight: "400",
   },
@@ -2014,9 +2032,9 @@ const styles = StyleSheet.create({
   searchBar: {
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     paddingHorizontal: 14,
     flexDirection: "row",
     alignItems: "center",
@@ -2025,22 +2043,22 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     height: "100%",
-    color: "#FFFFFF",
+    color: ink,
     fontSize: 13,
     padding: 0,
   },
   datePill: {
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     paddingHorizontal: 14,
     flexDirection: "row",
     alignItems: "center",
   },
   dateText: {
-    color: "#FFFFFF",
+    color: ink,
     fontSize: 13,
     fontWeight: "500",
   },
@@ -2094,10 +2112,10 @@ const styles = StyleSheet.create({
   metricCard: {
     flex: 1,
     minWidth: 200,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     padding: 18,
     justifyContent: "space-between",
   },
@@ -2139,7 +2157,7 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     fontWeight: "700",
     letterSpacing: 0.8,
-    color: "#F2F2F7",
+    color: muted,
   },
   metricValueLine: {
     flexDirection: "row",
@@ -2149,12 +2167,12 @@ const styles = StyleSheet.create({
   metricBigNumber: {
     fontSize: 28,
     fontWeight: "800",
-    color: "#FFFFFF",
+    color: ink,
     fontVariant: ["tabular-nums"],
   },
   metricUnitText: {
     fontSize: 13,
-    color: "#F2F2F7",
+    color: muted,
     fontWeight: "500",
   },
   metricFooterRow: {
@@ -2164,7 +2182,7 @@ const styles = StyleSheet.create({
   },
   metricSubTarget: {
     fontSize: 12,
-    color: "#F2F2F7",
+    color: muted,
   },
   greenTrendPill: {
     backgroundColor: "rgba(52, 199, 89, 0.12)",
@@ -2186,7 +2204,7 @@ const styles = StyleSheet.create({
   progressBarTrack: {
     height: 5,
     borderRadius: 3,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: trackBg,
     overflow: "hidden",
     marginTop: 6,
   },
@@ -2206,19 +2224,19 @@ const styles = StyleSheet.create({
   },
   logFormCard: {
     flex: 0.88,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     padding: 20,
     gap: 14,
   },
   chartCard: {
     flex: 1.12,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     padding: 20,
     justifyContent: "space-between",
   },
@@ -2237,12 +2255,12 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 17,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: ink,
     letterSpacing: -0.2,
   },
   cardSubtitle: {
     fontSize: 12.5,
-    color: "#F2F2F7",
+    color: muted,
     marginTop: 2,
   },
 
@@ -2257,20 +2275,20 @@ const styles = StyleSheet.create({
   fieldLabelText: {
     fontSize: 12.5,
     fontWeight: "500",
-    color: "#F2F2F7",
+    color: muted,
   },
   twoColRow: {
     flexDirection: "row",
     gap: 12,
   },
   fieldInput: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    color: "#FFFFFF",
+    color: ink,
     fontSize: 13.5,
   },
   notesTextarea: {
@@ -2301,9 +2319,11 @@ const styles = StyleSheet.create({
   },
   timeFilterPills: {
     flexDirection: "row",
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderRadius: 10,
     padding: 3,
+    borderWidth: 1,
+    borderColor: subtleBorder,
   },
   timeFilterBtn: {
     paddingHorizontal: 9,
@@ -2311,15 +2331,15 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   timeFilterBtnActive: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
   },
   timeFilterText: {
-    color: "#F2F2F7",
+    color: muted,
     fontSize: 11.5,
     fontWeight: "600",
   },
   timeFilterTextActive: {
-    color: "#FFFFFF",
+    color: ink,
   },
   svgChartContainer: {
     width: "100%",
@@ -2334,13 +2354,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
   },
   emptyChartTitle: {
-    color: "#F2F2F7",
+    color: ink,
     fontSize: 14,
     fontWeight: "700",
     textAlign: "center",
   },
   emptyChartSub: {
-    color: "#F2F2F7",
+    color: muted,
     fontSize: 12.5,
     textAlign: "center",
     marginTop: 4,
@@ -2353,7 +2373,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   chartXLabel: {
-    color: "#F2F2F7",
+    color: muted,
     fontSize: 11.5,
     fontWeight: "500",
   },
@@ -2363,10 +2383,10 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: "rgba(255, 255, 255, 0.05)",
+    borderTopColor: subtleBorder,
   },
   chartFooterText: {
-    color: "#F2F2F7",
+    color: muted,
     fontSize: 12.5,
   },
   greenHighlight: {
@@ -2385,10 +2405,10 @@ const styles = StyleSheet.create({
 
   // 4. Log History Feed
   historyFeedCard: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     padding: 20,
   },
   historyHeaderRow: {
@@ -2400,25 +2420,25 @@ const styles = StyleSheet.create({
   sortPill: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
   sortPillText: {
-    color: "#F2F2F7",
+    color: muted,
     fontSize: 12,
   },
   feedList: {
     gap: 12,
   },
   feedItemCard: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.06)",
+    borderColor: subtleBorder,
     padding: 16,
     flexDirection: "row",
     alignItems: "center",
@@ -2450,7 +2470,7 @@ const styles = StyleSheet.create({
   feedDateText: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: ink,
   },
   todayPill: {
     backgroundColor: "rgba(52, 199, 89, 0.15)",
@@ -2465,10 +2485,10 @@ const styles = StyleSheet.create({
   },
   feedMetricsLine: {
     fontSize: 12.5,
-    color: "#F2F2F7",
+    color: muted,
   },
   metricBold: {
-    color: "#FFFFFF",
+    color: ink,
     fontWeight: "700",
   },
   feedNoteText: {
@@ -2482,15 +2502,15 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   detailsPillBtn: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: 12,
   },
   detailsPillText: {
-    color: "#F2F2F7",
+    color: ink,
     fontSize: 12,
     fontWeight: "600",
   },
@@ -2502,14 +2522,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   emptyFeedText: {
-    color: "#F2F2F7",
+    color: muted,
     fontSize: 13,
   },
 
   // Modal
   modalBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.75)",
+    backgroundColor: modalBackdropBg,
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
@@ -2517,10 +2537,10 @@ const styles = StyleSheet.create({
   modalContent: {
     width: "100%",
     maxWidth: 420,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.1)",
+    borderColor: border,
     padding: 20,
   },
   modalHeader: {
@@ -2532,7 +2552,7 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: ink,
   },
   modalBody: {
     gap: 12,
@@ -2548,17 +2568,17 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255, 255, 255, 0.05)",
+    borderBottomColor: subtleBorder,
     paddingBottom: 8,
   },
   modalLabel: {
     fontSize: 13,
-    color: "#F2F2F7",
+    color: muted,
   },
   modalValue: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: ink,
   },
   modalNoteBox: {
     marginTop: 4,
@@ -2566,7 +2586,7 @@ const styles = StyleSheet.create({
   },
   modalNote: {
     fontSize: 13,
-    color: "#F2F2F7",
+    color: muted,
     fontStyle: "italic",
   },
   modalCloseBtn: {
@@ -2585,3 +2605,4 @@ const styles = StyleSheet.create({
     opacity: 0.82,
   },
 });
+};

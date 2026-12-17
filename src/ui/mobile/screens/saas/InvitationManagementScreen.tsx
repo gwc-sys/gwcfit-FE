@@ -1,12 +1,22 @@
 import { Pressable } from "../../components/NativePressable";
 import { Ionicons } from "@expo/vector-icons";
 import * as React from "react";
-import { ActivityIndicator, Modal, ScrollView, Share, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Linking, ScrollView, Share, Text, TextInput, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { NoticeBanner } from "../../components/NoticeBanner";
 import { PrimaryButton } from "../../components/PrimaryButton";
 import { Screen } from "../../components/Screen";
+import { useAppTheme } from "../../../../theme/AppThemeProvider";
+import { lightThemeColors } from "../../theme/theme";
 import { getApiErrorMessage } from "../../../../services/api/client";
+import {
+  buildDirectShareUrls,
+  buildInvitationReferenceCode,
+  buildInvitationShareUrl,
+  copyTextToClipboard,
+  formatInvitationRecipient,
+  openDirectShareUrl,
+} from "../../../../utils/invitationLinkCache";
 import type { useInvitationManagementScreenPresentation, useInvitationRowPresentation, useInviteStatPresentation } from "../../../../screens/saas/InvitationManagementScreen";
 
 export function InvitationManagementScreenView({ model }: { model: ReturnType<typeof useInvitationManagementScreenPresentation> }): React.ReactNode {
@@ -17,14 +27,8 @@ export function InvitationManagementScreenView({ model }: { model: ReturnType<ty
     case "view1": {
       const {
         styles,
-        section,
-        setSection,
-        newEnquiries,
-        selectedEnquiry,
-        setSelectedEnquiry,
-        registrations,
-        inviteRegistration,
         user,
+        canUseMemberOnboardingInvite,
         historyInputRef,
         navigation,
         InviteStat,
@@ -46,6 +50,7 @@ export function InvitationManagementScreenView({ model }: { model: ReturnType<ty
         createInvitation,
         issue,
         createdToken,
+        createdInviteUrl,
         historySearch,
         setHistorySearch,
         revokeInvitation,
@@ -59,10 +64,25 @@ export function InvitationManagementScreenView({ model }: { model: ReturnType<ty
         setBulkMode,
         bulkPhones,
         setBulkPhones,
+        bulkDraftPhone,
+        setBulkDraftPhone,
+        bulkDraftName,
+        setBulkDraftName,
+        bulkMembers,
+        bulkDraftError,
+        addBulkMember,
+        removeBulkMember,
+        clearBulkMembers,
+        importBulkText,
+        parsedBulkPhones,
         bulkResults,
         createExistingMember,
         bulkCreateExistingMembers,
+        openInviteInMemberClaims,
       } = model.props;
+
+      const gymDisplayName = user?.gym_name?.trim() || "ZD Fitness";
+      const createdShareUrl = createdToken ? createdInviteUrl || buildInvitationShareUrl(createdToken) : null;
 
       const formattedToday = new Date().toLocaleDateString("en-US", {
         month: "short",
@@ -85,145 +105,52 @@ export function InvitationManagementScreenView({ model }: { model: ReturnType<ty
                 <Text style={styles.headerDateText}>{formattedToday}</Text>
               </View>
               <Text style={styles.headerSubtitleText}>
-                {user?.role === "super_admin"
-                  ? "Invite gym owners to create their workspace."
-                  : "Invite people into your gym with a fixed role."}
+                Invite people into your gym with a fixed role.
               </Text>
             </View>
 
-            {/* Super Admin section tabs */}
-            {user?.role === "super_admin" ? (
-              <View style={styles.segments} accessibilityRole="tablist">
-                <Pressable
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: section === "invitations" }}
-                  onPress={() => setSection("invitations")}
-                  style={[styles.segment, section === "invitations" && styles.segmentSelected]}
-                >
-                  <Text style={[styles.segmentText, section === "invitations" && styles.segmentTextSelected]}>
-                    Invitations
-                  </Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: section === "enquiry" }}
-                  onPress={() => setSection("enquiry")}
-                  style={[styles.segment, section === "enquiry" && styles.segmentSelected]}
-                >
-                  <Text style={[styles.segmentText, section === "enquiry" && styles.segmentTextSelected]}>
-                    Enquiry{registrations.data ? ` (${newEnquiries.length})` : ""}
-                  </Text>
-                </Pressable>
-              </View>
-            ) : null}
-
             {/* 2x2 Stats Grid */}
-            {section === "invitations" ? (
-              <View style={styles.stats}>
-                <InviteStat
-                  icon="mail-outline"
-                  label="Total invitations"
-                  value={String(invitations.data?.length ?? 0)}
-                  color="#E91E63"
-                  styles={styles}
-                  active={historyFilter === "all"}
-                  onPress={() => setHistoryFilter("all")}
-                />
-                <InviteStat
-                  icon="flash-outline"
-                  label="Active invitations"
-                  value={String(activeCount)}
-                  color="#34C759"
-                  styles={styles}
-                  active={historyFilter === "active"}
-                  onPress={() => setHistoryFilter("active")}
-                />
-                <InviteStat
-                  icon="checkmark"
-                  label="Used invitations"
-                  value={String(usedCount)}
-                  color="#007AFF"
-                  styles={styles}
-                  active={historyFilter === "used"}
-                  onPress={() => setHistoryFilter("used")}
-                />
-                <InviteStat
-                  icon="ban-outline"
-                  label="Revoked invitations"
-                  value={String(revokedCount)}
-                  color="#FF3B30"
-                  styles={styles}
-                  active={historyFilter === "revoked"}
-                  onPress={() => setHistoryFilter("revoked")}
-                />
-              </View>
-            ) : null}
-
-            {/* Super admin enquiries view */}
-            {user?.role === "super_admin" && section === "enquiry" ? (
-              <View style={styles.registrationCard}>
-                <View style={styles.listHeader}>
-                  <View style={styles.rowCopy}>
-                    <Text style={styles.cardTitle}>New enquiries</Text>
-                    <Text style={styles.helper}>Requests submitted through Register your gym with PulseFit</Text>
-                  </View>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Refresh gym registrations"
-                    style={styles.iconButton}
-                    onPress={() => void registrations.refetch()}
-                  >
-                    <Ionicons name="refresh-outline" size={22} color={colors.primary} />
-                  </Pressable>
-                </View>
-                <NoticeBanner
-                  message={
-                    registrations.error
-                      ? getApiErrorMessage(registrations.error)
-                      : inviteRegistration.error
-                      ? getApiErrorMessage(inviteRegistration.error)
-                      : null
-                  }
-                  tone="error"
-                />
-                {registrations.isLoading ? <Text style={styles.empty}>Loading registration requests...</Text> : null}
-                {!registrations.isLoading && !registrations.error && !newEnquiries.length ? (
-                  <Text style={styles.empty}>No new enquiries. New gym registration requests will appear here.</Text>
-                ) : null}
-                {newEnquiries.map((request) => (
-                  <View key={request.id} style={styles.row}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`View full enquiry from ${request.gym_name}`}
-                      onPress={() => setSelectedEnquiry(request)}
-                      style={[styles.rowCopy, { minHeight: 44 }]}
-                    >
-                      <Text style={styles.rowTitle}>{request.gym_name}</Text>
-                      <Text style={styles.rowMeta}>{request.full_name} | {request.email}</Text>
-                      <Text style={styles.rowMeta}>{request.phone} | {request.interested_plan_name ?? "No plan selected"}</Text>
-                      <Text style={styles.rowMeta}>{new Date(request.created_at).toLocaleDateString("en-IN")}</Text>
-                      <Text style={styles.reveal}>View full enquiry</Text>
-                    </Pressable>
-                    <View style={styles.badge}>
-                      <Text style={styles.badgeText}>{request.status}</Text>
-                    </View>
-                    {request.status !== "converted" && request.status !== "invited" ? (
-                      <PrimaryButton
-                        title="Create owner invitation"
-                        variant="secondary"
-                        loading={inviteRegistration.isPending && inviteRegistration.variables === request.id}
-                        disabled={inviteRegistration.isPending}
-                        onPress={() => inviteRegistration.mutate(request.id)}
-                      />
-                    ) : null}
-                  </View>
-                ))}
-              </View>
-            ) : null}
+            <View style={styles.stats}>
+              <InviteStat
+                icon="mail-outline"
+                label="Total invitations"
+                value={String(invitations.data?.length ?? 0)}
+                color="#E91E63"
+                styles={styles}
+                active={historyFilter === "all"}
+                onPress={() => setHistoryFilter("all")}
+              />
+              <InviteStat
+                icon="flash-outline"
+                label="Active invitations"
+                value={String(activeCount)}
+                color="#34C759"
+                styles={styles}
+                active={historyFilter === "active"}
+                onPress={() => setHistoryFilter("active")}
+              />
+              <InviteStat
+                icon="checkmark"
+                label="Used invitations"
+                value={String(usedCount)}
+                color="#007AFF"
+                styles={styles}
+                active={historyFilter === "used"}
+                onPress={() => setHistoryFilter("used")}
+              />
+              <InviteStat
+                icon="ban-outline"
+                label="Revoked invitations"
+                value={String(revokedCount)}
+                color="#FF3B30"
+                styles={styles}
+                active={historyFilter === "revoked"}
+                onPress={() => setHistoryFilter("revoked")}
+              />
+            </View>
 
             {/* Create Invitation & History Sections */}
-            {section === "invitations" ? (
-              <>
+            <>
                 {/* Create Invitation Card */}
                 <View style={styles.card}>
                   <Text style={styles.cardTitle}>Create invitation</Text>
@@ -254,34 +181,86 @@ export function InvitationManagementScreenView({ model }: { model: ReturnType<ty
                   </View>
 
                   {/* Role-Specific Form Fields */}
-                  {role === "member" && user?.role === "gym_owner" ? (
-                    <View style={{ gap: 12, marginTop: 4 }}>
-                      <View style={{ flexDirection: "row", gap: 8, backgroundColor: colors.card, padding: 4, borderRadius: 8 }}>
+                  {role === "member" && canUseMemberOnboardingInvite ? (
+                    <View
+                      style={{
+                        gap: 12,
+                        marginTop: 4,
+                        padding: 12,
+                        borderRadius: 14,
+                        backgroundColor: colors.background,
+                        borderWidth: 1,
+                        borderColor: colors.border,
+                      }}
+                    >
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          gap: 6,
+                          backgroundColor: colors.surface,
+                          padding: 4,
+                          borderRadius: 12,
+                          borderWidth: 1,
+                          borderColor: colors.border,
+                        }}
+                      >
                         <Pressable
+                          accessibilityRole="tab"
+                          accessibilityState={{ selected: !bulkMode }}
                           onPress={() => setBulkMode(false)}
                           style={{
                             flex: 1,
-                            paddingVertical: 6,
-                            borderRadius: 6,
+                            flexDirection: "row",
+                            gap: 5,
+                            paddingVertical: 9,
+                            borderRadius: 9,
                             alignItems: "center",
-                            backgroundColor: !bulkMode ? colors.surface : "transparent",
+                            justifyContent: "center",
+                            backgroundColor: !bulkMode ? "#E91E63" : "transparent",
                           }}
                         >
-                          <Text style={{ fontSize: 12, fontWeight: !bulkMode ? "700" : "500", color: !bulkMode ? colors.ink : colors.muted }}>
-                            Single Member (10-15s)
+                          <Ionicons
+                            name="person-add-outline"
+                            size={14}
+                            color={!bulkMode ? "#FFFFFF" : colors.textSecondary}
+                          />
+                          <Text
+                            style={{
+                              fontSize: 12.5,
+                              fontWeight: !bulkMode ? "700" : "600",
+                              color: !bulkMode ? "#FFFFFF" : colors.textSecondary,
+                            }}
+                          >
+                            Single Member
                           </Text>
                         </Pressable>
                         <Pressable
+                          accessibilityRole="tab"
+                          accessibilityState={{ selected: bulkMode }}
                           onPress={() => setBulkMode(true)}
                           style={{
                             flex: 1,
-                            paddingVertical: 6,
-                            borderRadius: 6,
+                            flexDirection: "row",
+                            gap: 5,
+                            paddingVertical: 9,
+                            borderRadius: 9,
                             alignItems: "center",
-                            backgroundColor: bulkMode ? colors.surface : "transparent",
+                            justifyContent: "center",
+                            backgroundColor: bulkMode ? "#E91E63" : "transparent",
                           }}
                         >
-                          <Text style={{ fontSize: 12, fontWeight: bulkMode ? "700" : "500", color: bulkMode ? colors.ink : colors.muted }}>
+                          <Ionicons
+                            name="people-outline"
+                            size={14}
+                            color={bulkMode ? "#FFFFFF" : colors.textSecondary}
+                          />
+                          <Text
+                            style={{
+                              fontSize: 12.5,
+                              fontWeight: bulkMode ? "700" : "600",
+                              color: bulkMode ? "#FFFFFF" : colors.textSecondary,
+                            }}
+                          >
                             Bulk Numbers
                           </Text>
                         </Pressable>
@@ -291,17 +270,17 @@ export function InvitationManagementScreenView({ model }: { model: ReturnType<ty
                         <>
                           <View style={styles.inputGroup}>
                             <View style={styles.inputLabelRow}>
-                              <Text style={styles.inputLabel}>Member Mobile Number</Text>
+                              <Text style={styles.inputLabel}>Mobile Number</Text>
                               <Text style={styles.inputBadgeRequired}>Required</Text>
                             </View>
                             <View style={styles.inputBoxRow}>
-                              <Ionicons name="call-outline" size={18} color="#F2F2F7" />
+                              <Ionicons name="call-outline" size={18} color={colors.textSecondary} />
                               <TextInput
                                 value={existingPhone}
                                 onChangeText={setExistingPhone}
                                 keyboardType="phone-pad"
-                                placeholder="e.g. +1 555 123 4567"
-                                placeholderTextColor="#1C1C1E"
+                                placeholder="e.g. +91 98765 43210"
+                                placeholderTextColor={colors.muted}
                                 style={styles.inputText}
                               />
                             </View>
@@ -310,32 +289,140 @@ export function InvitationManagementScreenView({ model }: { model: ReturnType<ty
                           <View style={styles.inputGroup}>
                             <Text style={styles.inputLabel}>Member Full Name (optional)</Text>
                             <View style={styles.inputBoxRow}>
-                              <Ionicons name="person-outline" size={18} color="#F2F2F7" />
+                              <Ionicons name="person-outline" size={18} color={colors.textSecondary} />
                               <TextInput
                                 value={existingName}
                                 onChangeText={setExistingName}
-                                placeholder="e.g. John Connor"
-                                placeholderTextColor="#1C1C1E"
+                                placeholder="e.g. Aarav Sharma"
+                                placeholderTextColor={colors.muted}
                                 style={styles.inputText}
                               />
                             </View>
                           </View>
                         </>
                       ) : (
-                        <View style={styles.inputGroup}>
-                          <View style={styles.inputLabelRow}>
-                            <Text style={styles.inputLabel}>Mobile Numbers (one per line)</Text>
-                            <Text style={styles.inputBadgeRequired}>Bulk Import</Text>
+                        <View style={{ gap: 10 }}>
+                          <View style={styles.inputGroup}>
+                            <View style={styles.inputLabelRow}>
+                              <Text style={styles.inputLabel}>Member Mobile Number</Text>
+                              <Text style={styles.inputBadgeRequired}>Required</Text>
+                            </View>
+                            <View style={styles.inputBoxRow}>
+                              <Ionicons name="call-outline" size={18} color={colors.textSecondary} />
+                              <TextInput
+                                value={bulkDraftPhone ?? ""}
+                                onChangeText={setBulkDraftPhone}
+                                keyboardType="phone-pad"
+                                placeholder="e.g. +91 98765 43210"
+                                placeholderTextColor={colors.muted}
+                                style={styles.inputText}
+                              />
+                            </View>
                           </View>
-                          <TextInput
-                            value={bulkPhones}
-                            onChangeText={setBulkPhones}
-                            multiline
-                            numberOfLines={4}
-                            placeholder="+15551112222&#10;+15553334444&#10;+15555556666"
-                            placeholderTextColor="#1C1C1E"
-                            style={[styles.inputText, { minHeight: 90, textAlignVertical: "top", padding: 10, backgroundColor: colors.card, borderRadius: 8, borderWidth: 1, borderColor: colors.border }]}
-                          />
+
+                          <View style={styles.inputGroup}>
+                            <Text style={styles.inputLabel}>Member Name (optional)</Text>
+                            <View style={styles.inputBoxRow}>
+                              <Ionicons name="person-outline" size={18} color={colors.textSecondary} />
+                              <TextInput
+                                value={bulkDraftName ?? ""}
+                                onChangeText={setBulkDraftName}
+                                placeholder="e.g. Aarav Sharma"
+                                placeholderTextColor={colors.muted}
+                                style={styles.inputText}
+                              />
+                            </View>
+                          </View>
+
+                          {bulkDraftError ? (
+                            <Text style={{ fontSize: 12, fontWeight: "600", color: "#FF3B30" }}>
+                              {bulkDraftError}
+                            </Text>
+                          ) : null}
+
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel="Add member to bulk list"
+                            onPress={() => addBulkMember?.()}
+                            style={{
+                              height: 40,
+                              borderRadius: 10,
+                              backgroundColor: "rgba(233, 30, 99, 0.12)",
+                              borderWidth: 1,
+                              borderColor: "rgba(233, 30, 99, 0.30)",
+                              flexDirection: "row",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              gap: 6,
+                            }}
+                          >
+                            <Ionicons name="add-circle-outline" size={16} color="#E91E63" />
+                            <Text style={{ fontSize: 13, fontWeight: "700", color: "#E91E63" }}>
+                              Add Member to List
+                            </Text>
+                          </Pressable>
+
+                          <View style={{ gap: 6 }}>
+                            <View style={styles.inputLabelRow}>
+                              <Text style={styles.inputLabel}>
+                                {`Members to Invite (${bulkMembers?.length ?? 0})`}
+                              </Text>
+                              {(bulkMembers?.length ?? 0) > 0 ? (
+                                <Pressable
+                                  accessibilityRole="button"
+                                  onPress={() => clearBulkMembers?.()}
+                                >
+                                  <Text style={{ fontSize: 12, fontWeight: "700", color: "#E91E63" }}>
+                                    Clear all
+                                  </Text>
+                                </Pressable>
+                              ) : null}
+                            </View>
+
+                            {(bulkMembers ?? []).map((member, idx) => (
+                              <View
+                                key={member.id}
+                                style={{
+                                  flexDirection: "row",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                  gap: 8,
+                                  paddingHorizontal: 10,
+                                  paddingVertical: 8,
+                                  borderRadius: 10,
+                                  backgroundColor: colors.surface,
+                                  borderWidth: 1,
+                                  borderColor: colors.border,
+                                }}
+                              >
+                                <View style={{ flex: 1, minWidth: 0 }}>
+                                  <Text style={{ fontSize: 13, fontWeight: "700", color: colors.ink }} numberOfLines={1}>
+                                    {`${idx + 1}. ${member.invited_name || member.phone}`}
+                                  </Text>
+                                  {member.invited_name ? (
+                                    <Text style={{ fontSize: 11.5, color: colors.textSecondary }} numberOfLines={1}>
+                                      {member.phone}
+                                    </Text>
+                                  ) : null}
+                                </View>
+                                <Pressable
+                                  accessibilityRole="button"
+                                  accessibilityLabel={`Remove ${member.invited_name || member.phone}`}
+                                  onPress={() => removeBulkMember?.(member.id)}
+                                  style={{
+                                    width: 28,
+                                    height: 28,
+                                    borderRadius: 14,
+                                    backgroundColor: "rgba(255, 59, 48, 0.12)",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                  }}
+                                >
+                                  <Ionicons name="close" size={14} color="#FF3B30" />
+                                </Pressable>
+                              </View>
+                            ))}
+                          </View>
                         </View>
                       )}
                     </View>
@@ -350,7 +437,7 @@ export function InvitationManagementScreenView({ model }: { model: ReturnType<ty
                           autoCapitalize="none"
                           keyboardType="email-address"
                           placeholder="e.g. ganesh.gwc@gmail.com"
-                          placeholderTextColor="#1C1C1E"
+                          placeholderTextColor={colors.muted}
                           style={styles.inputText}
                         />
                       </View>
@@ -364,13 +451,13 @@ export function InvitationManagementScreenView({ model }: { model: ReturnType<ty
                       <Text style={styles.inputBadgeRequired}>Required (1–720 hrs)</Text>
                     </View>
                     <View style={styles.inputBoxRow}>
-                      <Ionicons name="time-outline" size={18} color="#F2F2F7" />
+                      <Ionicons name="time-outline" size={18} color={colors.textSecondary} />
                       <TextInput
                         value={hours}
                         onChangeText={setHours}
                         keyboardType="number-pad"
                         placeholder="168"
-                        placeholderTextColor="#1C1C1E"
+                        placeholderTextColor={colors.muted}
                         style={styles.inputText}
                       />
                     </View>
@@ -406,7 +493,7 @@ export function InvitationManagementScreenView({ model }: { model: ReturnType<ty
                       <>
                         <Ionicons name="paper-plane-outline" size={20} color="#FFFFFF" />
                         <Text style={styles.primaryCtaText}>
-                          {role === "member" && user?.role === "gym_owner"
+                          {role === "member" && canUseMemberOnboardingInvite
                             ? bulkMode
                               ? "Send Bulk Invitations"
                               : "Invite Existing Member"
@@ -417,12 +504,102 @@ export function InvitationManagementScreenView({ model }: { model: ReturnType<ty
                   </Pressable>
 
                   {/* Created Token Box */}
-                  {createdToken ? (
+                  {createdToken && createdShareUrl ? (
                     <View style={styles.tokenBox}>
-                      <Text style={styles.tokenLabel}>INVITE CODE & LINK</Text>
+                      <Text style={styles.tokenLabel}>INVITE CODE & SHARE LINK</Text>
                       <Text selectable style={styles.token}>
                         {createdToken}
                       </Text>
+                      <Text selectable style={{ fontSize: 12, color: "#007AFF" }} numberOfLines={2}>
+                        {createdShareUrl}
+                      </Text>
+                      {(() => {
+                        const direct = buildDirectShareUrls({
+                          gymName: gymDisplayName,
+                          code: createdToken,
+                          shareUrl: createdShareUrl,
+                        });
+                        return (
+                          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 4 }}>
+                            <Pressable
+                              accessibilityRole="link"
+                              accessibilityLabel="Share on WhatsApp"
+                              onPress={() => void openDirectShareUrl(direct.whatsapp, Linking?.openURL)}
+                              style={{
+                                flexDirection: "row",
+                                alignItems: "center",
+                                gap: 5,
+                                paddingHorizontal: 10,
+                                paddingVertical: 6,
+                                borderRadius: 9,
+                                backgroundColor: "rgba(52, 199, 89, 0.14)",
+                                borderWidth: 1,
+                                borderColor: "rgba(52, 199, 89, 0.30)",
+                              }}
+                            >
+                              <Ionicons name="logo-whatsapp" size={13} color="#34C759" />
+                              <Text style={{ fontSize: 12, fontWeight: "700", color: "#34C759" }}>WhatsApp</Text>
+                            </Pressable>
+                            <Pressable
+                              accessibilityRole="link"
+                              accessibilityLabel="Share via Gmail"
+                              onPress={() => void openDirectShareUrl(direct.gmail, Linking?.openURL)}
+                              style={{
+                                flexDirection: "row",
+                                alignItems: "center",
+                                gap: 5,
+                                paddingHorizontal: 10,
+                                paddingVertical: 6,
+                                borderRadius: 9,
+                                backgroundColor: "rgba(255, 59, 48, 0.12)",
+                                borderWidth: 1,
+                                borderColor: "rgba(255, 59, 48, 0.28)",
+                              }}
+                            >
+                              <Ionicons name="mail-outline" size={13} color="#FF3B30" />
+                              <Text style={{ fontSize: 12, fontWeight: "700", color: "#FF3B30" }}>Gmail</Text>
+                            </Pressable>
+                            <Pressable
+                              accessibilityRole="link"
+                              accessibilityLabel="Share on Telegram"
+                              onPress={() => void openDirectShareUrl(direct.telegram, Linking?.openURL)}
+                              style={{
+                                flexDirection: "row",
+                                alignItems: "center",
+                                gap: 5,
+                                paddingHorizontal: 10,
+                                paddingVertical: 6,
+                                borderRadius: 9,
+                                backgroundColor: "rgba(0, 122, 255, 0.14)",
+                                borderWidth: 1,
+                                borderColor: "rgba(0, 122, 255, 0.28)",
+                              }}
+                            >
+                              <Ionicons name="paper-plane-outline" size={13} color="#007AFF" />
+                              <Text style={{ fontSize: 12, fontWeight: "700", color: "#007AFF" }}>Telegram</Text>
+                            </Pressable>
+                            <Pressable
+                              accessibilityRole="link"
+                              accessibilityLabel="Share via SMS"
+                              onPress={() => void openDirectShareUrl(direct.sms, Linking?.openURL)}
+                              style={{
+                                flexDirection: "row",
+                                alignItems: "center",
+                                gap: 5,
+                                paddingHorizontal: 10,
+                                paddingVertical: 6,
+                                borderRadius: 9,
+                                backgroundColor: colors.surface,
+                                borderWidth: 1,
+                                borderColor: colors.border,
+                              }}
+                            >
+                              <Ionicons name="chatbubble-ellipses-outline" size={13} color={colors.ink} />
+                              <Text style={{ fontSize: 12, fontWeight: "700", color: colors.ink }}>SMS</Text>
+                            </Pressable>
+                          </View>
+                        );
+                      })()}
                       <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
                         <PrimaryButton
                           title="Share Link"
@@ -431,16 +608,21 @@ export function InvitationManagementScreenView({ model }: { model: ReturnType<ty
                           style={{ flex: 1 }}
                           onPress={() =>
                             void Share.share({
-                              message: `You're invited to join ${user?.gym_name || "our gym"} on PulseFit! Use code: ${createdToken} or click here: https://pulsefit.app/signup?token=${createdToken}`,
+                              message: `You're invited to join ${gymDisplayName} on PulseFit! Code: ${createdToken} | Link: ${createdShareUrl}`,
                             })
                           }
                         />
                         <PrimaryButton
-                          title="View Claims"
+                          title="Member Claims"
                           icon="shield-checkmark-outline"
                           variant="primary"
                           style={{ flex: 1 }}
-                          onPress={() => navigation.navigate("MemberClaims")}
+                          onPress={() =>
+                            navigation.navigate("MemberClaims", {
+                              token: createdToken,
+                              inviteUrl: createdShareUrl,
+                            })
+                          }
                         />
                       </View>
                     </View>
@@ -469,17 +651,38 @@ export function InvitationManagementScreenView({ model }: { model: ReturnType<ty
                     <View style={{ flex: 1 }}>
                       <Text style={styles.historyTitle}>Invitation history</Text>
                       <Text style={styles.historySubtitle}>
-                        {`All invitations issued for ${user?.gym_name?.trim() || "ZD Fitness"}`}
+                        {`All invitations issued for ${gymDisplayName}`}
                       </Text>
                     </View>
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => invitations.refetch()}
-                      accessibilityLabel="Refresh invitations"
-                      style={styles.refreshCircleButton}
-                    >
-                      <Ionicons name="refresh-outline" size={18} color="#FFFFFF" />
-                    </Pressable>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Open Member Claims page"
+                        onPress={() => navigation.navigate("MemberClaims")}
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 5,
+                          paddingHorizontal: 10,
+                          paddingVertical: 7,
+                          borderRadius: 999,
+                          backgroundColor: "rgba(0, 122, 255, 0.14)",
+                          borderWidth: 1,
+                          borderColor: "rgba(0, 122, 255, 0.28)",
+                        }}
+                      >
+                        <Ionicons name="shield-checkmark-outline" size={14} color="#007AFF" />
+                        <Text style={{ fontSize: 12, fontWeight: "700", color: "#007AFF" }}>Claims</Text>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => invitations.refetch()}
+                        accessibilityLabel="Refresh invitations"
+                        style={styles.refreshCircleButton}
+                      >
+                        <Ionicons name="refresh-outline" size={18} color={colors.ink} />
+                      </Pressable>
+                    </View>
                   </View>
 
                   {/* Filter Pills */}
@@ -508,13 +711,13 @@ export function InvitationManagementScreenView({ model }: { model: ReturnType<ty
 
                   {/* Search Bar */}
                   <View style={styles.historySearchBar}>
-                    <Ionicons name="search-outline" size={17} color="#F2F2F7" />
+                    <Ionicons name="search-outline" size={17} color={colors.textSecondary} />
                     <TextInput
                       ref={historyInputRef}
                       value={historySearch}
                       onChangeText={setHistorySearch}
                       placeholder="Search invitations by email or role..."
-                      placeholderTextColor="#F2F2F7"
+                      placeholderTextColor={colors.muted}
                       style={styles.historySearchInput}
                     />
                   </View>
@@ -546,76 +749,12 @@ export function InvitationManagementScreenView({ model }: { model: ReturnType<ty
                       invite={invite}
                       styles={styles}
                       onRevoke={() => revokeInvitation.mutate(invite.id)}
+                      onSelect={() => openInviteInMemberClaims?.(invite)}
                     />
                   ))}
                 </View>
               </>
-            ) : null}
           </View>
-
-          {/* Enquiry Modal for Super Admin */}
-          <Modal
-            visible={!!selectedEnquiry}
-            transparent
-            animationType={reduceMotion ? "none" : "fade"}
-            onRequestClose={() => setSelectedEnquiry(null)}
-          >
-            <View style={styles.detailBackdrop}>
-              <View style={styles.detailSheet} accessibilityViewIsModal>
-                <View style={styles.listHeader}>
-                  <Text accessibilityRole="header" style={styles.cardTitle}>
-                    Enquiry details
-                  </Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Close enquiry details"
-                    style={styles.iconButton}
-                    onPress={() => setSelectedEnquiry(null)}
-                  >
-                    <Ionicons name="close" size={24} color={colors.ink} />
-                  </Pressable>
-                </View>
-                <ScrollView contentContainerStyle={{ gap: 18, paddingVertical: 16 }}>
-                  {selectedEnquiry
-                    ? [
-                        ["Gym name", selectedEnquiry.gym_name],
-                        ["Owner / manager", selectedEnquiry.full_name],
-                        ["Email", selectedEnquiry.email],
-                        ["Phone", selectedEnquiry.phone],
-                        ["Active members", selectedEnquiry.active_members_range],
-                        ["Interested plan", selectedEnquiry.interested_plan_name ?? "No plan selected"],
-                        ["Status", selectedEnquiry.status],
-                        ["Source", selectedEnquiry.source],
-                        ["Submitted", new Date(selectedEnquiry.created_at).toLocaleString("en-IN")],
-                        ["Last updated", new Date(selectedEnquiry.updated_at).toLocaleString("en-IN")],
-                        ["Notes", selectedEnquiry.notes || "No notes"],
-                        ["Enquiry reference", selectedEnquiry.id],
-                        ["Invitation reference", selectedEnquiry.invitation_id ?? "No invitation yet"],
-                        ["Gym reference", selectedEnquiry.gym_id ?? "Not registered yet"],
-                      ].map(([label, value]) => (
-                        <View key={label} style={{ gap: 4 }}>
-                          <Text style={styles.rowMeta}>{label}</Text>
-                          <Text selectable style={styles.rowTitle}>
-                            {value}
-                          </Text>
-                        </View>
-                      ))
-                    : null}
-                </ScrollView>
-                <NoticeBanner
-                  message={inviteRegistration.error ? getApiErrorMessage(inviteRegistration.error) : null}
-                  tone="error"
-                />
-                {selectedEnquiry?.status === "new" ? (
-                  <PrimaryButton
-                    title="Create owner invitation"
-                    loading={inviteRegistration.isPending}
-                    onPress={() => inviteRegistration.mutate(selectedEnquiry.id)}
-                  />
-                ) : null}
-              </View>
-            </View>
-          </Modal>
         </Screen>
       );
     }
@@ -623,30 +762,20 @@ export function InvitationManagementScreenView({ model }: { model: ReturnType<ty
 }
 
 export function InvitationRowView({ model }: { model: ReturnType<typeof useInvitationRowPresentation> }): React.ReactNode {
+  const [copied, setCopied] = React.useState(false);
   if (model == null) return null;
   if (typeof model !== "object" || !("kind" in model)) return model;
   switch (model.kind) {
     case "view1": {
-      const { styles, labels, invite, onRevoke } = model.props;
-      const [copied, setCopied] = React.useState(false);
+      const { styles, labels, invite, onRevoke, onSelect } = model.props;
 
-      const roleCodeMap: Record<string, string> = {
-        sub_admin: "SUB",
-        receptionist: "REC",
-        trainer: "TRN",
-        member: "MEM",
-        gym_owner: "OWN",
-      };
-
-      const codeSuffix = invite.id.replace(/-/g, "").slice(0, 4).toUpperCase();
-      const rolePrefix = roleCodeMap[invite.role] || invite.role.slice(0, 3).toUpperCase();
-      const displayCode = invite.token || `PLV-${rolePrefix}-${codeSuffix}`;
+      const displayCode = invite.token || buildInvitationReferenceCode(invite);
+      const recipient = formatInvitationRecipient(invite);
 
       const handleCopy = async () => {
         try {
-          if (typeof navigator !== "undefined" && (navigator as any)?.clipboard?.writeText) {
-            await (navigator as any).clipboard.writeText(displayCode);
-          } else {
+          const ok = await copyTextToClipboard(displayCode);
+          if (!ok) {
             await Share.share({ message: displayCode });
           }
           setCopied(true);
@@ -685,14 +814,19 @@ export function InvitationRowView({ model }: { model: ReturnType<typeof useInvit
       });
 
       return (
-        <View style={styles.historyCard}>
-          {/* Row 1: Role • Email & Status */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Open ${labels[invite.role] || invite.role} invitation for ${recipient.primary}`}
+          onPress={onSelect}
+          style={styles.historyCard}
+        >
+          {/* Row 1: Role • Recipient & Status */}
           <View style={styles.cardHeaderRow}>
             <View style={styles.cardHeaderTitleRow}>
               <Text style={styles.cardRoleText}>{labels[invite.role] || invite.role}</Text>
               <Text style={styles.cardDot}>•</Text>
               <Text numberOfLines={1} style={styles.cardEmailText}>
-                {invite.email ?? "Any email"}
+                {recipient.secondary ? `${recipient.primary} (${recipient.secondary})` : recipient.primary}
               </Text>
             </View>
             <View style={[styles.badgePill, statusBadgeStyle]}>
@@ -713,7 +847,7 @@ export function InvitationRowView({ model }: { model: ReturnType<typeof useInvit
             {`${invite.gym_name ?? "ZD Fitness"} • expires ${formattedExpires}`}
           </Text>
 
-          {/* Row 3: Code & Copy Button */}
+          {/* Row 3: Code & Actions */}
           <View style={styles.cardFooterRow}>
             <Text style={styles.codeLabel}>
               Code: <Text selectable style={styles.codeValue}>{displayCode}</Text>
@@ -721,27 +855,39 @@ export function InvitationRowView({ model }: { model: ReturnType<typeof useInvit
 
             <View style={styles.cardActionGroup}>
               {invite.status === "active" ? (
-                <Pressable accessibilityRole="button" onPress={onRevoke} style={styles.revokeButton}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={(e: any) => {
+                    e?.stopPropagation?.();
+                    onRevoke();
+                  }}
+                  style={styles.revokeButton}
+                >
                   <Text style={styles.revokeText}>Revoke</Text>
                 </Pressable>
               ) : null}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Copy invite code"
-                onPress={handleCopy}
+                onPress={(e: any) => {
+                  e?.stopPropagation?.();
+                  void handleCopy();
+                }}
                 style={[styles.copyButton, copied && styles.copyButtonActive]}
               >
                 <Text style={styles.copyButtonText}>{copied ? "Copied" : "Copy"}</Text>
               </Pressable>
             </View>
           </View>
-        </View>
+        </Pressable>
       );
     }
   }
 }
 
 export function InviteStatView({ model }: { model: ReturnType<typeof useInviteStatPresentation> }): React.ReactNode {
+  const theme = typeof useAppTheme === "function" ? useAppTheme() : null;
+  const colors = theme?.colors ?? lightThemeColors;
   if (model == null) return null;
   if (typeof model !== "object" || !("kind" in model)) return model;
   switch (model.kind) {
@@ -765,7 +911,7 @@ export function InviteStatView({ model }: { model: ReturnType<typeof useInviteSt
           ? "#007AFF"
           : topLabel === "REVOKED"
           ? "#FF3B30"
-          : "#FFFFFF";
+          : colors.ink;
 
       const iconColor =
         topLabel === "TOTAL"

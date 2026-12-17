@@ -37,6 +37,16 @@ export const notificationsApi = {
     const response = await apiClient.delete<{ status: string; id: string }>(`/notifications/${id}`);
     return response.data;
   },
+  async deleteSelected(notificationIds: string[]) {
+    const response = await apiClient.post<{
+      status: string;
+      deleted_count: number;
+      deleted_ids: string[];
+    }>("/notifications/delete-selected", {
+      notification_ids: notificationIds,
+    });
+    return response.data;
+  },
   async clearAll() {
     const response = await apiClient.post<{ status: string; cleared_count: number }>("/notifications/clear-all");
     return response.data;

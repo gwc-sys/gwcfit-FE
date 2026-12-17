@@ -264,7 +264,7 @@ export const createDetailStyles = (colors: ThemeColors, width: number) => {
       borderWidth: 1,
       borderColor: "#E91E63",
       padding: spacing.md,
-      backgroundColor: "#1C1C1E",
+      backgroundColor: colors.surface,
     },
     alertCopy: { flex: 1 },
     alertTitle: { ...typography.body, color: "#E91E63", fontWeight: "700" },
@@ -397,7 +397,7 @@ export const createDetailStyles = (colors: ThemeColors, width: number) => {
     day: {
       width: "100%",
       height: compact ? 100 : 126,
-      backgroundColor: "#1C1C1E",
+      backgroundColor: colors.surfaceSecondary,
       gap: 8,
       alignItems: "center",
       justifyContent: "center",

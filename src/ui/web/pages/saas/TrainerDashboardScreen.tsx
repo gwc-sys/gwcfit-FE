@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import { Pressable, RefreshControl, Text, View } from "react-native";
 import { DataState } from "../../components/DataState";
 import { MetricCard } from "../../components/MetricCard";
@@ -16,7 +17,7 @@ export function TrainerDashboardScreenView({ model }: { model: ReturnType<typeof
   if (typeof model !== "object" || !("kind" in model)) return model;
   switch (model.kind) {
     case "view1": {
-      const { search, setSearch, isRefreshing, membersQuery, workoutsQuery, dietsQuery, attendanceQuery, styles, assignedMemberCount, activeMemberCount, workoutPlanCount, dietPlanCount, todayAttendance, completedSessions, navigation, assignedMembers, workoutPlans, dietPlans, attendanceRecords } = model.props;
+      const { search, setSearch, isRefreshing, membersQuery, workoutsQuery, dietsQuery, attendanceQuery, styles, assignedMemberCount, activeMemberCount, workoutPlanCount, dietPlanCount, todayAttendance, completedSessions, navigation, assignedMembers, workoutPlans, dietPlans, attendanceRecords, clientPlanStatusByMemberId, deletingDietId, deleteDietPending, confirmDeleteDietPlan, deletingWorkoutId, deleteWorkoutPending, confirmDeleteWorkoutPlan } = model.props;
       return ((
     <PulseDashboardLayout
       activeLabel="Dashboard"
@@ -36,57 +37,117 @@ export function TrainerDashboardScreenView({ model }: { model: ReturnType<typeof
       }
     >
       <View style={styles.metricGrid}>
-        <MetricCard label="Assigned Members" value={String(assignedMemberCount)} icon="people-outline" trend="+4 this week" tone="primary" />
-        <MetricCard label="Active Members" value={String(activeMemberCount)} icon="pulse-outline" trend="+3 this week" tone="success" />
-        <MetricCard label="Workouts" value={String(workoutPlanCount)} icon="barbell-outline" trend="+8 this week" tone="info" />
-        <MetricCard label="Diets" value={String(dietPlanCount)} icon="nutrition-outline" trend="+2 this week" tone="warning" />
-        <MetricCard label="Today Attendance" value={String(todayAttendance)} icon="calendar-outline" trend="80% present" tone="info" />
-        <MetricCard label="Completed Sessions" value={String(completedSessions)} icon="trophy-outline" trend="+2 this week" tone="primary" />
+        <MetricCard label="Assigned Clients" value={String(assignedMemberCount)} icon="people-outline" trend="Your roster" tone="primary" />
+        <MetricCard
+          label="Active Clients"
+          value={String(activeMemberCount)}
+          icon="pulse-outline"
+          trend={assignedMemberCount > 0 ? `${Math.round((activeMemberCount / assignedMemberCount) * 100)}% active` : "0% active"}
+          tone="success"
+        />
+        <MetricCard label="Workout Plans" value={String(workoutPlanCount)} icon="barbell-outline" trend="Assigned routines" tone="info" />
+        <MetricCard label="Diet Plans" value={String(dietPlanCount)} icon="nutrition-outline" trend="Nutrition plans" tone="warning" />
+        <MetricCard
+          label="Today Attendance"
+          value={String(todayAttendance)}
+          icon="calendar-outline"
+          trend={assignedMemberCount > 0 ? `${Math.round((todayAttendance / assignedMemberCount) * 100)}% checked in` : "Today"}
+          tone="info"
+        />
+        <MetricCard label="Completed Sessions" value={String(completedSessions)} icon="trophy-outline" trend="Checked out" tone="primary" />
       </View>
 
-      <SectionHeader title="Quick Actions" action="Customize" />
+      <SectionHeader title="Quick Actions" />
       <View style={styles.quickGrid}>
-        <QuickAction icon="add-circle-outline" title="Add Workout" subtitle="Create plan" tone="primary" onPress={() => navigation.navigate("WorkoutPlans")} />
-        <QuickAction icon="restaurant-outline" title="Assign Diet" subtitle="Nutrition plan" tone="info" onPress={() => navigation.navigate("DietPlans")} />
-        <QuickAction icon="calendar-outline" title="Schedule" subtitle="Session booking" tone="accent" onPress={() => navigation.navigate("Attendance")} />
-        <QuickAction icon="chatbubble-ellipses-outline" title="Message" subtitle="Member chat" tone="info" onPress={() => navigation.navigate("Notifications")} />
-        <QuickAction icon="analytics-outline" title="Reports" subtitle="Performance" tone="accent" onPress={() => navigation.navigate("Reports")} />
-        <QuickAction icon="heart-outline" title="Measurements" subtitle="Body stats" tone="info" onPress={() => navigation.navigate("FeaturePlaceholder", { title: "Body Measurements", message: "Body measurements are not configured yet." })} />
-        <QuickAction icon="images-outline" title="Progress photos" subtitle="Before / after" tone="accent" onPress={() => navigation.navigate("FeaturePlaceholder", { title: "Progress Photos", message: "Progress photo support is not configured yet." })} />
-        <QuickAction icon="flag-outline" title="Goals" subtitle="Track milestones" tone="primary" onPress={() => navigation.navigate("FeaturePlaceholder", { title: "Goal Management", message: "Goal management is not configured yet." })} />
-        <QuickAction icon="medkit-outline" title="Supplements" subtitle="Track dosages" tone="warning" onPress={() => navigation.navigate("FeaturePlaceholder", { title: "Supplement Tracking", message: "Supplement tracking is not configured yet." })} />
+        <QuickAction icon="add-circle-outline" title="Workouts" subtitle="Manage workout plans" tone="primary" onPress={() => navigation.navigate("WorkoutPlans")} />
+        <QuickAction icon="restaurant-outline" title="Diets" subtitle="Manage nutrition plans" tone="info" onPress={() => navigation.navigate("DietPlans")} />
+        <QuickAction icon="calendar-outline" title="Attendance" subtitle="Check-ins & history" tone="accent" onPress={() => navigation.navigate("Attendance")} />
+        <QuickAction icon="people-outline" title="Clients" subtitle="Assigned members" tone="primary" onPress={() => navigation.navigate("MemberList")} />
+        <QuickAction icon="chatbubble-ellipses-outline" title="Messages" subtitle="Notifications" tone="info" onPress={() => navigation.navigate("Notifications")} />
+        <QuickAction icon="star-outline" title="My Ratings" subtitle="Member reviews" tone="warning" onPress={() => navigation.navigate("Profile", { view: "ratings" })} />
       </View>
 
-      <SurfacePanel title="Assigned Members" kicker="Clients" icon="people-outline" actionLabel="View all" onAction={() => navigation.navigate("MemberList")}> 
+      <SurfacePanel title="Assigned Clients" kicker="Clients" icon="people-outline" actionLabel="View all" onAction={() => navigation.navigate("MemberList")}> 
         <DataState
           loading={membersQuery.isLoading}
           error={membersQuery.error ? getApiErrorMessage(membersQuery.error) : null}
           empty={!membersQuery.isLoading && assignedMembers.length === 0}
-          emptyTitle={search ? "No members match" : "No assigned members"}
-          emptyMessage={search ? "Try a different search term." : "Assign a member to begin coaching."}
-          emptyActionLabel={search ? undefined : "Add member"}
-          onEmptyAction={() => navigation.navigate("AddMember")}
+          emptyTitle={search ? "No clients match" : "No assigned clients yet"}
+          emptyMessage={search ? "Try a different search term." : "Members assigned to you by the gym will appear here."}
         />
         <View style={styles.rowList}>
-          {assignedMembers.slice(0, 5).map((member) => (
-            <Pressable accessibilityRole="button"
-              key={member.id}
-              style={styles.listItem}
-              onPress={() => navigation.navigate("MemberProfile", { memberId: member.id })}
-            >
-              <View style={styles.avatar}>
-                <Text style={styles.avatarText}>{initials(`${member.first_name} ${member.last_name}`)}</Text>
-              </View>
-              <View style={styles.memberInfo}>
-                <Text style={styles.memberName}>{member.first_name} {member.last_name}</Text>
-                <Text style={styles.memberMeta}>{member.member_code} • {member.trainer_name ?? "Self"}</Text>
-                <Text style={styles.memberMeta}>Membership ends {formatDate(member.membership_ends_at)}</Text>
-              </View>
-              <View style={styles.statusChip}>
-                <Text style={styles.statusChipText}>{member.status}</Text>
-              </View>
-            </Pressable>
-          ))}
+          {assignedMembers.slice(0, 5).map((member) => {
+            const planStatus = clientPlanStatusByMemberId?.[member.id];
+            const workoutBadgeText = planStatus?.hasCustomWorkout
+              ? `Workout: ${planStatus.customWorkoutTitle || "Custom"}`
+              : "Workout: PulseFit Default";
+            const dietBadgeText = planStatus?.hasCustomDiet
+              ? `Diet: ${planStatus.customDietTitle || "Custom"}`
+              : "Diet: PulseFit Default";
+            return (
+              <Pressable accessibilityRole="button"
+                key={member.id}
+                style={styles.listItem}
+                onPress={() => navigation.navigate("MemberProfile", { memberId: member.id })}
+              >
+                <View style={styles.avatar}>
+                  <Text style={styles.avatarText}>{initials(`${member.first_name} ${member.last_name}`)}</Text>
+                </View>
+                <View style={styles.memberInfo}>
+                  <Text style={styles.memberName}>{member.first_name} {member.last_name}</Text>
+                  <Text style={styles.memberMeta}>{member.member_code} • {member.trainer_name ?? "Self"}</Text>
+                  <Text style={styles.memberMeta}>Membership ends {formatDate(member.membership_ends_at)}</Text>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 4 }}>
+                    <View
+                      style={{
+                        paddingHorizontal: 8,
+                        paddingVertical: 2,
+                        borderRadius: 999,
+                        backgroundColor: planStatus?.hasCustomWorkout
+                          ? "rgba(52, 199, 89, 0.14)"
+                          : "rgba(0, 122, 255, 0.12)",
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 11,
+                          fontWeight: "700",
+                          color: planStatus?.hasCustomWorkout ? "#34C759" : "#007AFF",
+                        }}
+                        numberOfLines={1}
+                      >
+                        {workoutBadgeText}
+                      </Text>
+                    </View>
+                    <View
+                      style={{
+                        paddingHorizontal: 8,
+                        paddingVertical: 2,
+                        borderRadius: 999,
+                        backgroundColor: planStatus?.hasCustomDiet
+                          ? "rgba(52, 199, 89, 0.14)"
+                          : "rgba(233, 30, 99, 0.12)",
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 11,
+                          fontWeight: "700",
+                          color: planStatus?.hasCustomDiet ? "#34C759" : "#E91E63",
+                        }}
+                        numberOfLines={1}
+                      >
+                        {dietBadgeText}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+                <View style={styles.statusChip}>
+                  <Text style={styles.statusChipText}>{member.status}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
         </View>
       </SurfacePanel>
 
@@ -106,9 +167,32 @@ export function TrainerDashboardScreenView({ model }: { model: ReturnType<typeof
             <View key={plan.id} style={styles.cardRow}>
               <View style={styles.planInfo}>
                 <Text style={styles.planTitle}>{plan.title}</Text>
-                <Text style={styles.planMeta}>{plan.goal} • {plan.level}</Text>
+                <Text style={styles.planMeta}>
+                  {plan.goal} • {plan.level}{plan.member_name ? ` • ${plan.member_name}` : ""}
+                </Text>
               </View>
-              <Text style={styles.planDate}>{plan.starts_at ? formatDate(plan.starts_at) : "No start"}</Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                <Text style={styles.planDate}>{plan.starts_at ? formatDate(plan.starts_at) : "No start"}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Delete ${plan.title}`}
+                  disabled={deleteWorkoutPending}
+                  onPress={() => confirmDeleteWorkoutPlan(plan)}
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: 8,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    borderWidth: 1,
+                    borderColor: "rgba(255, 59, 48, 0.45)",
+                    backgroundColor: "rgba(255, 59, 48, 0.1)",
+                    opacity: deleteWorkoutPending && deletingWorkoutId === plan.id ? 0.5 : 1,
+                  }}
+                >
+                  <Ionicons name="trash-outline" size={15} color="#FF3B30" />
+                </Pressable>
+              </View>
             </View>
           ))}
         </View>
@@ -130,9 +214,32 @@ export function TrainerDashboardScreenView({ model }: { model: ReturnType<typeof
             <View key={diet.id} style={styles.cardRow}>
               <View style={styles.planInfo}>
                 <Text style={styles.planTitle}>{diet.title}</Text>
-                <Text style={styles.planMeta}>{diet.calories_per_day} kcal • {diet.trainer_name ?? "Coach"}</Text>
+                <Text style={styles.planMeta}>
+                  {diet.calories_per_day} kcal • {diet.member_name ?? diet.trainer_name ?? "Coach"}
+                </Text>
               </View>
-              <Text style={styles.planDate}>{diet.starts_at ? formatDate(diet.starts_at) : "No start"}</Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                <Text style={styles.planDate}>{diet.starts_at ? formatDate(diet.starts_at) : "No start"}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Delete ${diet.title}`}
+                  disabled={deleteDietPending}
+                  onPress={() => confirmDeleteDietPlan(diet)}
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: 8,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    borderWidth: 1,
+                    borderColor: "rgba(255, 59, 48, 0.45)",
+                    backgroundColor: "rgba(255, 59, 48, 0.1)",
+                    opacity: deleteDietPending && deletingDietId === diet.id ? 0.5 : 1,
+                  }}
+                >
+                  <Ionicons name="trash-outline" size={15} color="#FF3B30" />
+                </Pressable>
+              </View>
             </View>
           ))}
         </View>

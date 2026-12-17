@@ -3,6 +3,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useState } from "react";
 import type * as React from "react";
 import {
+  Image,
   Keyboard,
   RefreshControl,
   ScrollView,
@@ -14,12 +15,17 @@ import {
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useAppTheme } from "../../../../theme/AppThemeProvider";
+import { AdaptiveGlassSurface } from "../../components/AdaptiveGlassSurface";
 import { Pressable } from "../../components/NativePressable";
 import { NoticeBanner } from "../../components/NoticeBanner";
 import { PrimaryButton } from "../../components/PrimaryButton";
 import { positiveNumberError } from "../../components/member/formValidation";
-import { AppLogo } from "../../../../components/AppLogo";
-import { getMobileViewportMetrics } from "../../theme/theme";
+import {
+  getMobileSemanticPalette,
+  getMobileViewportMetrics,
+  type MobileSemanticPalette,
+} from "../../theme/theme";
 import { getApiErrorMessage } from "../../../../services/api/client";
 import { requestLogoutConfirmation } from "../../../../utils/logoutConfirmation";
 import type { useMemberProfileScreenPresentation } from "../../../../screens/member/MemberProfileScreen";
@@ -48,6 +54,11 @@ export function MemberProfileScreenView({
   const { width, height } = useWindowDimensions();
   const rawInsets = typeof useSafeAreaInsets === "function" ? useSafeAreaInsets() : null;
   const vp = getMobileViewportMetrics(width, height, rawInsets);
+  const theme = typeof useAppTheme === "function" ? useAppTheme() : null;
+  const isDark = theme?.isDark ?? true;
+  const palette = getMobileSemanticPalette(isDark);
+  const styles = getMemberProfileStyles(isDark);
+  const GlassSurface = typeof AdaptiveGlassSurface === "function" ? AdaptiveGlassSurface : View;
   const [autoRenew, setAutoRenew] = useState(true);
   const [editing, setEditing] = useState(false);
   const [savedBanner, setSavedBanner] = useState(false);
@@ -67,13 +78,24 @@ export function MemberProfileScreenView({
   const rewards = props.rewards ?? [];
   const trainer = props.trainer;
   const trainerFeedback = props.trainerFeedback;
+  const workouts = Array.isArray(props.workouts) ? props.workouts : [];
+  const workoutSchedule = props.workoutSchedule ?? null;
   const unreadNotifications = props.unreadNotifications ?? [];
   const user = props.user;
   const form = props.form;
   const setForm = props.setForm;
+  const selectGender = props.selectGender;
   const updateProfile = props.updateProfile;
   const submit = props.submit;
   const navigation = props.navigation;
+
+  const rawGender = String(form?.gender || profile?.gender || "").trim().toLowerCase();
+  const activeGender: "Male" | "Female" | null =
+    rawGender === "female" || rawGender === "f" || rawGender.startsWith("female")
+      ? "Female"
+      : rawGender === "male" || rawGender === "m" || rawGender.startsWith("male")
+        ? "Male"
+        : null;
 
   const isRefreshing = Boolean(
     profileQuery?.isRefetching || membershipQuery?.isRefetching,
@@ -176,6 +198,34 @@ export function MemberProfileScreenView({
     ? unreadNotifications.length
     : 0;
 
+  // Active Workout Plan (Trainer-assigned or Default Weekly Rotation)
+  const hasWorkoutSection = Boolean(
+    workoutSchedule || workouts.length > 0 || profile?.active_workout_program_name,
+  );
+  const workoutSourceIsDefault =
+    workoutSchedule?.source === "default" ||
+    profile?.workout_source === "default" ||
+    (workouts.length > 0 && workouts.every((w: any) => Boolean(w?.is_default_plan || w?.workout_source === "default")));
+  const workoutSourceIsHybrid =
+    workoutSchedule?.source === "hybrid" || profile?.workout_source === "hybrid";
+  const workoutProgramTitle =
+    workoutSchedule?.active_program_name ??
+    profile?.active_workout_program_name ??
+    workouts[0]?.program_name ??
+    workouts[0]?.workout_plan_name ??
+    null;
+  const todayWorkoutTitle =
+    workoutSchedule?.today_workout_title ??
+    profile?.today_workout_title ??
+    workouts.find((w: any) => w?.is_assigned_today)?.workout_plan_name ??
+    workouts[0]?.workout_plan_name ??
+    null;
+  const workoutRepeatRule =
+    workoutSchedule?.repeat_rule ??
+    profile?.weekly_workout_repeat_rule ??
+    workouts[0]?.repeat_summary ??
+    null;
+
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
       <ScrollView
@@ -184,7 +234,7 @@ export function MemberProfileScreenView({
           styles.contentContainer,
           {
             paddingHorizontal: vp.horizontalPadding,
-            paddingBottom: vp.safeBottomPadding + 16,
+            paddingBottom: vp.safeBottomPadding + 84,
             gap: vp.gridGap + 2,
           },
         ]}
@@ -195,34 +245,52 @@ export function MemberProfileScreenView({
             onRefresh={() => {
               void refreshProfile?.();
             }}
-            tintColor="#E91E63"
+            tintColor={palette.accent}
           />
         }
       >
-        {/* Dynamic Island Status Capsule */}
-        <View style={styles.islandRow}>
-          <View style={styles.dynamicIsland}>
-            <AppLogo size={16} chromeless />
-            <Text style={styles.islandText}>PulseFit</Text>
-            <View style={styles.islandGreenRing}>
-              <View style={styles.islandGreenDot} />
-            </View>
-          </View>
-        </View>
-
         {/* Top Header Row */}
         <View style={styles.topHeaderRow}>
-          <Text style={styles.topKicker} numberOfLines={1}>MEMBER OVERVIEW & SETTINGS</Text>
-          <View style={styles.topHeaderActions}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Notifications"
-              onPress={() => navigation?.navigate?.("MemberNotifications")}
-              style={styles.bellButton}
+          <View style={styles.topHeaderBrand}>
+            <GlassSurface
+              {...(GlassSurface !== View
+                ? { variant: "tinted", shape: "circle", interactive: true }
+                : {})}
+              style={{ borderRadius: 999 }}
             >
-              <Ionicons name="notifications-outline" size={21} color="#F2F2F7" />
-              {unreadCount >= 0 ? <View style={styles.bellBadgeDot} /> : null}
-            </Pressable>
+              <View
+                style={[
+                  styles.brandLogoBadge,
+                  GlassSurface !== View && { backgroundColor: "transparent", borderWidth: 0 },
+                ]}
+              >
+                <Image
+                  source={require("../../../../../assets/images/pulsefit-logo.png")}
+                  style={styles.brandLogoImage}
+                  resizeMode="contain"
+                  accessibilityLabel="PulseFit logo"
+                />
+              </View>
+            </GlassSurface>
+            <Text style={styles.topKicker} numberOfLines={1}>MEMBER OVERVIEW & SETTINGS</Text>
+          </View>
+          <View style={styles.topHeaderActions}>
+            <GlassSurface
+              {...(GlassSurface !== View
+                ? { variant: "regular", shape: "circle", interactive: true }
+                : {})}
+              style={{ borderRadius: 999 }}
+            >
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Notifications"
+                onPress={() => navigation?.navigate?.("MemberNotifications")}
+                style={styles.bellButton}
+              >
+                <Ionicons name="notifications-outline" size={20} color={palette.textPrimary} />
+                {unreadCount > 0 ? <View style={styles.bellBadgeDot} /> : null}
+              </Pressable>
+            </GlassSurface>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Member Profile"
@@ -289,6 +357,52 @@ export function MemberProfileScreenView({
           <View style={styles.editFormCard}>
             <Text style={styles.editFormTitle}>Edit Personal Details</Text>
             <View style={styles.editFieldGroup}>
+              <Text style={styles.editFieldLabel}>Gender (Workout Guides)</Text>
+              <View style={styles.genderToggleRow}>
+                {(["Male", "Female"] as const).map((option) => {
+                  const selected = activeGender === option;
+                  return (
+                    <Pressable
+                      key={option}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Set gender to ${option}`}
+                      accessibilityState={{ selected }}
+                      onPress={() =>
+                        setForm((cur: any) => ({ ...cur, gender: option }))
+                      }
+                      style={[
+                        styles.genderOptionBtn,
+                        selected &&
+                          (option === "Female"
+                            ? styles.genderOptionBtnFemaleActive
+                            : styles.genderOptionBtnMaleActive),
+                      ]}
+                    >
+                      <Ionicons
+                        name={option === "Female" ? "female-outline" : "male-outline"}
+                        size={16}
+                        color={
+                          selected
+                            ? "#FFFFFF"
+                            : option === "Female"
+                              ? "#E91E63"
+                              : "#007AFF"
+                        }
+                      />
+                      <Text
+                        style={[
+                          styles.genderOptionText,
+                          selected && styles.genderOptionTextActive,
+                        ]}
+                      >
+                        {option}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+            <View style={styles.editFieldGroup}>
               <Text style={styles.editFieldLabel}>Phone</Text>
               <TextInput
                 value={form.phone}
@@ -296,7 +410,7 @@ export function MemberProfileScreenView({
                   setForm((cur: any) => ({ ...cur, phone: v }))
                 }
                 placeholder="Phone number"
-                placeholderTextColor="#F2F2F7"
+                placeholderTextColor={palette.textTertiary}
                 keyboardType="phone-pad"
                 style={styles.editInput}
               />
@@ -310,7 +424,7 @@ export function MemberProfileScreenView({
                     setForm((cur: any) => ({ ...cur, weight: v }))
                   }
                   placeholder="62.0"
-                  placeholderTextColor="#F2F2F7"
+                  placeholderTextColor={palette.textTertiary}
                   keyboardType="decimal-pad"
                   style={styles.editInput}
                 />
@@ -323,7 +437,7 @@ export function MemberProfileScreenView({
                     setForm((cur: any) => ({ ...cur, height: v }))
                   }
                   placeholder="165"
-                  placeholderTextColor="#F2F2F7"
+                  placeholderTextColor={palette.textTertiary}
                   keyboardType="decimal-pad"
                   style={styles.editInput}
                 />
@@ -337,7 +451,7 @@ export function MemberProfileScreenView({
                   setForm((cur: any) => ({ ...cur, fitnessGoal: v }))
                 }
                 placeholder="Stay Fit"
-                placeholderTextColor="#F2F2F7"
+                placeholderTextColor={palette.textTertiary}
                 style={styles.editInput}
               />
             </View>
@@ -435,6 +549,76 @@ export function MemberProfileScreenView({
               </Text>
             </View>
           </View>
+
+          <View style={styles.rowDivider} />
+
+          {/* Gender Row — Personalizes Male / Female Workout Images & SVGs */}
+          <View style={styles.vitalRow}>
+            <View style={styles.vitalLeft}>
+              <Ionicons
+                name={activeGender === "Female" ? "female-outline" : "male-outline"}
+                size={18}
+                color={activeGender === "Female" ? "#E91E63" : "#007AFF"}
+              />
+              <View style={{ gap: 1 }}>
+                <Text style={styles.vitalLabel}>Gender</Text>
+                <Text style={styles.vitalTargetText}>Workout visuals</Text>
+              </View>
+            </View>
+            <View style={styles.genderQuickRow}>
+              {(["Male", "Female"] as const).map((option) => {
+                const selected = activeGender === option;
+                return (
+                  <Pressable
+                    key={option}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Select ${option} workout visuals`}
+                    accessibilityState={{ selected }}
+                    disabled={Boolean(updateProfile?.isPending)}
+                    onPress={async () => {
+                      if (typeof selectGender === "function") {
+                        const ok = await selectGender(option);
+                        if (ok) setSavedBanner(true);
+                      } else if (typeof setForm === "function") {
+                        setForm((cur: any) => ({ ...cur, gender: option }));
+                      }
+                    }}
+                    style={styles.genderPillHit}
+                  >
+                    <View
+                      style={[
+                        styles.genderQuickPill,
+                        selected &&
+                          (option === "Female"
+                            ? styles.genderQuickPillFemaleActive
+                            : styles.genderQuickPillMaleActive),
+                      ]}
+                    >
+                      <Ionicons
+                        name={option === "Female" ? "female-outline" : "male-outline"}
+                        size={13}
+                        color={
+                          selected
+                            ? "#FFFFFF"
+                            : option === "Female"
+                              ? "#E91E63"
+                              : "#007AFF"
+                        }
+                      />
+                      <Text
+                        style={[
+                          styles.genderQuickPillText,
+                          selected && styles.genderQuickPillTextActive,
+                        ]}
+                      >
+                        {option}
+                      </Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
         </View>
 
         {/* MEMBERSHIP & PLAN */}
@@ -490,6 +674,120 @@ export function MemberProfileScreenView({
           </View>
         </View>
 
+        {/* WORKOUT PLAN (DEFAULT WEEKLY OR TRAINER ASSIGNED) */}
+        {hasWorkoutSection && workoutProgramTitle ? (
+          <>
+            <Text style={styles.sectionHeaderLabel}>
+              {workoutSourceIsDefault
+                ? "DEFAULT WORKOUT PLAN"
+                : workoutSourceIsHybrid
+                  ? "WEEKLY WORKOUT PLAN"
+                  : "TRAINING PLAN"}
+            </Text>
+            <View style={styles.workoutProfileCard}>
+              <View style={styles.workoutProfileTop}>
+                <View style={styles.workoutProfileBadgeRow}>
+                  <View
+                    style={[
+                      styles.workoutProfileBadge,
+                      workoutSourceIsDefault
+                        ? styles.workoutProfileBadgeDefault
+                        : styles.workoutProfileBadgeTrainer,
+                    ]}
+                  >
+                    <Ionicons
+                      name={workoutSourceIsDefault ? "repeat-outline" : "barbell-outline"}
+                      size={12}
+                      color={workoutSourceIsDefault ? "#007AFF" : "#34C759"}
+                    />
+                    <Text
+                      style={[
+                        styles.workoutProfileBadgeText,
+                        { color: workoutSourceIsDefault ? "#007AFF" : "#34C759" },
+                      ]}
+                    >
+                      {workoutSourceIsDefault
+                        ? "Default Plan"
+                        : workoutSourceIsHybrid
+                          ? "Assigned + Default"
+                          : "Trainer Assigned"}
+                    </Text>
+                  </View>
+                  {workoutSchedule ? (
+                    <Text style={styles.workoutProfileCountText}>
+                      {`${workoutSchedule.completed_sessions_this_week}/${workoutSchedule.total_sessions_per_week} this week`}
+                    </Text>
+                  ) : null}
+                </View>
+
+                <Text style={styles.workoutProfileTitle}>{workoutProgramTitle}</Text>
+                {todayWorkoutTitle ? (
+                  <Text style={styles.workoutProfileToday} numberOfLines={1}>
+                    {`Today: ${todayWorkoutTitle}`}
+                  </Text>
+                ) : null}
+                {Array.isArray(workoutSchedule?.upcoming_days) &&
+                workoutSchedule.upcoming_days.some((d: any) => !d.is_today && !d.is_rest_day) ? (() => {
+                  const nextSlot = workoutSchedule.upcoming_days.find(
+                    (d: any) => !d.is_today && !d.is_rest_day,
+                  );
+                  if (!nextSlot) return null;
+                  return (
+                    <Text style={styles.workoutProfileRepeat} numberOfLines={1}>
+                      {`Next (${nextSlot.relative_label ?? nextSlot.date_label}): ${nextSlot.workout_title} • ${
+                        nextSlot.source === "trainer" ? "Trainer" : "Default"
+                      }`}
+                    </Text>
+                  );
+                })() : null}
+                {workoutRepeatRule ? (
+                  <Text style={styles.workoutProfileRepeat} numberOfLines={2}>
+                    {workoutRepeatRule}
+                  </Text>
+                ) : null}
+              </View>
+
+              {Array.isArray(workoutSchedule?.weekly_schedule) &&
+              workoutSchedule.weekly_schedule.length > 0 ? (
+                <View style={styles.workoutMiniWeekRow}>
+                  {workoutSchedule.weekly_schedule.map((slot: any) => (
+                    <View
+                      key={slot.day}
+                      style={[
+                        styles.workoutMiniDayPill,
+                        slot.is_today && styles.workoutMiniDayPillToday,
+                        slot.completed_this_week && styles.workoutMiniDayPillDone,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.workoutMiniDayText,
+                          slot.is_today && styles.workoutMiniDayTextToday,
+                          slot.completed_this_week && styles.workoutMiniDayTextDone,
+                        ]}
+                      >
+                        {slot.short_day}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Open Workout Plan"
+                onPress={() => navigation?.navigate?.("MemberWorkout", { tab: "plans" })}
+                style={styles.workoutProfileCta}
+              >
+                <Ionicons name="barbell-outline" size={15} color="#FFFFFF" />
+                <Text style={styles.workoutProfileCtaText}>
+                  {workoutSourceIsDefault ? "View Default Workouts" : "Open Workout Plan"}
+                </Text>
+              </Pressable>
+            </View>
+          </>
+        ) : null}
+
         {/* ACTIVITY AWARDS */}
         <View style={styles.awardsHeaderRow}>
           <Text style={styles.sectionHeaderLabelInline}>ACTIVITY AWARDS</Text>
@@ -543,7 +841,7 @@ export function MemberProfileScreenView({
             onPress={() => navigation?.navigate?.("MemberRewards")}
             style={styles.emptyAwardsCard}
           >
-            <Ionicons name="trophy-outline" size={20} color="#F2F2F7" />
+            <Ionicons name="trophy-outline" size={20} color={palette.textSecondary} />
             <Text style={styles.emptyAwardsText}>
               No badges unlocked yet. Complete workouts to earn activity awards!
             </Text>
@@ -561,7 +859,7 @@ export function MemberProfileScreenView({
             style={styles.systemRow}
           >
             <View style={styles.systemRowLeft}>
-              <View style={[styles.systemIconCircle, { backgroundColor: "#1C1C1E" }]}>
+              <View style={[styles.systemIconCircle, { backgroundColor: palette.accentSoft }]}>
                 <Ionicons name="settings-outline" size={18} color="#E91E63" />
               </View>
               <View style={styles.systemRowInfo}>
@@ -576,7 +874,7 @@ export function MemberProfileScreenView({
                 </Text>
               </View>
             </View>
-            <Ionicons name="chevron-forward" size={17} color="#1C1C1E" />
+            <Ionicons name="chevron-forward" size={17} color={palette.textTertiary} />
           </Pressable>
 
           <View style={styles.rowDivider} />
@@ -589,7 +887,7 @@ export function MemberProfileScreenView({
             style={styles.systemRow}
           >
             <View style={styles.systemRowLeft}>
-              <View style={[styles.systemIconCircle, { backgroundColor: "#1C1C1E" }]}>
+              <View style={[styles.systemIconCircle, { backgroundColor: palette.accentSoft }]}>
                 <Ionicons name="chatbubble-outline" size={18} color="#E91E63" />
               </View>
               <View style={styles.systemRowInfo}>
@@ -603,7 +901,7 @@ export function MemberProfileScreenView({
                 </Text>
               </View>
             </View>
-            <Ionicons name="chevron-forward" size={17} color="#1C1C1E" />
+            <Ionicons name="chevron-forward" size={17} color={palette.textTertiary} />
           </Pressable>
 
           <View style={styles.rowDivider} />
@@ -616,8 +914,8 @@ export function MemberProfileScreenView({
             style={styles.systemRow}
           >
             <View style={styles.systemRowLeft}>
-              <View style={[styles.systemIconCircle, { backgroundColor: "#1C1C1E" }]}>
-                <Ionicons name="help-circle-outline" size={19} color="#007AFF" />
+              <View style={[styles.systemIconCircle, { backgroundColor: palette.surfaceInset }]}>
+                <Ionicons name="help-circle-outline" size={19} color={palette.link} />
               </View>
               <View style={styles.systemRowInfo}>
                 <Text style={styles.systemTitle}>Help & Support</Text>
@@ -626,11 +924,11 @@ export function MemberProfileScreenView({
                 </Text>
               </View>
             </View>
-            <Ionicons name="chevron-forward" size={17} color="#1C1C1E" />
+            <Ionicons name="chevron-forward" size={17} color={palette.textTertiary} />
           </Pressable>
         </View>
 
-        {/* Log Out Button (Prominent crimson border & text matching Image 1) */}
+        {/* Log Out Button */}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Log Out of ${gymName}`}
@@ -639,7 +937,7 @@ export function MemberProfileScreenView({
           }}
           style={styles.logoutButton}
         >
-          <Ionicons name="log-out-outline" size={19} color="#E91E63" />
+          <Ionicons name="log-out-outline" size={19} color={palette.error} />
           <Text style={styles.logoutButtonText}>{`Log Out of ${gymName}`}</Text>
         </Pressable>
       </ScrollView>
@@ -647,83 +945,76 @@ export function MemberProfileScreenView({
   );
 }
 
-const styles = StyleSheet.create({
+const cachedProfileStyles: Partial<Record<"light" | "dark", ReturnType<typeof createStyles>>> = {};
+function getMemberProfileStyles(isDark: boolean) {
+  const key = isDark ? "dark" : "light";
+  if (!cachedProfileStyles[key]) {
+    cachedProfileStyles[key] = createStyles(getMobileSemanticPalette(isDark));
+  }
+  return cachedProfileStyles[key]!;
+}
+
+const createStyles = (p: MobileSemanticPalette) =>
+  StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: "#000000",
+    backgroundColor: p.background,
   },
   scroll: {
     flex: 1,
-    backgroundColor: "#000000",
+    backgroundColor: p.background,
   },
   contentContainer: {
     paddingHorizontal: 16,
-    paddingTop: 6,
-    paddingBottom: 34,
+    paddingTop: 8,
+    paddingBottom: 112,
     gap: 14,
-  },
-  islandRow: {
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 2,
-  },
-  dynamicIsland: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#000000",
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    gap: 8,
-  },
-  islandRedDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: "#E91E63",
-  },
-  islandText: {
-    color: "#F2F2F7",
-    fontSize: 12,
-    fontWeight: "600",
-    letterSpacing: -0.2,
-  },
-  islandGreenRing: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: "rgba(52, 199, 89, 0.2)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  islandGreenDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: "#34C759",
   },
   topHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginTop: 4,
+    marginTop: 2,
+  },
+  topHeaderBrand: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    flex: 1,
+    minWidth: 0,
+    paddingRight: 8,
+  },
+  brandLogoBadge: {
+    width: 44,
+    height: 44,
+    minWidth: 44,
+    minHeight: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(233, 30, 99, 0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(233, 30, 99, 0.3)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  brandLogoImage: {
+    width: 28,
+    height: 28,
   },
   topKicker: {
-    color: "#E91E63",
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 0.8,
+    color: p.accent,
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 0.7,
+    flexShrink: 1,
   },
   topHeaderActions: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 14,
+    gap: 10,
   },
   bellButton: {
-    width: 34,
-    height: 34,
+    width: 44,
+    height: 44,
     minWidth: 44,
     minHeight: 44,
     alignItems: "center",
@@ -731,8 +1022,8 @@ const styles = StyleSheet.create({
     position: "relative",
   },
   settingsHeaderButton: {
-    width: 34,
-    height: 34,
+    width: 44,
+    height: 44,
     minWidth: 44,
     minHeight: 44,
     alignItems: "center",
@@ -740,72 +1031,74 @@ const styles = StyleSheet.create({
   },
   bellBadgeDot: {
     position: "absolute",
-    top: 4,
-    right: 4,
+    top: 9,
+    right: 9,
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: "#E91E63",
+    backgroundColor: p.accent,
     borderWidth: 1.5,
-    borderColor: "#000000",
+    borderColor: p.background,
   },
   avatarCircle: {
-    width: 34,
-    height: 34,
+    width: 44,
+    height: 44,
     minWidth: 44,
     minHeight: 44,
     borderRadius: 22,
-    backgroundColor: "#E91E63",
+    backgroundColor: p.accent,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1.5,
-    borderColor: "rgba(255,255,255,0.22)",
+    borderColor: p.border,
   },
   avatarInitials: {
-    color: "#FFFFFF",
-    fontSize: 13,
-    fontWeight: "800",
+    color: p.white,
+    fontSize: 14,
+    fontWeight: "700",
   },
   headerDivider: {
-    height: 1,
-    backgroundColor: "rgba(255,255,255,0.06)",
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: p.hairline,
     marginHorizontal: -16,
   },
   heroRow: {
     flexDirection: "row",
-    alignItems: "flex-start",
+    alignItems: "center",
     justifyContent: "space-between",
     marginTop: 2,
   },
   heroKicker: {
-    color: "#F2F2F7",
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 0.7,
+    color: p.textSecondary,
+    fontSize: 12,
+    fontWeight: "600",
+    letterSpacing: 0.6,
     marginBottom: 2,
   },
   heroTitle: {
-    color: "#FFFFFF",
-    fontSize: 32,
-    fontWeight: "800",
+    color: p.textPrimary,
+    fontSize: 34,
+    fontWeight: "700",
     letterSpacing: -0.7,
   },
   editButton: {
+    minHeight: 44,
+    justifyContent: "center",
     paddingVertical: 4,
-    paddingHorizontal: 6,
+    paddingHorizontal: 10,
   },
   editButtonText: {
-    color: "#E91E63",
-    fontSize: 14,
-    fontWeight: "700",
+    color: p.accent,
+    fontSize: 15,
+    fontWeight: "600",
   },
   identityCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#000000",
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.07)",
+    backgroundColor: p.surface,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: p.border,
     padding: 18,
     gap: 14,
   },
@@ -813,14 +1106,14 @@ const styles = StyleSheet.create({
     width: 58,
     height: 58,
     borderRadius: 18,
-    backgroundColor: "#E91E63",
+    backgroundColor: p.accent,
     alignItems: "center",
     justifyContent: "center",
   },
   identityAvatarText: {
-    color: "#FFFFFF",
+    color: p.white,
     fontSize: 20,
-    fontWeight: "800",
+    fontWeight: "700",
   },
   identityInfoCol: {
     flex: 1,
@@ -833,45 +1126,45 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
   },
   identityName: {
-    color: "#FFFFFF",
+    color: p.textPrimary,
     fontSize: 18,
-    fontWeight: "800",
+    fontWeight: "700",
   },
   activeStatusPill: {
-    backgroundColor: "rgba(52, 199, 89, 0.14)",
-    borderColor: "rgba(52, 199, 89, 0.35)",
+    backgroundColor: p.successSoft,
+    borderColor: p.successBorder,
     borderWidth: 1,
     paddingHorizontal: 9,
     paddingVertical: 2.5,
     borderRadius: 999,
   },
   activeStatusPillText: {
-    color: "#34C759",
+    color: p.success,
     fontSize: 10.5,
     fontWeight: "700",
   },
   identityEmail: {
-    color: "#F2F2F7",
-    fontSize: 13,
+    color: p.textSecondary,
+    fontSize: 13.5,
     fontWeight: "500",
   },
   identityMeta: {
-    color: "#F2F2F7",
-    fontSize: 11.5,
+    color: p.textTertiary,
+    fontSize: 12,
     fontWeight: "500",
   },
   editFormCard: {
-    backgroundColor: "#000000",
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.09)",
+    backgroundColor: p.surface,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: p.border,
     padding: 16,
     gap: 12,
   },
   editFormTitle: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    fontWeight: "800",
+    color: p.textPrimary,
+    fontSize: 16,
+    fontWeight: "700",
   },
   editRowDuo: {
     flexDirection: "row",
@@ -881,38 +1174,110 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   editFieldLabel: {
-    color: "#F2F2F7",
-    fontSize: 11.5,
+    color: p.textSecondary,
+    fontSize: 12,
     fontWeight: "600",
   },
   editInput: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: p.surfaceInset,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: p.border,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    color: p.textPrimary,
+    fontSize: 15,
+  },
+  genderToggleRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  genderOptionBtn: {
+    flex: 1,
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: p.border,
+    backgroundColor: p.surfaceInset,
     paddingHorizontal: 12,
-    paddingVertical: 10,
-    color: "#FFFFFF",
+  },
+  genderOptionBtnMaleActive: {
+    backgroundColor: "#007AFF",
+    borderColor: "#007AFF",
+  },
+  genderOptionBtnFemaleActive: {
+    backgroundColor: "#E91E63",
+    borderColor: "#E91E63",
+  },
+  genderOptionText: {
+    color: p.textPrimary,
     fontSize: 14,
+    fontWeight: "700",
+  },
+  genderOptionTextActive: {
+    color: "#FFFFFF",
+  },
+  genderQuickRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  genderPillHit: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "transparent",
+  },
+  genderQuickPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: p.border,
+    backgroundColor: p.surfaceInset,
+  },
+  genderQuickPillMaleActive: {
+    backgroundColor: "#007AFF",
+    borderColor: "#007AFF",
+  },
+  genderQuickPillFemaleActive: {
+    backgroundColor: "#E91E63",
+    borderColor: "#E91E63",
+  },
+  genderQuickPillText: {
+    color: p.textPrimary,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  genderQuickPillTextActive: {
+    color: "#FFFFFF",
   },
   sectionHeaderLabel: {
-    color: "#F2F2F7",
-    fontSize: 11.5,
-    fontWeight: "800",
+    color: p.textSecondary,
+    fontSize: 12,
+    fontWeight: "700",
     letterSpacing: 0.7,
     marginTop: 4,
   },
   sectionHeaderLabelInline: {
-    color: "#F2F2F7",
-    fontSize: 11.5,
-    fontWeight: "800",
+    color: p.textSecondary,
+    fontSize: 12,
+    fontWeight: "700",
     letterSpacing: 0.7,
   },
   listCard: {
-    backgroundColor: "#000000",
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.07)",
+    backgroundColor: p.surface,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: p.border,
     overflow: "hidden",
   },
   vitalRow: {
@@ -929,8 +1294,8 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   vitalLabel: {
-    color: "#F2F2F7",
-    fontSize: 14,
+    color: p.textSecondary,
+    fontSize: 14.5,
     fontWeight: "600",
   },
   vitalRight: {
@@ -939,37 +1304,38 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   vitalValueStrong: {
-    color: "#FFFFFF",
-    fontSize: 14.5,
-    fontWeight: "800",
+    color: p.textPrimary,
+    fontSize: 15,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
   },
   vitalTargetText: {
-    color: "#F2F2F7",
+    color: p.textTertiary,
     fontSize: 12,
     fontWeight: "500",
   },
   normalBmiBadge: {
-    backgroundColor: "rgba(52, 199, 89, 0.14)",
-    borderColor: "rgba(52, 199, 89, 0.35)",
+    backgroundColor: p.successSoft,
+    borderColor: p.successBorder,
     borderWidth: 1,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
   },
   normalBmiBadgeText: {
-    color: "#34C759",
+    color: p.success,
     fontSize: 11,
     fontWeight: "700",
   },
   rowDivider: {
-    height: 1,
-    backgroundColor: "rgba(255,255,255,0.06)",
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: p.hairline,
   },
   membershipCard: {
-    backgroundColor: "#000000",
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.07)",
+    backgroundColor: p.surface,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: p.border,
     padding: 18,
     gap: 14,
   },
@@ -984,25 +1350,25 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   membershipPlanName: {
-    color: "#FFFFFF",
-    fontSize: 16,
-    fontWeight: "800",
+    color: p.textPrimary,
+    fontSize: 16.5,
+    fontWeight: "700",
   },
   membershipPlanSub: {
-    color: "#F2F2F7",
-    fontSize: 12.5,
+    color: p.textSecondary,
+    fontSize: 13,
     fontWeight: "500",
   },
   upgradeBtn: {
-    backgroundColor: "#E91E63",
+    backgroundColor: p.accent,
     paddingHorizontal: 18,
     paddingVertical: 10,
     borderRadius: 999,
   },
   upgradeBtnText: {
-    color: "#FFFFFF",
-    fontSize: 13,
-    fontWeight: "800",
+    color: p.white,
+    fontSize: 13.5,
+    fontWeight: "700",
   },
   autoRenewRow: {
     flexDirection: "row",
@@ -1010,9 +1376,9 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   autoRenewLabel: {
-    color: "#F2F2F7",
-    fontSize: 14,
-    fontWeight: "700",
+    color: p.textPrimary,
+    fontSize: 15,
+    fontWeight: "600",
   },
   toggleTrack: {
     width: 48,
@@ -1022,16 +1388,16 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   toggleTrackActive: {
-    backgroundColor: "#34C759",
+    backgroundColor: p.success,
   },
   toggleTrackInactive: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: p.track,
   },
   toggleThumb: {
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: p.white,
   },
   toggleThumbActive: {
     alignSelf: "flex-end",
@@ -1046,25 +1412,25 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   viewBadgesLink: {
-    color: "#E91E63",
-    fontSize: 12,
-    fontWeight: "700",
+    color: p.accent,
+    fontSize: 13,
+    fontWeight: "600",
   },
   awardsOuterCard: {
     flexDirection: "row",
-    backgroundColor: "#000000",
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.07)",
+    backgroundColor: p.surface,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: p.border,
     padding: 12,
     gap: 8,
   },
   awardTile: {
     flex: 1,
-    backgroundColor: "#000000",
+    backgroundColor: p.surfaceInset,
     borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.06)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: p.hairline,
     paddingVertical: 14,
     paddingHorizontal: 6,
     alignItems: "center",
@@ -1079,9 +1445,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   awardTileTitle: {
-    color: "#FFFFFF",
-    fontSize: 11.5,
-    fontWeight: "800",
+    color: p.textPrimary,
+    fontSize: 12,
+    fontWeight: "700",
     textAlign: "center",
   },
   prefRow: {
@@ -1099,15 +1465,15 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   prefLabel: {
-    color: "#F2F2F7",
-    fontSize: 14,
+    color: p.textPrimary,
+    fontSize: 14.5,
     fontWeight: "600",
   },
   emptyAwardsCard: {
-    backgroundColor: "#000000",
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.07)",
+    backgroundColor: p.surface,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: p.border,
     paddingVertical: 20,
     paddingHorizontal: 16,
     alignItems: "center",
@@ -1115,8 +1481,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   emptyAwardsText: {
-    color: "#F2F2F7",
-    fontSize: 12.5,
+    color: p.textSecondary,
+    fontSize: 13,
     fontWeight: "500",
     textAlign: "center",
   },
@@ -1138,7 +1504,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: p.surfaceInset,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1152,30 +1518,30 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   systemTitle: {
-    color: "#F2F2F7",
+    color: p.textPrimary,
     fontSize: 15,
     fontWeight: "600",
   },
   systemBadge: {
-    backgroundColor: "rgba(233, 30, 99, 0.15)",
+    backgroundColor: p.accentSoft,
     paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 4,
+    borderRadius: 6,
   },
   systemBadgeText: {
-    color: "#E91E63",
+    color: p.accent,
     fontSize: 10,
     fontWeight: "700",
   },
   systemSubtitle: {
-    color: "#F2F2F7",
-    fontSize: 12,
+    color: p.textSecondary,
+    fontSize: 12.5,
   },
   logoutButton: {
-    backgroundColor: "#000000",
+    backgroundColor: p.surface,
     borderWidth: 1,
-    borderColor: "rgba(255, 59, 48, 0.4)",
-    borderRadius: 14,
+    borderColor: p.errorBorder,
+    borderRadius: 16,
     minHeight: 50,
     flexDirection: "row",
     alignItems: "center",
@@ -1184,8 +1550,113 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   logoutButtonText: {
-    color: "#E91E63",
+    color: p.error,
     fontSize: 15,
     fontWeight: "600",
   },
-});
+  workoutProfileCard: {
+    backgroundColor: p.surface,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: p.border,
+    padding: 16,
+    gap: 12,
+  },
+  workoutProfileTop: {
+    gap: 4,
+  },
+  workoutProfileBadgeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    marginBottom: 2,
+  },
+  workoutProfileBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  workoutProfileBadgeDefault: {
+    backgroundColor: "rgba(0, 122, 255, 0.14)",
+  },
+  workoutProfileBadgeTrainer: {
+    backgroundColor: "rgba(52, 199, 89, 0.14)",
+  },
+  workoutProfileBadgeText: {
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  workoutProfileCountText: {
+    color: p.textSecondary,
+    fontSize: 11.5,
+    fontWeight: "700",
+  },
+  workoutProfileTitle: {
+    color: p.textPrimary,
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  workoutProfileToday: {
+    color: "#E91E63",
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  workoutProfileRepeat: {
+    color: p.textSecondary,
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  workoutMiniWeekRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 5,
+  },
+  workoutMiniDayPill: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: p.surfaceInset,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: p.border,
+  },
+  workoutMiniDayPillToday: {
+    borderColor: "#E91E63",
+    backgroundColor: "rgba(233, 30, 99, 0.14)",
+  },
+  workoutMiniDayPillDone: {
+    borderColor: "#34C759",
+    backgroundColor: "rgba(52, 199, 89, 0.14)",
+  },
+  workoutMiniDayText: {
+    color: p.textSecondary,
+    fontSize: 10.5,
+    fontWeight: "700",
+  },
+  workoutMiniDayTextToday: {
+    color: "#E91E63",
+  },
+  workoutMiniDayTextDone: {
+    color: "#34C759",
+  },
+  workoutProfileCta: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 7,
+    backgroundColor: "#E91E63",
+    borderRadius: 12,
+    minHeight: 44,
+    paddingHorizontal: 14,
+  },
+  workoutProfileCtaText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  });

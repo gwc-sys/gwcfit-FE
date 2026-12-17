@@ -140,7 +140,11 @@ export function RatingsFeedbackScreen() {
   const { width } = useWindowDimensions();
   const compact = width < 760;
   const styles = useMemo(() => makeStyles(colors, compact), [colors, compact]);
+  const user = useAuthStore((state) => state.user);
   const hasPermission = useAuthStore((state) => state.hasPermission);
+  const isReceptionist = user?.role === "receptionist";
+  const canViewRatings = hasPermission("manage_reports") || isReceptionist;
+  const canReplyToReviews = (user?.role === "gym_owner" || user?.role === "super_admin") && hasPermission("manage_reports");
   const client = useQueryClient();
 
   const [search, setSearch] = useState("");
@@ -152,7 +156,7 @@ export function RatingsFeedbackScreen() {
   const query = useQuery({
     queryKey: ["reports", "ratings"],
     queryFn: reportsApi.ratings,
-    enabled: hasPermission("manage_reports"),
+    enabled: canViewRatings,
     retry: false,
   });
 
@@ -165,7 +169,7 @@ export function RatingsFeedbackScreen() {
     },
   });
 
-  if (!hasPermission("manage_reports")) return <AccessDeniedScreen />;
+  if (!canViewRatings) return <AccessDeniedScreen />;
 
   if (query.isLoading) {
     return (
@@ -216,7 +220,9 @@ export function RatingsFeedbackScreen() {
           <Text style={styles.eyebrow}>MEMBER EXPERIENCE</Text>
           <Text style={styles.heroTitle}>Ratings & Feedback</Text>
           <Text style={styles.subtitle}>
-            Understand sentiment, compare trainer performance, and respond to every member.
+            {canReplyToReviews
+              ? "Understand sentiment, compare trainer performance, and respond to every member."
+              : "Monitor member sentiment, gym ratings, and trainer feedback (view-only)."}
           </Text>
         </View>
         <Pressable
@@ -486,23 +492,25 @@ export function RatingsFeedbackScreen() {
 
                 {review.owner_reply ? (
                   <View style={styles.replyBox}>
-                    <Text style={styles.replyLabel}>YOUR REPLY</Text>
+                    <Text style={styles.replyLabel}>{canReplyToReviews ? "YOUR REPLY" : "OWNER REPLY"}</Text>
                     <Text style={styles.replyText}>{review.owner_reply}</Text>
                   </View>
                 ) : null}
 
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    setReplying(review);
-                    setReply(review.owner_reply || "");
-                  }}
-                  style={styles.replyActionPressable}
-                >
-                  <Text style={styles.replyActionText}>
-                    {review.owner_reply ? "Edit reply" : "Reply to member"} →
-                  </Text>
-                </Pressable>
+                {canReplyToReviews ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      setReplying(review);
+                      setReply(review.owner_reply || "");
+                    }}
+                    style={styles.replyActionPressable}
+                  >
+                    <Text style={styles.replyActionText}>
+                      {review.owner_reply ? "Edit reply" : "Reply to member"} →
+                    </Text>
+                  </Pressable>
+                ) : null}
               </View>
             );
           })}
@@ -516,7 +524,7 @@ export function RatingsFeedbackScreen() {
       </View>
 
       {/* Reply Modal */}
-      {replying ? (
+      {canReplyToReviews && replying ? (
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
           style={styles.modalBackdrop}

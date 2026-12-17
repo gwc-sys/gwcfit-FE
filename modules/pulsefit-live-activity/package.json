@@ -1,0 +1,10 @@
+{
+  "name": "pulsefit-live-activity",
+  "version": "1.0.0",
+  "description": "Local Expo native module for PulseFit lock-screen live workout tracking (Android ongoing chronometer notification with actions, iOS ActivityKit Live Activity / Dynamic Island).",
+  "main": "src/index.ts",
+  "private": true,
+  "license": "UNLICENSED",
+  "author": "PulseFit",
+  "homepage": "https://pulsefit.local"
+}

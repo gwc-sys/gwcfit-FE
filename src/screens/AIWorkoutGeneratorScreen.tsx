@@ -4,7 +4,7 @@ import { styles } from "./AIWorkoutGeneratorScreen.styles";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { Bot, Check, Clock, Dumbbell, Sparkles, Target } from "../components/icons";
+import { Bot, Check, Clock, Dumbbell, Target } from "../components/icons";
 
 import { AppScreen } from "../components/AppScreen";
 import { Header } from "../components/Header";

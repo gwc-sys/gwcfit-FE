@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ImageBackground, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
@@ -25,7 +25,8 @@ export function OnboardingScreen({ navigation }: Props) {
   };
 
   return (
-    <ImageBackground source={slide.image} style={styles.root} resizeMode="cover">
+    <View style={styles.root}>
+      <Image source={slide.image} style={StyleSheet.absoluteFill} resizeMode="cover" />
       <LinearGradient colors={["rgba(0,0,0,0.18)", "rgba(0,0,0,0.95)"]} style={styles.overlay}>
         <Pressable onPress={() => navigation.replace("Login")} style={styles.skip}>
           <Text style={styles.skipText}>Skip</Text>
@@ -51,7 +52,7 @@ export function OnboardingScreen({ navigation }: Props) {
           ) : null}
         </View>
       </LinearGradient>
-    </ImageBackground>
+    </View>
   );
 }
 

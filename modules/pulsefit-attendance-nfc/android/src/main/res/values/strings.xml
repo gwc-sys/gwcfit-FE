@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="pulsefit_nfc_service_description">PulseFit Attendance Pass</string>
+  <string name="pulsefit_nfc_aid_group_description">PulseFit Gym Attendance</string>
+</resources>

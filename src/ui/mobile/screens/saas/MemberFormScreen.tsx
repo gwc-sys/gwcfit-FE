@@ -1,6 +1,7 @@
 import { Controller } from "react-hook-form";
 import { Ionicons } from "@expo/vector-icons";
 import { Text, View } from "react-native";
+import { Pressable } from "../../components/NativePressable";
 import { DataState } from "../../components/DataState";
 import { DatePickerField } from "../../../../components/DatePickerField";
 import { FormTextField } from "../../components/FormTextField";
@@ -10,11 +11,15 @@ import { RelationshipSelectField } from "../../components/RelationshipSelectFiel
 import { Screen } from "../../components/Screen";
 import { ScreenHeader } from "../../components/ScreenHeader";
 import { getApiErrorMessage } from "../../../../services/api/client";
+import { useAppTheme } from "../../../../theme/AppThemeProvider";
+import { getMobileSemanticPalette } from "../../theme/theme";
 import { AccessDeniedScreen } from "../../../../screens/saas/AccessDeniedScreen";
 import type * as React from "react";
 import type { useMemberFormScreenPresentation, useFieldPresentation } from "../../../../screens/saas/MemberFormScreen";
 
 export function MemberFormScreenView({ model }: { model: ReturnType<typeof useMemberFormScreenPresentation> }): React.ReactNode {
+  const theme = typeof useAppTheme === "function" ? useAppTheme() : null;
+  const palette = getMobileSemanticPalette(theme?.isDark ?? false);
   if (model == null) return null;
   if (typeof model !== "object" || !("kind" in model)) return model;
   switch (model.kind) {
@@ -102,6 +107,64 @@ export function MemberFormScreenView({ model }: { model: ReturnType<typeof useMe
               label="Phone"
               leftIcon="call-outline"
               name="phone"
+            />
+
+            <Controller
+              control={control}
+              name="gender"
+              render={({ field: { onChange, value } }) => (
+                <View style={{ gap: 8 }}>
+                  <Text style={{ fontSize: 13, fontWeight: "700", color: palette.textPrimary }}>
+                    Gender (Workout Images & Guide)
+                  </Text>
+                  <View style={{ flexDirection: "row", gap: 10 }}>
+                    {(["Male", "Female"] as const).map((option) => {
+                      const selected = String(value ?? "").toLowerCase() === option.toLowerCase();
+                      const activeBg = option === "Female" ? "#E91E63" : "#007AFF";
+                      return (
+                        <Pressable
+                          key={option}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Set member gender to ${option}`}
+                          accessibilityState={{ selected }}
+                          onPress={() => onChange(option)}
+                          style={{
+                            flex: 1,
+                            minHeight: 44,
+                            flexDirection: "row",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: 6,
+                            borderRadius: 12,
+                            borderWidth: 1,
+                            borderColor: selected ? activeBg : palette.border,
+                            backgroundColor: selected ? activeBg : palette.surfaceInset,
+                            paddingHorizontal: 12,
+                          }}
+                        >
+                          <Ionicons
+                            name={option === "Female" ? "female-outline" : "male-outline"}
+                            size={16}
+                            color={selected ? "#FFFFFF" : activeBg}
+                          />
+                          <Text
+                            style={{
+                              fontSize: 14,
+                              fontWeight: "700",
+                              color: selected ? "#FFFFFF" : palette.textPrimary,
+                            }}
+                          >
+                            {option}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                  <Text style={{ fontSize: 12, color: palette.textSecondary }}>
+                    Provides Male or Female workout exercise images & SVGs for this member.
+                  </Text>
+                </View>
+              )}
             />
 
             <Text style={styles.groupTitle}>Membership & Assignment</Text>

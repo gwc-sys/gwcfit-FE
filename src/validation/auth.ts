@@ -49,7 +49,7 @@ export const gymUserRegistrationSchema = z.object({
   full_name: z.string().trim().min(2).max(180),
   email,
   password: password(),
-  role: z.enum(["sub_admin", "trainer", "receptionist", "member"]).default("member"),
+  role: z.enum(["trainer", "receptionist", "member"]).default("member"),
   invitation_token: z.preprocess(
     (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
     z.string().optional()

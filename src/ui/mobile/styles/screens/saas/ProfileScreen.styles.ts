@@ -6,7 +6,7 @@ import type { ThemeColors } from "../../../theme/theme";
 export const createStyles = (colors: ThemeColors) =>
   adaptPageStyles(StyleSheet.create({
     screen: {
-      backgroundColor: "#000000",
+      backgroundColor: colors.background,
       paddingHorizontal: 18,
       paddingTop: 12,
       paddingBottom: 120,
@@ -23,14 +23,14 @@ export const createStyles = (colors: ThemeColors) =>
     headerTitle: {
       fontSize: 32,
       fontWeight: "800",
-      color: "#FFFFFF",
+      color: colors.ink,
       letterSpacing: -0.5,
     },
     editButton: {
       width: 42,
       height: 42,
       borderRadius: 12,
-      backgroundColor: "#000000",
+      backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: "#E91E63",
       alignItems: "center",
@@ -70,7 +70,7 @@ export const createStyles = (colors: ThemeColors) =>
     name: {
       fontSize: 22,
       fontWeight: "800",
-      color: "#FFFFFF",
+      color: colors.ink,
       marginTop: 14,
       textAlign: "center",
     },
@@ -83,7 +83,7 @@ export const createStyles = (colors: ThemeColors) =>
     },
     email: {
       fontSize: 13.5,
-      color: "#F2F2F7",
+      color: colors.textSecondary,
       fontFamily: "monospace",
       marginTop: 4,
       marginBottom: 10,
@@ -92,10 +92,10 @@ export const createStyles = (colors: ThemeColors) =>
 
     // Navigation Grouped Cards
     menuGroup: {
-      backgroundColor: "#000000",
+      backgroundColor: colors.surface,
       borderRadius: 20,
       borderWidth: 1,
-      borderColor: "#007AFF",
+      borderColor: colors.border,
       overflow: "hidden",
     },
     menuItem: {
@@ -119,11 +119,11 @@ export const createStyles = (colors: ThemeColors) =>
     menuItemText: {
       fontSize: 15,
       fontWeight: "700",
-      color: "#FFFFFF",
+      color: colors.ink,
     },
     menuSeparator: {
       height: 1,
-      backgroundColor: "#007AFF",
+      backgroundColor: colors.border,
       marginLeft: 52,
     },
 
@@ -136,7 +136,7 @@ export const createStyles = (colors: ThemeColors) =>
     detailsToggleText: {
       fontSize: 13,
       fontWeight: "500",
-      color: "#F2F2F7",
+      color: colors.textSecondary,
       textAlign: "center",
     },
 
@@ -175,10 +175,10 @@ export const createStyles = (colors: ThemeColors) =>
       gap: 6,
       borderRadius: radius.sm,
       paddingHorizontal: spacing.md,
-      backgroundColor: "#000000",
+      backgroundColor: colors.surface,
       paddingVertical: 10,
       borderWidth: 1,
-      borderColor: "#007AFF",
+      borderColor: colors.border,
     },
     infoLeft: {
       flexDirection: "row",

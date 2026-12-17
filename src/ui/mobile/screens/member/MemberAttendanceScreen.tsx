@@ -3,8 +3,10 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef, useState } from "react";
 import type * as React from "react";
 import {
+  Alert,
   Animated,
   Easing,
+  Image,
   Modal,
   Platform,
   RefreshControl,
@@ -18,9 +20,14 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { CameraView, useCameraPermissions } from "expo-camera";
 import QRCode from "react-native-qrcode-svg";
 
+import { useAppTheme } from "../../../../theme/AppThemeProvider";
+import { AdaptiveGlassSurface } from "../../components/AdaptiveGlassSurface";
 import { Pressable } from "../../components/NativePressable";
-import { AppLogo } from "../../../../components/AppLogo";
-import { getMobileViewportMetrics } from "../../theme/theme";
+import {
+  getMobileSemanticPalette,
+  getMobileViewportMetrics,
+  type MobileSemanticPalette,
+} from "../../theme/theme";
 import { NoticeBanner } from "../../components/NoticeBanner";
 import { getApiErrorMessage } from "../../../../services/api/client";
 import type { useMemberAttendanceScreenPresentation } from "../../../../screens/member/MemberAttendanceScreen";
@@ -62,6 +69,45 @@ function formatSessionTime(value?: string | null, fallback = "--:--"): string {
   }).format(parsed);
 }
 
+function formatSessionDuration(
+  checkIn?: string | null,
+  checkOut?: string | null,
+): string | null {
+  if (!checkIn || !checkOut) return null;
+  const startMs = new Date(checkIn).getTime();
+  const endMs = new Date(checkOut).getTime();
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    return null;
+  }
+  const mins = Math.max(1, Math.round((endMs - startMs) / 60_000));
+  const hours = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return hours > 0 ? `${hours}h ${rem}m` : `${rem}m`;
+}
+
+function formatMethodBadge(method?: string | null, source?: string | null): string {
+  switch (method) {
+    case "nfc_hce_apdu":
+      return "NFC Tap";
+    case "qr_member_pass":
+      return "Member QR";
+    case "qr_gym_session":
+      return "Session QR";
+    case "legacy_daily_qr":
+      return "Daily QR";
+    case "legacy_member_qr":
+      return "Legacy QR";
+    case "manual_desk":
+      return "Manual";
+    case "member_self":
+      return "Self";
+    default:
+      if (source === "nfc") return "NFC Tap";
+      if (source === "qr_code") return "QR";
+      return "Manual";
+  }
+}
+
 export function MemberAttendanceScreenView({
   model,
 }: {
@@ -70,9 +116,17 @@ export function MemberAttendanceScreenView({
   const { width = 390, height = 844, fontScale = 1 } = useWindowDimensions();
   const rawInsets = typeof useSafeAreaInsets === "function" ? useSafeAreaInsets() : null;
   const vp = getMobileViewportMetrics(width, height, rawInsets);
+  const theme = typeof useAppTheme === "function" ? useAppTheme() : null;
+  const isDark = theme?.isDark ?? true;
+  const palette = getMobileSemanticPalette(isDark);
+  const styles = getMemberAttendanceStyles(isDark);
+  const GlassSurface = typeof AdaptiveGlassSurface === "function" ? AdaptiveGlassSurface : View;
 
   const [isCardFlipped, setIsCardFlipped] = useState(false);
+  const [historyFilter, setHistoryFilter] = useState<"all" | "week">("all");
   const [scannerModalOpen, setScannerModalOpen] = useState(false);
+  const [dynamicQrModalOpen, setDynamicQrModalOpen] = useState(false);
+  const [devicesExpanded, setDevicesExpanded] = useState(false);
   const [cameraFacing, setCameraFacing] = useState<"front" | "back">("back");
   const [torchEnabled, setTorchEnabled] = useState(false);
   const [scanned, setScanned] = useState(false);
@@ -85,10 +139,8 @@ export function MemberAttendanceScreenView({
 
   const [localCamPerm, requestLocalCamPerm] = useCameraPermissions();
 
-  if (model == null) return null;
-  if (typeof model !== "object" || !("kind" in model)) return model;
-
-  const props = model.props as any;
+  const isModelValid = model != null && typeof model === "object" && "kind" in model;
+  const props = (isModelValid ? model.props : {}) as any;
   const query = props.query;
   const data = props.data ?? query?.data;
   const profile = props.profile;
@@ -99,6 +151,7 @@ export function MemberAttendanceScreenView({
   const checkIn = props.checkIn;
   const checkOut = props.checkOut;
   const scanMutation = props.scanMutation;
+  const nfcPass = props.nfcPass;
 
   const cameraPermission = props.cameraPermission ?? localCamPerm;
   const requestCameraPermission = props.requestCameraPermission ?? requestLocalCamPerm;
@@ -109,8 +162,11 @@ export function MemberAttendanceScreenView({
       : ({ interpolate: () => 24, setValue: () => {} } as any),
   ).current;
 
+  const isScannerActive = isModelValid && (scannerModalOpen || isCardFlipped);
+
   useEffect(() => {
-    if (scannerModalOpen && Animated?.timing && Animated?.loop) {
+    if (!isModelValid) return;
+    if (isScannerActive && Animated?.timing && Animated?.loop) {
       setScanned(false);
       setScanError(null);
       setAccessDeniedAlert(null);
@@ -137,7 +193,10 @@ export function MemberAttendanceScreenView({
       setTorchEnabled(false);
       setAccessDeniedAlert(null);
     }
-  }, [scannerModalOpen]);
+  }, [isModelValid, isScannerActive]);
+
+  if (model == null) return null;
+  if (typeof model !== "object" || !("kind" in model)) return model;
 
   const scanLineTop = typeof scanAnim?.interpolate === "function"
     ? scanAnim.interpolate({
@@ -145,6 +204,13 @@ export function MemberAttendanceScreenView({
         outputRange: [24, 218],
       })
     : 24;
+
+  const inlineScanLineTop = typeof scanAnim?.interpolate === "function"
+    ? scanAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [18, 178],
+      })
+    : 18;
 
   const memberName =
     profile?.member_name ?? user?.full_name ?? "Member";
@@ -198,6 +264,13 @@ export function MemberAttendanceScreenView({
     : [];
   const streakDays = data?.streak_days ?? (data?.monthly_attendance_count ? 1 : 0);
   const missedDays = data?.missed_days ?? 0;
+  const filteredHistory =
+    historyFilter === "week"
+      ? historyList.filter(
+          (record) =>
+            Date.now() - new Date(record.check_in_at).getTime() <= 604_800_000,
+        )
+      : historyList;
 
   const homeGymId =
     props.homeGymId ??
@@ -266,18 +339,46 @@ export function MemberAttendanceScreenView({
           const isCheckout = Boolean(record?.check_out_at);
           setToastMessage(
             isCheckout
-              ? "Checked out successfully! Great session!"
-              : "Check-In Successful",
+              ? "Attendance marked • Checked out successfully!"
+              : "Attendance marked • Checked in successfully!",
           );
           void query?.refetch?.();
           setTimeout(() => {
             setScannerModalOpen(false);
+            setIsCardFlipped(false);
             setToastMessage(null);
             setScanned(false);
-          }, 1200);
+          }, 1600);
         },
         onError: (err: any) => {
+          const errCode = String(
+            err?.response?.headers?.["x-attendance-error-code"] ||
+              err?.response?.data?.error?.code ||
+              ""
+          ).toUpperCase();
           const msg = getApiErrorMessage(err) || "Failed to validate gym attendance QR code.";
+          if (errCode === "ALREADY_CHECKED_IN" || errCode === "CHECKOUT_TOO_EARLY") {
+            const popupMessage = msg.toLowerCase().includes("already checked in")
+              ? msg
+              : `You are already checked in! ${msg} This QR code remains active for other members.`;
+            setScanned(true);
+            setAccessDeniedAlert({
+              title: "Already Checked In",
+              message: popupMessage,
+            });
+            Alert.alert("Already Checked In", popupMessage, [
+              {
+                text: "OK",
+                onPress: () => {
+                  setAccessDeniedAlert(null);
+                  setScannerModalOpen(false);
+                  setIsCardFlipped(false);
+                  setScanned(false);
+                },
+              },
+            ]);
+            return;
+          }
           setScanError(msg);
           setScanned(false);
         },
@@ -296,18 +397,29 @@ export function MemberAttendanceScreenView({
   const handleFlipPassCard = () => {
     setIsCardFlipped((prev) => {
       const next = !prev;
-      if (next && !props.qrToken) {
-        const action =
-          data?.today_status === "checked_in" && data?.can_check_out
-            ? "check_out"
-            : "check_in";
-        props.showQr?.(action);
+      setScanned(false);
+      setScanError(null);
+      setAccessDeniedAlert(null);
+      if (next) {
+        if (!cameraPermission?.granted && cameraPermission?.canAskAgain !== false) {
+          void requestCameraPermission?.();
+        }
+      } else {
+        setTorchEnabled(false);
       }
       return next;
     });
   };
 
-  const qrValue = props.qrToken || profile?.member_code || `PULSEFIT-${memberName.replace(/\s+/g, "").toUpperCase()}`;
+  const handleOpenScannerModal = () => {
+    setScanned(false);
+    setScanError(null);
+    setAccessDeniedAlert(null);
+    if (!cameraPermission?.granted && cameraPermission?.canAskAgain !== false) {
+      void requestCameraPermission?.();
+    }
+    setScannerModalOpen(true);
+  };
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
@@ -317,7 +429,7 @@ export function MemberAttendanceScreenView({
           styles.contentContainer,
           {
             paddingHorizontal: vp.horizontalPadding,
-            paddingBottom: vp.safeBottomPadding,
+            paddingBottom: vp.safeBottomPadding + 84,
             gap: vp.gridGap + 2,
           },
         ]}
@@ -326,36 +438,54 @@ export function MemberAttendanceScreenView({
           <RefreshControl
             refreshing={Boolean(query?.isRefetching)}
             onRefresh={() => query?.refetch?.()}
-            tintColor="#E91E63"
+            tintColor={palette.accent}
           />
         }
       >
-        {/* Dynamic Island Status Capsule */}
-        <View style={styles.islandRow}>
-          <View style={styles.dynamicIsland}>
-            <AppLogo size={16} chromeless />
-            <Text style={styles.islandText}>PulseFit</Text>
-            <View style={styles.islandGreenRing}>
-              <View style={styles.islandGreenDot} />
-            </View>
-          </View>
-        </View>
-
         {/* Top Header Row */}
         <View style={styles.topHeaderRow}>
-          <Text style={styles.topKicker} numberOfLines={1}>
-            TURNSTILE ACCESS & ATTENDANCE
-          </Text>
-          <View style={styles.topHeaderActions}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Notifications"
-              onPress={() => navigation?.navigate?.("MemberNotifications")}
-              style={styles.bellButton}
+          <View style={styles.topHeaderBrand}>
+            <GlassSurface
+              {...(GlassSurface !== View
+                ? { variant: "tinted", shape: "circle", interactive: true }
+                : {})}
+              style={{ borderRadius: 999 }}
             >
-              <Ionicons name="notifications-outline" size={21} color="#F2F2F7" />
-              {unreadCount >= 0 ? <View style={styles.bellBadgeDot} /> : null}
-            </Pressable>
+              <View
+                style={[
+                  styles.brandLogoBadge,
+                  GlassSurface !== View && { backgroundColor: "transparent", borderWidth: 0 },
+                ]}
+              >
+                <Image
+                  source={require("../../../../../assets/images/pulsefit-logo.png")}
+                  style={styles.brandLogoImage}
+                  resizeMode="contain"
+                  accessibilityLabel="PulseFit logo"
+                />
+              </View>
+            </GlassSurface>
+            <Text style={styles.topKicker} numberOfLines={1}>
+              TURNSTILE ACCESS & ATTENDANCE
+            </Text>
+          </View>
+          <View style={styles.topHeaderActions}>
+            <GlassSurface
+              {...(GlassSurface !== View
+                ? { variant: "regular", shape: "circle", interactive: true }
+                : {})}
+              style={{ borderRadius: 999 }}
+            >
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Notifications"
+                onPress={() => navigation?.navigate?.("MemberNotifications")}
+                style={styles.bellButton}
+              >
+                <Ionicons name="notifications-outline" size={20} color={palette.textPrimary} />
+                {unreadCount > 0 ? <View style={styles.bellBadgeDot} /> : null}
+              </Pressable>
+            </GlassSurface>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Member Profile"
@@ -393,17 +523,13 @@ export function MemberAttendanceScreenView({
           </View>
         </View>
 
-        {/* Flippable Pass Card (Front & Back) */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={
-            isCardFlipped
-              ? "Tap card again to flip back"
-              : "Tap pass card to flip to QR code"
-          }
-          onPress={handleFlipPassCard}
-        >
-          {!isCardFlipped ? (
+        {/* Flippable Pass Card (Front: Member Pass, Back: Live QR Scanner) */}
+        {!isCardFlipped ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Tap pass card to flip to QR scanner"
+            onPress={handleFlipPassCard}
+          >
             <LinearGradient
               colors={["#000000", "#E91E63", "#000000"]}
               start={{ x: 0, y: 0 }}
@@ -458,45 +584,183 @@ export function MemberAttendanceScreenView({
               {/* Bottom Row */}
               <View style={styles.passBottomRow}>
                 <View style={styles.passNfcRow}>
-                  <Ionicons name="wifi-outline" size={16} color="#007AFF" />
-                  <Text style={styles.passNfcText}>NFC Tap or QR Scan</Text>
+                  <Ionicons
+                    name={nfcPass?.isNfcArmed ? "wifi-outline" : "qr-code-outline"}
+                    size={16}
+                    color="#FFFFFF"
+                  />
+                  <Text style={styles.passNfcText}>
+                    {nfcPass?.isNfcArmed
+                      ? `NFC Armed • ${nfcPass.nfcArmSecondsLeft}s`
+                      : nfcPass?.canEnrollNfcOnThisPhone && nfcPass?.isCurrentPhoneEnrolled
+                        ? "NFC & Dynamic QR • Ready"
+                        : "Daily QR Pass • Ready"}
+                  </Text>
                 </View>
 
                 <View style={styles.passFlipActionRow}>
-                  <Ionicons name="refresh" size={13} color="#E91E63" />
+                  <Ionicons name="refresh" size={13} color="#FFFFFF" />
                   <Text style={styles.passFlipActionText}>Tap to flip</Text>
                 </View>
               </View>
             </LinearGradient>
-          ) : (
-            <View style={styles.passCardBack}>
-              <Text style={styles.presentTurnstileTitle}>
-                Present at Turnstile
-              </Text>
-
-              <View style={styles.qrOuterWhiteBox}>
-                <QRCode
-                  value={qrValue}
-                  size={140}
-                  color="#000000"
-                  backgroundColor="#FFFFFF"
-                />
+          </Pressable>
+        ) : (
+          <View style={styles.passCardBack}>
+            <View style={styles.inlineScannerHeader}>
+              <Text style={styles.presentTurnstileTitle}>Scan Gym QR Code</Text>
+              <View style={styles.inlineScannerControls}>
+                {cameraPermission?.granted ? (
+                  <>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Toggle card scanner flashlight"
+                      onPress={() => setTorchEnabled((t) => !t)}
+                      style={[
+                        styles.inlineScannerIconBtn,
+                        torchEnabled && styles.inlineScannerIconBtnActive,
+                      ]}
+                    >
+                      <Ionicons
+                        name={torchEnabled ? "flash" : "flash-outline"}
+                        size={16}
+                        color={torchEnabled ? "#E91E63" : palette.textPrimary}
+                      />
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Switch card scanner camera"
+                      onPress={() => setCameraFacing((f) => (f === "back" ? "front" : "back"))}
+                      style={styles.inlineScannerIconBtn}
+                    >
+                      <Ionicons name="camera-reverse-outline" size={17} color={palette.textPrimary} />
+                    </Pressable>
+                  </>
+                ) : null}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Expand QR scanner to full screen"
+                  onPress={handleOpenScannerModal}
+                  style={styles.inlineScannerIconBtn}
+                >
+                  <Ionicons name="expand-outline" size={16} color={palette.textPrimary} />
+                </Pressable>
               </View>
-
-              <Text style={styles.qrCodeMonospaceText}>
-                {qrValue.startsWith("#") ? qrValue : `#${qrValue}`}
-              </Text>
-
-              <Text style={styles.flipBackHint}>Tap card again to flip back</Text>
             </View>
-          )}
-        </Pressable>
+
+            <View style={styles.inlineScannerFrameBox}>
+              {cameraPermission?.granted && !scannerModalOpen ? (
+                <CameraView
+                  style={StyleSheet.absoluteFill}
+                  facing={cameraFacing}
+                  enableTorch={torchEnabled}
+                  barcodeScannerSettings={{
+                    barcodeTypes: ["qr"],
+                  }}
+                  onBarcodeScanned={scanned || isPending ? undefined : handleBarcodeScanned}
+                />
+              ) : !cameraPermission?.granted ? (
+                <View style={styles.scannerNoCameraView}>
+                  <Ionicons name="camera-outline" size={28} color="#E91E63" />
+                  <Text style={styles.scannerNoCameraTitle}>Camera Access Required</Text>
+                  <Text style={styles.scannerNoCameraSub}>
+                    Enable camera to scan gym door QR codes
+                  </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Enable Camera"
+                    onPress={() => void requestCameraPermission?.()}
+                    style={styles.scannerEnableCamBtn}
+                  >
+                    <Text style={styles.scannerEnableCamBtnText}>Enable Camera</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+
+              <View style={[styles.cornerBracket, styles.cornerTopLeft]} pointerEvents="none" />
+              <View style={[styles.cornerBracket, styles.cornerTopRight]} pointerEvents="none" />
+              <View style={[styles.cornerBracket, styles.cornerBottomLeft]} pointerEvents="none" />
+              <View style={[styles.cornerBracket, styles.cornerBottomRight]} pointerEvents="none" />
+
+              {cameraPermission?.granted && !scannerModalOpen ? (
+                <Animated.View
+                  style={[styles.inlineScannerLaserLine, { top: inlineScanLineTop }]}
+                  pointerEvents="none"
+                />
+              ) : null}
+
+              <Text style={styles.inlineScannerAlignText} pointerEvents="none">
+                {isPending
+                  ? "Validating QR code..."
+                  : scanned
+                    ? "QR Code Detected!"
+                    : "Align Daily QR in Frame"}
+              </Text>
+            </View>
+
+            {accessDeniedAlert && !scannerModalOpen ? (
+              <View style={styles.inlineAlertBanner}>
+                <Ionicons name="shield-outline" size={18} color="#FF3B30" />
+                <View style={styles.accessDeniedContent}>
+                  <Text style={styles.accessDeniedTitle}>{accessDeniedAlert.title}</Text>
+                  <Text style={styles.inlineAlertMessage}>{accessDeniedAlert.message}</Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Try Again"
+                  onPress={() => {
+                    setAccessDeniedAlert(null);
+                    setScanned(false);
+                  }}
+                  style={styles.accessDeniedRetryBtn}
+                >
+                  <Text style={styles.accessDeniedRetryText}>Try Again</Text>
+                </Pressable>
+              </View>
+            ) : null}
+
+            {toastMessage && !scannerModalOpen ? (
+              <View style={styles.inlineToastSuccess}>
+                <Ionicons name="checkmark-circle" size={16} color="#34C759" />
+                <Text style={styles.scannerToastSuccessText}>{toastMessage}</Text>
+              </View>
+            ) : null}
+
+            {scanError && !scannerModalOpen ? (
+              <View style={styles.inlineToastError}>
+                <Ionicons name="alert-circle" size={16} color="#FF3B30" />
+                <Text style={styles.scannerToastErrorText}>{scanError}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Retry QR Scan"
+                  onPress={() => {
+                    setScanError(null);
+                    setScanned(false);
+                  }}
+                  style={styles.scannerRetryBtn}
+                >
+                  <Text style={styles.scannerRetryBtnText}>Retry</Text>
+                </Pressable>
+              </View>
+            ) : null}
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Tap card again to flip back"
+              onPress={handleFlipPassCard}
+              style={styles.flipBackButton}
+            >
+              <Ionicons name="refresh" size={14} color={palette.accent} />
+              <Text style={styles.flipBackHint}>Tap to flip back</Text>
+            </Pressable>
+          </View>
+        )}
 
         {/* Full-Width Open QR Scanner Button */}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Open QR Scanner for Gym Check-In"
-          onPress={() => setScannerModalOpen(true)}
+          onPress={handleOpenScannerModal}
           style={styles.openScannerButton}
         >
           <Ionicons name="qr-code-outline" size={18} color="#FFFFFF" />
@@ -505,7 +769,178 @@ export function MemberAttendanceScreenView({
           </Text>
         </Pressable>
 
-        {toastMessage && !scannerModalOpen ? (
+        {/* Hybrid NFC + Mode A Dynamic Member QR Controls (gracefully omitted if controller did not supply nfcPass) */}
+        {nfcPass ? (
+          <View style={styles.passControlsCard}>
+            <View style={styles.passControlsRow}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Show My Dynamic QR Pass"
+                disabled={Boolean(nfcPass.isIssuingQr)}
+                onPress={() => {
+                  setDynamicQrModalOpen(true);
+                  nfcPass.setAutoRotateQr?.(true);
+                  void nfcPass.issueMemberQr?.("auto")?.catch?.(() => undefined);
+                }}
+                style={styles.secondaryPassBtn}
+              >
+                <Ionicons name="qr-code-outline" size={16} color={palette.accent} />
+                <Text style={styles.secondaryPassBtnText}>
+                  {nfcPass.isIssuingQr ? "Issuing QR…" : "Show Dynamic QR"}
+                </Text>
+              </Pressable>
+
+              {nfcPass.capabilities?.canPresentNfcHce ? (
+                nfcPass.isCurrentPhoneEnrolled ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={nfcPass.isNfcArmed ? "Disarm NFC Pass" : "Ready to Tap NFC Pass"}
+                    onPress={() => {
+                      if (nfcPass.isNfcArmed) {
+                        void nfcPass.disarmNfcPass?.();
+                      } else {
+                        void nfcPass.armNfcPass?.(90_000);
+                      }
+                    }}
+                    style={[
+                      styles.secondaryPassBtn,
+                      nfcPass.isNfcArmed ? styles.nfcArmedBtn : styles.nfcReadyBtn,
+                    ]}
+                  >
+                    <Ionicons
+                      name={nfcPass.isNfcArmed ? "stop-circle-outline" : "wifi-outline"}
+                      size={16}
+                      color="#FFFFFF"
+                    />
+                    <Text style={styles.nfcArmedBtnText}>
+                      {nfcPass.isNfcArmed
+                        ? `Stop Tap (${nfcPass.nfcArmSecondsLeft}s)`
+                        : "Ready to Tap"}
+                    </Text>
+                  </Pressable>
+                ) : (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Enroll This Phone for NFC Tap"
+                    disabled={Boolean(nfcPass.isEnrolling)}
+                    onPress={() => void nfcPass.enrollThisDevice?.()}
+                    style={[styles.secondaryPassBtn, styles.nfcReadyBtn]}
+                  >
+                    <Ionicons name="key-outline" size={16} color="#FFFFFF" />
+                    <Text style={styles.nfcArmedBtnText}>
+                      {nfcPass.isEnrolling ? "Enrolling…" : "Enroll NFC Pass"}
+                    </Text>
+                  </Pressable>
+                )
+              ) : nfcPass.capabilities?.presenterBlockReason === "NFC_DISABLED" ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Enable NFC in Settings"
+                  onPress={() => void nfcPass.openNfcSettings?.()}
+                  style={styles.secondaryPassBtn}
+                >
+                  <Ionicons name="settings-outline" size={16} color="#007AFF" />
+                  <Text style={[styles.secondaryPassBtnText, { color: "#007AFF" }]}>
+                    Enable NFC
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+
+            <View style={styles.capabilityNoteRow}>
+              <Ionicons
+                name={
+                  nfcPass.capabilities?.canPresentNfcHce
+                    ? "shield-checkmark-outline"
+                    : "information-circle-outline"
+                }
+                size={14}
+                color={
+                  nfcPass.capabilities?.canPresentNfcHce ? "#34C759" : palette.textSecondary
+                }
+              />
+              <Text style={styles.capabilityNoteText}>
+                {nfcPass.capabilities?.presenterStatusText ||
+                  "Dynamic 45-second single-use QR pass is active."}
+              </Text>
+            </View>
+
+            {nfcPass.statusMessage ? (
+              <NoticeBanner message={nfcPass.statusMessage} tone="success" />
+            ) : null}
+            {nfcPass.errorMessage ? (
+              <NoticeBanner message={nfcPass.errorMessage} tone="error" />
+            ) : null}
+
+            {(nfcPass.credentials?.length ?? 0) > 0 ? (
+              <View style={styles.devicesSection}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Toggle enrolled pass devices"
+                  onPress={() => setDevicesExpanded((prev) => !prev)}
+                  style={styles.devicesHeaderRow}
+                >
+                  <Text style={styles.devicesHeaderText}>
+                    {`Enrolled Pass Devices (${nfcPass.credentials.filter((c: any) => c.status === "active").length} active)`}
+                  </Text>
+                  <Ionicons
+                    name={devicesExpanded ? "chevron-up" : "chevron-down"}
+                    size={16}
+                    color={palette.textSecondary}
+                  />
+                </Pressable>
+                {devicesExpanded
+                  ? nfcPass.credentials.map((cred: any) => {
+                      const isActive = cred.status === "active";
+                      return (
+                        <View key={cred.id} style={styles.deviceItemRow}>
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text style={styles.deviceItemTitle} numberOfLines={1}>
+                              {cred.device_label}
+                            </Text>
+                            <Text style={styles.deviceItemMeta} numberOfLines={1}>
+                              {`${String(cred.platform || "").toUpperCase()} • ${String(cred.key_protection_level || "key").toUpperCase()} • ${cred.status.toUpperCase()}`}
+                            </Text>
+                          </View>
+                          {isActive ? (
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel={`Revoke ${cred.device_label}`}
+                              disabled={Boolean(nfcPass.isRevoking)}
+                              onPress={() => {
+                                Alert.alert(
+                                  "Revoke Device Pass",
+                                  `Revoke NFC pass key on "${cred.device_label}"? You will need to re-enroll to use NFC tap on that device.`,
+                                  [
+                                    { text: "Cancel", style: "cancel" },
+                                    {
+                                      text: "Revoke",
+                                      style: "destructive",
+                                      onPress: () =>
+                                        void nfcPass.revokeDevice?.(cred.id, "Revoked by member"),
+                                    },
+                                  ],
+                                );
+                              }}
+                              style={styles.revokeDeviceBtn}
+                            >
+                              <Text style={styles.revokeDeviceBtnText}>Revoke</Text>
+                            </Pressable>
+                          ) : null}
+                        </View>
+                      );
+                    })
+                  : null}
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        <Text style={styles.visitRuleHint}>
+          {`Checkout opens 30 minutes after check-in • Up to ${dailyLimit} visit${dailyLimit === 1 ? "" : "s"}/day`}
+        </Text>
+
+        {toastMessage && !scannerModalOpen && !isCardFlipped ? (
           <NoticeBanner message={toastMessage} tone="success" />
         ) : null}
 
@@ -532,42 +967,96 @@ export function MemberAttendanceScreenView({
           <View style={[styles.statQuadTile, fontScale > 1.15 && styles.statQuadTileLargeText]}>
             <Text style={styles.statQuadLabel}>STREAK</Text>
             <Text style={[styles.statQuadValue, { color: "#E91E63" }]}>
-              {`${streakDays || 1} Day${(streakDays || 1) === 1 ? "" : "s"}`}
+              {`${streakDays} Day${streakDays === 1 ? "" : "s"}`}
             </Text>
           </View>
 
           <View style={[styles.statQuadTile, fontScale > 1.15 && styles.statQuadTileLargeText]}>
             <Text style={styles.statQuadLabel}>MISSED</Text>
-            <Text style={[styles.statQuadValue, { color: "#FFFFFF" }]}>
-              {`${missedDays} Days`}
+            <Text style={[styles.statQuadValue, { color: palette.textPrimary }]}>
+              {`${missedDays} Day${missedDays === 1 ? "" : "s"}`}
             </Text>
           </View>
         </View>
 
-        {/* RECENT CHECK-INS Card */}
+        {/* RECENT CHECK-INS Card (with All Logs | This Week filter pills & session duration matching Web UI) */}
         <View style={styles.recentCheckinsCard}>
           <View style={styles.recentHeaderRow}>
             <Text style={styles.recentHeaderTitle}>RECENT CHECK-INS</Text>
-            <Text style={styles.autoSyncedLabel}>Auto Synced</Text>
+            <View style={styles.historyFilterGroup} accessibilityRole="tablist">
+              <Pressable
+                accessibilityRole="tab"
+                accessibilityLabel="All Logs"
+                accessibilityState={{ selected: historyFilter === "all" }}
+                hitSlop={{ top: 7, bottom: 7, left: 4, right: 4 }}
+                onPress={() => setHistoryFilter("all")}
+                style={[
+                  styles.historyFilterPill,
+                  historyFilter === "all" && styles.historyFilterPillActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.historyFilterText,
+                    historyFilter === "all" && styles.historyFilterTextActive,
+                  ]}
+                >
+                  All Logs
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="tab"
+                accessibilityLabel="This Week"
+                accessibilityState={{ selected: historyFilter === "week" }}
+                hitSlop={{ top: 7, bottom: 7, left: 4, right: 4 }}
+                onPress={() => setHistoryFilter("week")}
+                style={[
+                  styles.historyFilterPill,
+                  historyFilter === "week" && styles.historyFilterPillActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.historyFilterText,
+                    historyFilter === "week" && styles.historyFilterTextActive,
+                  ]}
+                >
+                  This Week
+                </Text>
+              </Pressable>
+            </View>
           </View>
 
           <View style={styles.recentList}>
-            {historyList.length === 0 ? (
+            {filteredHistory.length === 0 ? (
               <View style={styles.recentEmptyBox}>
-                <Ionicons name="time-outline" size={24} color="#F2F2F7" />
+                <Ionicons name="time-outline" size={24} color={palette.textSecondary} />
                 <Text style={styles.recentEmptyText}>
-                  No recent check-in sessions recorded. Scan your gym's daily QR code to check in.
+                  {historyFilter === "week" && historyList.length > 0
+                    ? "No check-ins recorded in the last 7 days."
+                    : "No recent check-in sessions recorded. Scan your gym's daily QR code to check in."}
                 </Text>
               </View>
             ) : (
-              historyList.slice(0, 5).map((record, index) => {
+              filteredHistory.slice(0, 8).map((record, index) => {
                 const inTime = formatSessionTime(record.check_in_at, "--:--");
                 const outTime = record.check_out_at
                   ? formatSessionTime(record.check_out_at, "--:--")
                   : "Active";
+                const duration = formatSessionDuration(
+                  record.check_in_at,
+                  record.check_out_at,
+                );
                 const sessionGym = record.gym_name
                   ? record.gym_name.replace(/\s+Moshi$/i, "")
                   : shortGymName;
+                const methodLabel = formatMethodBadge(record.verification_method, record.source);
+                const rowIcon =
+                  record.source === "nfc"
+                    ? "wifi-outline"
+                    : record.source === "qr_code"
+                      ? "qr-code-outline"
+                      : "log-in-outline";
 
                 return (
                   <View
@@ -575,14 +1064,14 @@ export function MemberAttendanceScreenView({
                     style={styles.recentSessionRow}
                   >
                     <View style={styles.recentDoorIconBox}>
-                      <Ionicons name="log-in-outline" size={18} color="#34C759" />
+                      <Ionicons name={rowIcon} size={18} color={record.source === "nfc" ? "#007AFF" : "#34C759"} />
                     </View>
                     <View style={styles.recentSessionInfo}>
                       <Text style={styles.recentSessionTitle} numberOfLines={1}>
-                        {`${sessionGym} • Session #${index + 1}`}
+                        {`${sessionGym} • Session #${filteredHistory.length - index}`}
                       </Text>
                       <Text style={styles.recentSessionSub} numberOfLines={1}>
-                        {`In: ${inTime} • Out: ${outTime}`}
+                        {`${methodLabel} • In: ${inTime} • Out: ${outTime}${duration ? ` • ${duration}` : ""}`}
                       </Text>
                     </View>
                     <View style={styles.recentCompletedPill}>
@@ -761,78 +1250,159 @@ export function MemberAttendanceScreenView({
           </SafeAreaView>
         </View>
       </Modal>
+
+      {/* Mode A Dynamic Single-Use Member QR Modal (45s rotating opaque token, zero PII) */}
+      {nfcPass ? (
+        <Modal
+          visible={dynamicQrModalOpen}
+          transparent
+          animationType="fade"
+          onRequestClose={() => {
+            setDynamicQrModalOpen(false);
+            nfcPass.setAutoRotateQr?.(false);
+          }}
+        >
+          <View style={styles.dynamicQrBackdrop}>
+            <View accessibilityViewIsModal style={styles.dynamicQrSheet}>
+              <View style={styles.dynamicQrHeader}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.dynamicQrTitle}>Dynamic Check-In QR</Text>
+                  <Text style={styles.dynamicQrSub}>
+                    Show this single-use code to reception to check in or out.
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Close dynamic QR modal"
+                  onPress={() => {
+                    setDynamicQrModalOpen(false);
+                    nfcPass.setAutoRotateQr?.(false);
+                  }}
+                  style={styles.dynamicQrCloseBtn}
+                >
+                  <Ionicons name="close" size={18} color={palette.textPrimary} />
+                </Pressable>
+              </View>
+
+              <View style={styles.dynamicQrBox}>
+                {nfcPass.memberQr?.token ? (
+                  <QRCode
+                    value={nfcPass.memberQr.token}
+                    size={208}
+                    backgroundColor="#FFFFFF"
+                    color="#000000"
+                  />
+                ) : (
+                  <Text style={{ color: "#1C1C1E", fontSize: 13, fontWeight: "600", padding: 24 }}>
+                    {nfcPass.isIssuingQr ? "Generating opaque token…" : "Tap Refresh to generate QR"}
+                  </Text>
+                )}
+              </View>
+
+              <View style={styles.dynamicQrTimerPill}>
+                <Ionicons name="shield-checkmark-outline" size={14} color="#34C759" />
+                <Text style={styles.dynamicQrTimerText}>
+                  {nfcPass.memberQrSecondsLeft > 0
+                    ? `Expires in ${nfcPass.memberQrSecondsLeft}s • Single-use`
+                    : "Rotating code…"}
+                </Text>
+              </View>
+
+              <Text style={styles.dynamicQrPrivacyNote}>
+                Contains zero personal details — verified server-side at scan time.
+              </Text>
+
+              <View style={styles.passControlsRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Refresh dynamic QR code"
+                  disabled={Boolean(nfcPass.isIssuingQr)}
+                  onPress={() => void nfcPass.issueMemberQr?.("auto")}
+                  style={styles.secondaryPassBtn}
+                >
+                  <Ionicons name="refresh-outline" size={16} color={palette.accent} />
+                  <Text style={styles.secondaryPassBtnText}>Refresh Code</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Done viewing dynamic QR"
+                  onPress={() => {
+                    setDynamicQrModalOpen(false);
+                    nfcPass.setAutoRotateQr?.(false);
+                  }}
+                  style={[styles.secondaryPassBtn, styles.nfcReadyBtn]}
+                >
+                  <Text style={styles.nfcArmedBtnText}>Done</Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </Modal>
+      ) : null}
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
+const cachedAttendanceStyles: Partial<Record<"light" | "dark", ReturnType<typeof createStyles>>> = {};
+function getMemberAttendanceStyles(isDark: boolean) {
+  const key = isDark ? "dark" : "light";
+  if (!cachedAttendanceStyles[key]) {
+    cachedAttendanceStyles[key] = createStyles(getMobileSemanticPalette(isDark));
+  }
+  return cachedAttendanceStyles[key]!;
+}
+
+const createStyles = (p: MobileSemanticPalette) =>
+  StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: "#000000",
+    backgroundColor: p.background,
   },
   scroll: {
     flex: 1,
-    backgroundColor: "#000000",
+    backgroundColor: p.background,
   },
   contentContainer: {
     paddingHorizontal: 16,
-    paddingTop: 6,
-    paddingBottom: 32,
+    paddingTop: 8,
+    paddingBottom: 112,
     gap: 14,
-  },
-  islandRow: {
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 2,
-  },
-  dynamicIsland: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#000000",
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    gap: 8,
-  },
-  islandRedDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: "#E91E63",
-  },
-  islandText: {
-    color: "#F2F2F7",
-    fontSize: 12,
-    fontWeight: "600",
-    letterSpacing: -0.2,
-  },
-  islandGreenRing: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: "rgba(52, 199, 89, 0.2)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  islandGreenDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: "#34C759",
   },
   topHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginTop: 4,
+    marginTop: 2,
+  },
+  topHeaderBrand: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    flex: 1,
+    minWidth: 0,
+    paddingRight: 8,
+  },
+  brandLogoBadge: {
+    width: 44,
+    height: 44,
+    minWidth: 44,
+    minHeight: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(233, 30, 99, 0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(233, 30, 99, 0.3)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  brandLogoImage: {
+    width: 28,
+    height: 28,
   },
   topKicker: {
-    color: "#E91E63",
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 0.8,
+    color: p.accent,
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 0.7,
     flexShrink: 1,
     paddingRight: 8,
   },
@@ -855,30 +1425,30 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: "#E91E63",
+    backgroundColor: p.accent,
     borderWidth: 1.5,
-    borderColor: "#000000",
+    borderColor: p.background,
   },
   avatarCircle: {
-    width: 36,
-    height: 36,
-    minWidth: 36,
-    minHeight: 36,
-    borderRadius: 18,
-    backgroundColor: "#E91E63",
+    width: 44,
+    height: 44,
+    minWidth: 44,
+    minHeight: 44,
+    borderRadius: 22,
+    backgroundColor: p.accent,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1.5,
-    borderColor: "rgba(255,255,255,0.22)",
+    borderColor: p.border,
   },
   avatarInitials: {
-    color: "#FFFFFF",
-    fontSize: 13,
-    fontWeight: "800",
+    color: p.white,
+    fontSize: 14,
+    fontWeight: "700",
   },
   headerDivider: {
-    height: 1,
-    backgroundColor: "rgba(255,255,255,0.06)",
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: p.hairline,
     marginHorizontal: -16,
   },
   heroRow: {
@@ -888,39 +1458,39 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   heroKicker: {
-    color: "#F2F2F7",
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 0.7,
+    color: p.textSecondary,
+    fontSize: 12,
+    fontWeight: "600",
+    letterSpacing: 0.6,
     marginBottom: 2,
   },
   heroTitle: {
-    color: "#FFFFFF",
-    fontSize: 32,
-    fontWeight: "800",
+    color: p.textPrimary,
+    fontSize: 34,
+    fontWeight: "700",
     letterSpacing: -0.7,
   },
   nodeOnlineRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    paddingTop: 4,
+    paddingTop: 6,
   },
   nodeOnlineDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: "#34C759",
+    backgroundColor: p.success,
   },
   nodeOnlineText: {
-    color: "#34C759",
+    color: p.success,
     fontSize: 13,
     fontWeight: "700",
   },
   passCardFront: {
-    borderRadius: 24,
+    borderRadius: 22,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
+    borderColor: "rgba(255,255,255,0.14)",
     padding: 20,
     gap: 20,
     minHeight: 214,
@@ -963,13 +1533,13 @@ const styles = StyleSheet.create({
   },
   passMemberCode: {
     flexShrink: 1,
-    color: "#F2F2F7",
-    fontSize: 11,
+    color: "rgba(255,255,255,0.82)",
+    fontSize: 11.5,
     fontWeight: "600",
   },
   passActiveBadge: {
-    backgroundColor: "rgba(52, 199, 89, 0.15)",
-    borderColor: "rgba(52, 199, 89, 0.42)",
+    backgroundColor: "rgba(52, 199, 89, 0.18)",
+    borderColor: "rgba(52, 199, 89, 0.48)",
     borderWidth: 1,
     paddingHorizontal: 11,
     paddingVertical: 4.5,
@@ -996,7 +1566,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   passMetaLabel: {
-    color: "#F2F2F7",
+    color: "rgba(255,255,255,0.72)",
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 0.5,
@@ -1004,16 +1574,16 @@ const styles = StyleSheet.create({
   passMetaValueWhite: {
     color: "#FFFFFF",
     fontSize: 14,
-    fontWeight: "800",
+    fontWeight: "700",
   },
   passMetaValuePink: {
-    color: "#E91E63",
+    color: "#FFFFFF",
     fontSize: 14,
-    fontWeight: "800",
+    fontWeight: "700",
   },
   passDivider: {
     height: 1,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: "rgba(255,255,255,0.14)",
   },
   passBottomRow: {
     flexDirection: "row",
@@ -1026,7 +1596,7 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   passNfcText: {
-    color: "#F2F2F7",
+    color: "rgba(255,255,255,0.86)",
     fontSize: 12,
     fontWeight: "500",
   },
@@ -1036,91 +1606,208 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   passFlipActionText: {
-    color: "#E91E63",
+    color: "#FFFFFF",
     fontSize: 12,
     fontWeight: "700",
   },
   passCardBack: {
-    backgroundColor: "#000000",
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
-    padding: 22,
-    minHeight: 214,
+    backgroundColor: p.surface,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: p.border,
+    padding: 16,
+    minHeight: 280,
     alignItems: "center",
     justifyContent: "center",
-    gap: 14,
+    gap: 12,
   },
-  presentTurnstileTitle: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    fontWeight: "800",
-  },
-  qrOuterWhiteBox: {
-    width: 128,
-    height: 128,
-    borderRadius: 18,
-    backgroundColor: "#FFFFFF",
-    padding: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  qrInnerBlackBox: {
+  inlineScannerHeader: {
     width: "100%",
-    height: "100%",
-    backgroundColor: "#000000",
-    borderRadius: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  inlineScannerControls: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  inlineScannerIconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: p.surfaceInset,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: p.border,
     alignItems: "center",
     justifyContent: "center",
-    padding: 6,
   },
-  qrCodeMonospaceText: {
+  inlineScannerIconBtnActive: {
+    backgroundColor: "rgba(233, 30, 99, 0.16)",
+    borderColor: "rgba(233, 30, 99, 0.4)",
+  },
+  inlineScannerFrameBox: {
+    width: "100%",
+    height: 210,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: "rgba(233, 30, 99, 0.55)",
+    backgroundColor: "#000000",
+    alignItems: "center",
+    justifyContent: "center",
+    position: "relative",
+    overflow: "hidden",
+  },
+  inlineScannerLaserLine: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    height: 2,
+    backgroundColor: "#E91E63",
+  },
+  inlineScannerAlignText: {
+    position: "absolute",
+    bottom: 12,
     color: "#FFFFFF",
-    fontSize: 9.5,
-    fontWeight: "700",
-    textAlign: "center",
-    lineHeight: 14,
+    fontSize: 11,
+    fontWeight: "600",
+    backgroundColor: "rgba(0, 0, 0, 0.55)",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    overflow: "hidden",
     fontFamily: Platform.select({ ios: "Menlo", android: "monospace", default: "monospace" }),
   },
-  flipBackHint: {
-    color: "#F2F2F7",
+  inlineAlertBanner: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(255, 59, 48, 0.14)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 59, 48, 0.38)",
+    borderRadius: 14,
+    padding: 10,
+    gap: 8,
+  },
+  inlineAlertMessage: {
+    color: p.textSecondary,
     fontSize: 11.5,
-    fontWeight: "500",
+    lineHeight: 16,
+  },
+  inlineToastSuccess: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: "rgba(52, 199, 89, 0.14)",
+    borderWidth: 1,
+    borderColor: "rgba(52, 199, 89, 0.38)",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  inlineToastError: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "rgba(255, 59, 48, 0.14)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 59, 48, 0.38)",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  flipBackButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    minHeight: 38,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: p.surfaceInset,
+  },
+  presentTurnstileTitle: {
+    color: p.textPrimary,
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  flipBackHint: {
+    color: p.textSecondary,
+    fontSize: 12.5,
+    fontWeight: "600",
   },
   openScannerButton: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 9,
-    backgroundColor: "#E91E63",
-    borderRadius: 18,
-    paddingVertical: 15,
-    shadowColor: "#E91E63",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
-    elevation: 6,
+    backgroundColor: p.accent,
+    borderRadius: 16,
+    minHeight: 52,
+    paddingVertical: 14,
   },
   openScannerButtonText: {
+    color: p.white,
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  visitRuleHint: {
+    color: p.textSecondary,
+    fontSize: 12,
+    textAlign: "center",
+    lineHeight: 17,
+    marginTop: -6,
+  },
+  historyFilterGroup: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: p.surfaceInset,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: p.border,
+    padding: 2,
+    gap: 2,
+  },
+  historyFilterPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    minHeight: 30,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  historyFilterPillActive: {
+    backgroundColor: p.accent,
+  },
+  historyFilterText: {
+    color: p.textSecondary,
+    fontSize: 11,
+    fontWeight: "600",
+  },
+  historyFilterTextActive: {
     color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "800",
+    fontWeight: "700",
   },
   statsQuadRow: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 8,
+    gap: 10,
   },
   statQuadTile: {
     flexGrow: 1,
     flexBasis: 140,
     minWidth: 0,
-    backgroundColor: "#000000",
+    backgroundColor: p.surface,
     borderRadius: 18,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.07)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: p.border,
     paddingVertical: 14,
-    paddingHorizontal: 6,
+    paddingHorizontal: 8,
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
@@ -1129,20 +1816,21 @@ const styles = StyleSheet.create({
     flexBasis: "100%",
   },
   statQuadLabel: {
-    color: "#F2F2F7",
-    fontSize: 9.5,
-    fontWeight: "800",
+    color: p.textSecondary,
+    fontSize: 10.5,
+    fontWeight: "700",
     letterSpacing: 0.4,
   },
   statQuadValue: {
-    fontSize: 16,
-    fontWeight: "800",
+    fontSize: 17,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
   },
   recentCheckinsCard: {
-    backgroundColor: "#000000",
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.07)",
+    backgroundColor: p.surface,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: p.border,
     padding: 16,
     gap: 14,
   },
@@ -1152,14 +1840,14 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   recentHeaderTitle: {
-    color: "#F2F2F7",
+    color: p.textSecondary,
     fontSize: 12,
-    fontWeight: "800",
+    fontWeight: "700",
     letterSpacing: 0.7,
   },
   autoSyncedLabel: {
-    color: "#F2F2F7",
-    fontSize: 11,
+    color: p.textTertiary,
+    fontSize: 11.5,
     fontWeight: "600",
   },
   recentList: {
@@ -1168,10 +1856,10 @@ const styles = StyleSheet.create({
   recentSessionRow: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#1C1C1E",
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.05)",
+    backgroundColor: p.surfaceInset,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: p.hairline,
     padding: 13,
     gap: 12,
   },
@@ -1179,7 +1867,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 12,
-    backgroundColor: "rgba(52, 199, 89, 0.14)",
+    backgroundColor: p.successSoft,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1188,25 +1876,25 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   recentSessionTitle: {
-    color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "800",
+    color: p.textPrimary,
+    fontSize: 14.5,
+    fontWeight: "700",
   },
   recentSessionSub: {
-    color: "#F2F2F7",
-    fontSize: 11.5,
+    color: p.textSecondary,
+    fontSize: 12,
     fontWeight: "500",
   },
   recentCompletedPill: {
-    backgroundColor: "rgba(52, 199, 89, 0.14)",
-    borderColor: "rgba(52, 199, 89, 0.35)",
+    backgroundColor: p.successSoft,
+    borderColor: p.successBorder,
     borderWidth: 1,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 999,
   },
   recentCompletedPillText: {
-    color: "#34C759",
+    color: p.success,
     fontSize: 11,
     fontWeight: "700",
   },
@@ -1229,24 +1917,24 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   scannerHeaderIconBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: "rgba(255, 255, 255, 0.12)",
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(255, 255, 255, 0.14)",
     alignItems: "center",
     justifyContent: "center",
   },
   scannerHeaderIconBtnActive: {
-    backgroundColor: "rgba(233, 30, 99, 0.25)",
+    backgroundColor: "rgba(233, 30, 99, 0.28)",
   },
   scannerClosePill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: 999,
-    backgroundColor: "rgba(255, 255, 255, 0.12)",
+    backgroundColor: "rgba(255, 255, 255, 0.14)",
   },
   scannerClosePillText: {
-    color: "#F2F2F7",
+    color: "#FFFFFF",
     fontSize: 13,
     fontWeight: "700",
   },
@@ -1281,20 +1969,20 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   scannerNoCameraSub: {
-    color: "#F2F2F7",
-    fontSize: 11.5,
+    color: "rgba(255,255,255,0.78)",
+    fontSize: 12,
     textAlign: "center",
   },
   scannerEnableCamBtn: {
     backgroundColor: "#E91E63",
     paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 8,
+    paddingVertical: 8,
+    borderRadius: 10,
     marginTop: 8,
   },
   scannerEnableCamBtnText: {
     color: "#FFFFFF",
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: "700",
   },
   cornerBracket: {
@@ -1331,15 +2019,11 @@ const styles = StyleSheet.create({
     width: "100%",
     height: 2,
     backgroundColor: "#E91E63",
-    shadowColor: "#E91E63",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.9,
-    shadowRadius: 8,
   },
   scannerAlignText: {
     position: "absolute",
     bottom: 20,
-    color: "#F2F2F7",
+    color: "#FFFFFF",
     fontSize: 11,
     fontWeight: "600",
     fontFamily: Platform.select({ ios: "Menlo", android: "monospace", default: "monospace" }),
@@ -1348,54 +2032,54 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "rgba(52, 199, 89, 0.15)",
+    backgroundColor: "rgba(52, 199, 89, 0.16)",
     borderWidth: 1,
-    borderColor: "rgba(52, 199, 89, 0.35)",
-    borderRadius: 12,
+    borderColor: "rgba(52, 199, 89, 0.4)",
+    borderRadius: 14,
     paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingVertical: 10,
     marginHorizontal: 20,
   },
   scannerToastSuccessText: {
     color: "#34C759",
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: "700",
   },
   scannerToastError: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "rgba(233, 30, 99, 0.15)",
+    backgroundColor: "rgba(255, 59, 48, 0.16)",
     borderWidth: 1,
-    borderColor: "rgba(233, 30, 99, 0.35)",
-    borderRadius: 12,
+    borderColor: "rgba(255, 59, 48, 0.4)",
+    borderRadius: 14,
     paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingVertical: 10,
     marginHorizontal: 20,
   },
   scannerToastErrorText: {
-    color: "#E91E63",
-    fontSize: 12,
+    color: "#FF3B30",
+    fontSize: 12.5,
     fontWeight: "600",
     flex: 1,
   },
   scannerRetryBtn: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     backgroundColor: "#E91E63",
-    borderRadius: 6,
+    borderRadius: 8,
   },
   scannerRetryBtnText: {
     color: "#FFFFFF",
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: "700",
   },
   accessDeniedBanner: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(233, 30, 99, 0.16)",
+    backgroundColor: "rgba(255, 59, 48, 0.16)",
     borderWidth: 1,
-    borderColor: "rgba(233, 30, 99, 0.4)",
+    borderColor: "rgba(255, 59, 48, 0.42)",
     borderRadius: 16,
     padding: 12,
     marginHorizontal: 20,
@@ -1407,12 +2091,12 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   accessDeniedTitle: {
-    color: "#E91E63",
+    color: "#FF3B30",
     fontSize: 13,
     fontWeight: "800",
   },
   accessDeniedMessage: {
-    color: "#F2F2F7",
+    color: "rgba(255,255,255,0.85)",
     fontSize: 11.5,
     lineHeight: 16,
   },
@@ -1424,7 +2108,7 @@ const styles = StyleSheet.create({
   },
   accessDeniedRetryText: {
     color: "#FFFFFF",
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: "700",
   },
   scannerBottomContainer: {
@@ -1435,14 +2119,14 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: "rgba(255, 255, 255, 0.12)",
+    backgroundColor: "rgba(255, 255, 255, 0.14)",
     paddingVertical: 10,
     paddingHorizontal: 20,
     borderRadius: 999,
   },
   scannerBottomCancelText: {
     color: "#FFFFFF",
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: "700",
   },
   recentEmptyBox: {
@@ -1453,9 +2137,177 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   recentEmptyText: {
-    color: "#F2F2F7",
-    fontSize: 13,
+    color: p.textSecondary,
+    fontSize: 13.5,
     fontWeight: "500",
     textAlign: "center",
   },
-});
+  passControlsCard: {
+    backgroundColor: p.surface,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: p.border,
+    padding: 12,
+    gap: 10,
+  },
+  passControlsRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  secondaryPassBtn: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: p.border,
+    backgroundColor: p.surfaceInset,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+  },
+  secondaryPassBtnText: {
+    color: p.textPrimary,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  nfcReadyBtn: {
+    backgroundColor: "#E91E63",
+    borderColor: "#E91E63",
+  },
+  nfcArmedBtn: {
+    backgroundColor: "#34C759",
+    borderColor: "#34C759",
+  },
+  nfcArmedBtnText: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  capabilityNoteRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 6,
+  },
+  capabilityNoteText: {
+    flex: 1,
+    color: p.textSecondary,
+    fontSize: 11.5,
+    lineHeight: 16,
+  },
+  devicesSection: {
+    borderTopWidth: 1,
+    borderTopColor: p.border,
+    paddingTop: 8,
+    gap: 8,
+  },
+  devicesHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    minHeight: 32,
+  },
+  devicesHeaderText: {
+    color: p.textPrimary,
+    fontSize: 12.5,
+    fontWeight: "700",
+  },
+  deviceItemRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: p.surfaceInset,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  deviceItemTitle: {
+    color: p.textPrimary,
+    fontSize: 12.5,
+    fontWeight: "700",
+  },
+  deviceItemMeta: {
+    color: p.textSecondary,
+    fontSize: 11,
+  },
+  revokeDeviceBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: "rgba(255, 59, 48, 0.14)",
+  },
+  revokeDeviceBtnText: {
+    color: "#FF3B30",
+    fontSize: 11.5,
+    fontWeight: "700",
+  },
+  dynamicQrBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.78)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 20,
+  },
+  dynamicQrSheet: {
+    width: "100%",
+    maxWidth: 380,
+    backgroundColor: p.surface,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: p.border,
+    padding: 20,
+    gap: 14,
+    alignItems: "center",
+  },
+  dynamicQrHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    width: "100%",
+    gap: 10,
+  },
+  dynamicQrTitle: {
+    color: p.textPrimary,
+    fontSize: 18,
+    fontWeight: "800",
+  },
+  dynamicQrSub: {
+    color: p.textSecondary,
+    fontSize: 12.5,
+    marginTop: 2,
+  },
+  dynamicQrCloseBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: p.surfaceInset,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dynamicQrBox: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 18,
+    padding: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dynamicQrTimerPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: "rgba(52, 199, 89, 0.14)",
+  },
+  dynamicQrTimerText: {
+    color: "#34C759",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  dynamicQrPrivacyNote: {
+    color: p.textSecondary,
+    fontSize: 11.5,
+    textAlign: "center",
+  },
+  });

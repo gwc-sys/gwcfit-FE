@@ -2,7 +2,7 @@ import { Pressable } from "../../components/NativePressable";
 import { controlMetrics } from "../../theme/theme";
 import { Ionicons } from "@expo/vector-icons";
 import { Controller } from "react-hook-form";
-import { FlatList, Image, ImageBackground, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
+import { FlatList, Image, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { EmptyState } from "../../components/EmptyState";
 import { DataState } from "../../components/DataState";
 import { DatePickerField } from "../../../../components/DatePickerField";
@@ -400,7 +400,7 @@ export function ResourceCrudPanelView<TRead extends { id: string }, TCreate, TUp
               {getApiErrorMessage(updateMutation.error)}
             </Text>
           ) : null}
-          <View style={[styles.actionRow, diet && { flexDirection: "row", gap: 12, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 20 }]}>
+          <View style={[styles.actionRow, diet && { flexDirection: "row", flexWrap: "wrap", gap: 12, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 20 }]}>
             <PrimaryButton
               disabled={isMutating}
               loading={createMutation.isPending || updateMutation.isPending}
@@ -408,6 +408,16 @@ export function ResourceCrudPanelView<TRead extends { id: string }, TCreate, TUp
               title={editingRecord ? "Save changes" : diet ? "Create plan" : "Create"}
               style={styles.actionButton}
             />
+            {editingRecord ? (
+              <PrimaryButton
+                disabled={isMutating}
+                loading={deleteMutation.isPending}
+                onPress={() => confirmDelete(editingRecord)}
+                title={config.deleteLabel}
+                variant="danger"
+                style={styles.actionButton}
+              />
+            ) : null}
             <PrimaryButton
               disabled={isMutating}
               onPress={closeForm}
@@ -625,9 +635,7 @@ export function GenderWorkoutSessionPickerView({ model }: { model: ReturnType<ty
       >
         Male & female workout library
       </Text>
-      <ImageBackground
-        imageStyle={{ borderRadius: radius.md, opacity: 0.28 }}
-        source={require("../../../../../assets/images/workout-plan-library.png")}
+      <View
         style={{
           minHeight: 118,
           borderRadius: radius.md,
@@ -637,6 +645,11 @@ export function GenderWorkoutSessionPickerView({ model }: { model: ReturnType<ty
           backgroundColor: colors.surface,
         }}
       >
+        <Image
+          source={require("../../../../../assets/images/workout-plan-library.png")}
+          resizeMode="cover"
+          style={[StyleSheet.absoluteFill, { borderRadius: radius.md, opacity: 0.28 }]}
+        />
         <Text style={{ ...typography.h3, color: colors.ink }}>
           Build a structured plan
         </Text>
@@ -644,7 +657,7 @@ export function GenderWorkoutSessionPickerView({ model }: { model: ReturnType<ty
           All {genderExerciseCounts.Male + genderExerciseCounts.Female} GIF
           workouts are grouped from their image names.
         </Text>
-      </ImageBackground>
+      </View>
 
       <View style={{ flexDirection: "row", gap: spacing.sm }}>
         {(["Male", "Female"] as WorkoutGender[]).map((item) => (

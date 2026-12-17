@@ -1,9 +1,9 @@
 import { Pressable } from "./NativePressable";
 import { controlMetrics } from "../theme/theme";
 import { useMemo } from "react";
-import { ImageBackground, StyleSheet, Text, View } from "react-native";
+import { Image, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { Dumbbell, Sparkles } from "./icons";
+import { Dumbbell, Flame } from "./icons";
 import type { WorkoutPlan } from "../../../types/fitness";
 import { useAppTheme } from "../../../theme/AppThemeProvider";
 import { radius, shadows, spacing, typography } from "../theme/theme";
@@ -21,10 +21,15 @@ export function WorkoutCard({ plan, onPress }: WorkoutCardProps) {
 
   return (
     <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.wrap, pressed && styles.pressed]}>
-      <ImageBackground source={plan.heroImage} style={styles.image} imageStyle={styles.imageRadius}>
+      <View style={styles.image}>
+        <Image
+          source={plan.heroImage}
+          resizeMode="cover"
+          style={[StyleSheet.absoluteFill, styles.imageRadius]}
+        />
         <LinearGradient colors={["rgba(0, 0, 0,0.18)", "rgba(0, 0, 0,0.86)"]} style={styles.overlay}>
           <View style={styles.badge}>
-            <Sparkles size={15} color={colors.info} />
+            <Flame size={15} color={colors.info} />
             <Text style={styles.badgeText}>AI Fit</Text>
           </View>
           <Text style={styles.title}>{plan.title}</Text>
@@ -36,7 +41,7 @@ export function WorkoutCard({ plan, onPress }: WorkoutCardProps) {
           </View>
           <PrimaryButton label="Start now" style={styles.button} />
         </LinearGradient>
-      </ImageBackground>
+      </View>
     </Pressable>
   );
 }

@@ -1,0 +1,10 @@
+{
+  "name": "pulsefit-attendance-nfc",
+  "version": "1.0.0",
+  "description": "Local Expo native module for PulseFit ISO/IEC 7816-4 phone-to-phone NFC attendance (Android HCE + Reader Mode, iOS Core NFC Reader).",
+  "main": "src/index.ts",
+  "private": true,
+  "license": "UNLICENSED",
+  "author": "PulseFit",
+  "homepage": "https://pulsefit.local"
+}

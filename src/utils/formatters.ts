@@ -86,7 +86,6 @@ export function formatRole(role: string) {
   const labels: Record<string, string> = {
     super_admin: "Super Admin",
     gym_owner: "Gym Owner",
-    sub_admin: "Sub Admin",
     trainer: "Trainer",
     receptionist: "Reception",
     member: "Member"

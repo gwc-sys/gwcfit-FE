@@ -1,6 +1,6 @@
 import { Pressable } from "../../components/NativePressable";
 import { Ionicons } from "@expo/vector-icons";
-import { ActivityIndicator, Modal, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Linking, Modal, ScrollView, Text, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { DataState } from "../../components/DataState";
 import { PrimaryButton } from "../../components/PrimaryButton";
@@ -26,16 +26,16 @@ export function MemberProfileScreenView({ model }: { model: ReturnType<typeof us
       return (<AccessDeniedScreen />);
     }
     case "view2": {
-      const { styles, member, route, navigation, isSelf, isLoading, error, MemberProfileBody, user } = model.props;
+      const { styles, member, route, navigation, isSelf, isTrainer, canManageMembers, canManagePayments, isLoading, error, MemberProfileBody, user } = model.props;
       return ((
     <Screen scroll contentContainerStyle={styles.screen}>
       <ScreenHeader
-        title="Member Profile"
+        title={isTrainer ? "Client Profile" : "Member Profile"}
         subtitle={member ? member.member_code : "Gym member record"}
         onBack={route.name === "MemberProfile" ? () => navigation.goBack() : undefined}
         icon={route.name === "MemberProfile" ? undefined : "id-card-outline"}
-        actionIcon={!isSelf && member ? "create-outline" : undefined}
-        onAction={!isSelf && member ? () => navigation.navigate("EditMember", { memberId: member.id }) : undefined}
+        actionIcon={!isSelf && member && canManageMembers ? "create-outline" : undefined}
+        onAction={!isSelf && member && canManageMembers ? () => navigation.navigate("EditMember", { memberId: member.id }) : undefined}
       />
 
       <DataState
@@ -46,7 +46,16 @@ export function MemberProfileScreenView({ model }: { model: ReturnType<typeof us
         emptyMessage="This member record is not available for your role."
       />
 
-      {member ? <MemberProfileBody member={member} isSelf={isSelf} canAssignTrainer={user?.role === "gym_owner"} /> : null}
+      {member ? (
+        <MemberProfileBody
+          member={member}
+          isSelf={isSelf}
+          canAssignTrainer={user?.role === "gym_owner"}
+          canManageMembers={canManageMembers}
+          canManagePayments={canManagePayments}
+          isTrainer={isTrainer}
+        />
+      ) : null}
     </Screen>
   ));
     }
@@ -59,7 +68,23 @@ export function MemberProfileBodyView({ model }: { model: ReturnType<typeof useM
   if (typeof model !== "object" || !("kind" in model)) return model;
   switch (model.kind) {
     case "view1": {
-      const { styles, fullName, member, membership, isSelf, navigation, canAssignTrainer, setSelectedTrainerId, setPickerVisible, notice, updateMember, pickerVisible, colors, trainersQuery, trainers, selectedTrainerId, confirmAssignment, Detail } = model.props;
+      const { styles, fullName, member, membership, isSelf, navigation, canAssignTrainer, canManageMembers, canManagePayments, isTrainer, setSelectedTrainerId, setPickerVisible, notice, updateMember, pickerVisible, colors, trainersQuery, trainers, selectedTrainerId, confirmAssignment, canViewClientPlans, canViewClientWorkouts, canViewClientDiets, clientWorkoutScheduleQuery, clientNutritionDayQuery, Detail } = model.props;
+      const workoutSchedule = clientWorkoutScheduleQuery?.data ?? null;
+      const nutritionDay = clientNutritionDayQuery?.data ?? null;
+      const workoutSourceLabel =
+        workoutSchedule?.source === "trainer"
+          ? "Assigned by Trainer"
+          : workoutSchedule?.source === "hybrid"
+            ? "Mixed (Trainer + Default)"
+            : "PulseFit Default";
+      const dietSourceLabel =
+        nutritionDay?.meal_source === "trainer"
+          ? "Assigned by Trainer"
+          : nutritionDay?.meal_source === "default" || nutritionDay?.is_default_plan
+            ? "PulseFit Default"
+            : nutritionDay?.meal_source === "personal"
+              ? "Member Personal Plan"
+              : "PulseFit Default";
       return ((
     <>
       <View style={styles.hero}>
@@ -76,9 +101,11 @@ export function MemberProfileBodyView({ model }: { model: ReturnType<typeof useM
         </View>
       </View>
 
-      {!isSelf ? (
+      {!isSelf && (canManageMembers || canAssignTrainer || canManagePayments) ? (
         <View style={styles.actionRow}>
-          <PrimaryButton title="Edit" icon="create-outline" onPress={() => navigation.navigate("EditMember", { memberId: member.id })} style={styles.actionButton} />
+          {canManageMembers ? (
+            <PrimaryButton title="Edit" icon="create-outline" onPress={() => navigation.navigate("EditMember", { memberId: member.id })} style={styles.actionButton} />
+          ) : null}
           {canAssignTrainer ? (
             <PrimaryButton
               title={member.trainer_id ? "Change Trainer" : "Assign Trainer"}
@@ -87,7 +114,28 @@ export function MemberProfileBodyView({ model }: { model: ReturnType<typeof useM
               style={styles.actionButton}
             />
           ) : null}
-          <PrimaryButton title="Payment" icon="card-outline" variant="secondary" onPress={() => navigation.navigate("Payments")} style={styles.actionButton} />
+          {canManagePayments ? (
+            <PrimaryButton title="Payment" icon="card-outline" variant="secondary" onPress={() => navigation.navigate("Payments")} style={styles.actionButton} />
+          ) : null}
+        </View>
+      ) : null}
+
+      {!isSelf && isTrainer ? (
+        <View style={styles.actionRow}>
+          <PrimaryButton title="Workouts" icon="barbell-outline" onPress={() => navigation.navigate("WorkoutPlans")} style={styles.actionButton} />
+          <PrimaryButton title="Diets" icon="nutrition-outline" variant="secondary" onPress={() => navigation.navigate("DietPlans")} style={styles.actionButton} />
+          <PrimaryButton title="Check-in" icon="qr-code-outline" variant="secondary" onPress={() => navigation.navigate("Attendance")} style={styles.actionButton} />
+        </View>
+      ) : null}
+
+      {!isSelf && isTrainer && (member.phone || member.email) ? (
+        <View style={styles.actionRow}>
+          {member.phone ? (
+            <PrimaryButton title="Call" icon="call-outline" variant="secondary" onPress={() => { void Linking.openURL(`tel:${member.phone}`); }} style={styles.actionButton} />
+          ) : null}
+          {member.email ? (
+            <PrimaryButton title="Email" icon="mail-outline" variant="secondary" onPress={() => { void Linking.openURL(`mailto:${member.email}`); }} style={styles.actionButton} />
+          ) : null}
         </View>
       ) : null}
 
@@ -146,6 +194,11 @@ export function MemberProfileBodyView({ model }: { model: ReturnType<typeof useM
         <View style={styles.detailList}>
           <Detail icon="mail-outline" label="Email" value={member.email ?? "Not set"} />
           <Detail icon="call-outline" label="Phone" value={member.phone ?? "Not set"} />
+          <Detail
+            icon={String(member.gender ?? member.extra_data?.gender ?? "").toLowerCase().startsWith("f") ? "female-outline" : "male-outline"}
+            label="Gender"
+            value={String(member.gender ?? member.extra_data?.gender ?? "").trim() || "Not set"}
+          />
           <Detail icon="barbell-outline" label="Trainer" value={relatedDisplayName(member.trainer_name, "Not assigned")} />
         </View>
       </SurfacePanel>
@@ -157,6 +210,85 @@ export function MemberProfileBodyView({ model }: { model: ReturnType<typeof useM
           <Detail icon="ticket-outline" label="Plan" value={relatedDisplayName(member.membership_plan_name, "Not assigned")} />
         </View>
       </SurfacePanel>
+
+      {canViewClientPlans ? (
+        <SurfacePanel title="Workout & Diet Plans" kicker="Assigned vs PulseFit Default" icon="fitness-outline">
+          <View style={{ gap: 12 }}>
+            {canViewClientWorkouts ? (
+              <View style={{ gap: 8, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background }}>
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                  <Text style={{ fontSize: 14, fontWeight: "700", color: colors.ink }}>Active Workout Plan</Text>
+                  {workoutSchedule ? (
+                    <StatusBadge
+                      label={workoutSourceLabel}
+                      tone={workoutSchedule.source === "trainer" ? "success" : "info"}
+                    />
+                  ) : null}
+                </View>
+                {clientWorkoutScheduleQuery?.isLoading ? (
+                  <ActivityIndicator color={colors.primary} />
+                ) : clientWorkoutScheduleQuery?.error ? (
+                  <Text style={{ fontSize: 12, color: colors.danger }}>{getApiErrorMessage(clientWorkoutScheduleQuery.error)}</Text>
+                ) : workoutSchedule ? (
+                  <View style={{ gap: 6 }}>
+                    <Detail icon="layers-outline" label="Program" value={workoutSchedule.active_program_name || "Custom Workout Schedule"} />
+                    <Detail icon="flash-outline" label="Today's Workout" value={workoutSchedule.today_workout_title || "Rest Day"} />
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+
+            {canViewClientDiets ? (
+              <View style={{ gap: 8, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background }}>
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                  <Text style={{ fontSize: 14, fontWeight: "700", color: colors.ink }}>Active Diet Plan</Text>
+                  {nutritionDay ? (
+                    <StatusBadge
+                      label={dietSourceLabel}
+                      tone={nutritionDay.meal_source === "trainer" ? "success" : "info"}
+                    />
+                  ) : null}
+                </View>
+                {clientNutritionDayQuery?.isLoading ? (
+                  <ActivityIndicator color={colors.primary} />
+                ) : clientNutritionDayQuery?.error ? (
+                  <Text style={{ fontSize: 12, color: colors.danger }}>{getApiErrorMessage(clientNutritionDayQuery.error)}</Text>
+                ) : nutritionDay ? (
+                  <View style={{ gap: 6 }}>
+                    <Detail
+                      icon="nutrition-outline"
+                      label="Current Plan"
+                      value={
+                        nutritionDay.plans?.[0]?.meal_plan_name ||
+                        nutritionDay.plan_source_label ||
+                        "PulseFit Default Diet Plan"
+                      }
+                    />
+                    <Detail
+                      icon="flame-outline"
+                      label="Daily Target"
+                      value={
+                        nutritionDay.total_target_kcal || nutritionDay.plans?.[0]?.calories_per_day
+                          ? `${Number(
+                              nutritionDay.total_target_kcal || nutritionDay.plans?.[0]?.calories_per_day || 0
+                            ).toLocaleString()} kcal`
+                          : "Auto-calculated"
+                      }
+                    />
+                    {nutritionDay.matched_workout_title ? (
+                      <Detail
+                        icon="barbell-outline"
+                        label="Matched Workout"
+                        value={nutritionDay.matched_workout_title}
+                      />
+                    ) : null}
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+          </View>
+        </SurfacePanel>
+      ) : null}
     </>
   ));
     }

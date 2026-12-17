@@ -1,17 +1,13 @@
 import { showAlert } from "../../../../utils/appAlert";
 import { LinearGradient } from "expo-linear-gradient";
-import { useState } from "react";
 import {
-  Alert,
-  Modal,
-  Pressable,
   RefreshControl,
   ScrollView,
   Text,
   View,
 } from "react-native";
 import Svg, { Circle, Line, Path, Polygon, Polyline, Rect } from "react-native-svg";
-import { useNavigation } from "@react-navigation/native";
+import { Pressable } from "../../components/NativePressable";
 import { Screen } from "../../components/Screen";
 import { DataState } from "../../components/DataState";
 import { MetricCard } from "../../components/MetricCard";
@@ -19,23 +15,26 @@ import { ScreenHeader } from "../../components/ScreenHeader";
 import { StatusBadge } from "../../components/StatusBadge";
 import { getApiErrorMessage } from "../../../../services/api/client";
 import { formatCurrency } from "../../../../utils/formatters";
-import type { Payment, PlatformReport } from "../../../../types/saas";
+import type { Payment } from "../../../../types/saas";
 import { AccessDeniedScreen } from "../../../../screens/saas/AccessDeniedScreen";
+import { useAppTheme } from "../../../../theme/AppThemeProvider";
+import { lightThemeColors } from "../../theme/theme";
 import type * as React from "react";
 import type {
   useReportsScreenPresentation,
   useOwnerRevenueViewPresentation,
   useRevenueVolumeChartPresentation,
-  usePlatformReportViewPresentation,
   useReportBarPresentation,
 } from "../../../../screens/saas/ReportsScreen";
 
 // --- Vector SVGs precisely matching reference images ---
 
-function SparkleIcon({ size = 20, color = "#E91E63" }: { size?: number; color?: string }) {
+function AnalyticsHeaderIcon({ size = 20, color = "#E91E63" }: { size?: number; color?: string }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
-      <Path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z" />
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Line x1="18" y1="20" x2="18" y2="10" stroke={color} strokeWidth={2.2} strokeLinecap="round" />
+      <Line x1="12" y1="20" x2="12" y2="4" stroke={color} strokeWidth={2.2} strokeLinecap="round" />
+      <Line x1="6" y1="20" x2="6" y2="14" stroke={color} strokeWidth={2.2} strokeLinecap="round" />
     </Svg>
   );
 }
@@ -64,33 +63,6 @@ function ExportPdfIcon({ size = 15, color = "#FFFFFF" }: { size?: number; color?
         y2="3"
         stroke={color}
         strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-  );
-}
-
-function PlusIcon({ size = 16, color = "#FFFFFF" }: { size?: number; color?: string }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Line
-        x1="12"
-        y1="5"
-        x2="12"
-        y2="19"
-        stroke={color}
-        strokeWidth={2.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Line
-        x1="5"
-        y1="12"
-        x2="19"
-        y2="12"
-        stroke={color}
-        strokeWidth={2.5}
         strokeLinecap="round"
         strokeLinejoin="round"
       />
@@ -207,7 +179,7 @@ function ZapIcon({ size = 17, color = "#E91E63" }: { size?: number; color?: stri
   );
 }
 
-function DocumentIcon({ size = 17, color = "#F2F2F7" }: { size?: number; color?: string }) {
+function DocumentIcon({ size = 17, color = "#007AFF" }: { size?: number; color?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
@@ -284,8 +256,8 @@ export function ReportsScreenView({
 }: {
   model: ReturnType<typeof useReportsScreenPresentation>;
 }): React.ReactNode {
-  const navigation = useNavigation<any>();
-  const [quickActionVisible, setQuickActionVisible] = useState(false);
+  const theme = typeof useAppTheme === "function" ? useAppTheme() : null;
+  const colors = theme?.colors ?? lightThemeColors;
 
   if (model == null) return null;
   if (typeof model !== "object" || !("kind" in model)) return model;
@@ -294,36 +266,16 @@ export function ReportsScreenView({
     case "view1": {
       return <AccessDeniedScreen />;
     }
-    case "view2": {
-      const { styles, platformQuery, PlatformReportView } = model.props;
-      return (
-        <Screen
-          scroll
-          contentContainerStyle={styles.screen}
-          refreshControl={
-            <RefreshControl
-              refreshing={platformQuery.isFetching}
-              onRefresh={() => {
-                void platformQuery.refetch();
-              }}
-            />
-          }
-        >
-          <ScreenHeader
-            title="Reports"
-            subtitle="Platform intelligence across every gym"
-            icon="analytics-outline"
-          />
-          <DataState
-            loading={platformQuery.isLoading}
-            error={platformQuery.error ? getApiErrorMessage(platformQuery.error) : null}
-          />
-          {platformQuery.data ? <PlatformReportView report={platformQuery.data} /> : null}
-        </Screen>
-      );
-    }
     case "view3": {
-      const { styles, dashboardQuery, ownerPaymentsQuery } = model.props;
+      const {
+        styles,
+        dashboardQuery,
+        ownerPaymentsQuery,
+        isExportingPdf,
+        exportNotice,
+        exportError,
+        handleExportPdf,
+      } = model.props;
 
       // Real Data Mappings
       const activeMembers = dashboardQuery.data?.active_members ?? 0;
@@ -380,8 +332,8 @@ export function ReportsScreenView({
           {/* 1. Executive Performance Analytics Header Card */}
           <View style={styles.header}>
             <View style={styles.headerLeft}>
-              <View style={styles.headerSparkleIcon}>
-                <SparkleIcon size={22} color="#E91E63" />
+              <View style={styles.headerAccentIcon}>
+                <AnalyticsHeaderIcon size={22} color="#E91E63" />
               </View>
               <View style={{ flex: 1 }}>
                 <View style={styles.headerTitleRow}>
@@ -393,33 +345,60 @@ export function ReportsScreenView({
               </View>
             </View>
 
-            {/* Action Buttons: Export PDF + Quick Action */}
+            {/* Action Button: Export PDF */}
             <View style={styles.headerActions}>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Export PDF"
-                onPress={() =>
-                  Alert.alert(
-                    "Export Successful",
-                    "Executive Performance Report has been downloaded and ready to share.",
-                  )
-                }
-                style={styles.exportBtn}
+                disabled={Boolean(isExportingPdf)}
+                onPress={() => void handleExportPdf?.()}
+                style={[styles.exportBtn, isExportingPdf && { opacity: 0.65 }]}
               >
-                <ExportPdfIcon size={15} color="#FFFFFF" />
-                <Text style={styles.exportBtnText}>Export PDF</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Quick action"
-                onPress={() => setQuickActionVisible(true)}
-                style={styles.quickActionBtn}
-              >
-                <PlusIcon size={15} color="#FFFFFF" />
-                <Text style={styles.quickActionText}>Quick Action</Text>
+                <ExportPdfIcon size={15} color={colors.ink} />
+                <Text style={styles.exportBtnText}>
+                  {isExportingPdf ? "Exporting…" : "Export PDF"}
+                </Text>
               </Pressable>
             </View>
           </View>
+
+          {exportNotice ? (
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 8,
+                paddingHorizontal: 14,
+                paddingVertical: 10,
+                borderRadius: 12,
+                backgroundColor: "rgba(52, 199, 89, 0.14)",
+                borderWidth: 1,
+                borderColor: "rgba(52, 199, 89, 0.35)",
+              }}
+            >
+              <CheckmarkSmallIcon size={14} color="#34C759" />
+              <Text style={{ color: "#34C759", fontSize: 13, fontWeight: "600", flex: 1 }}>
+                {exportNotice}
+              </Text>
+            </View>
+          ) : null}
+
+          {exportError ? (
+            <View
+              style={{
+                paddingHorizontal: 14,
+                paddingVertical: 10,
+                borderRadius: 12,
+                backgroundColor: "rgba(255, 59, 48, 0.14)",
+                borderWidth: 1,
+                borderColor: "rgba(255, 59, 48, 0.35)",
+              }}
+            >
+              <Text style={{ color: "#FF3B30", fontSize: 13, fontWeight: "600" }}>
+                {exportError}
+              </Text>
+            </View>
+          ) : null}
 
           {/* 2. 2x2 KPI Cards Grid */}
           <View style={styles.kpiGrid}>
@@ -466,7 +445,7 @@ export function ReportsScreenView({
                 <View
                   style={[
                     styles.kpiBadge,
-                    { backgroundColor: "rgba(255, 255, 255, 0.06)" },
+                    { backgroundColor: "rgba(0, 122, 255, 0.12)" },
                   ]}
                 >
                   <Text style={[styles.kpiBadgeText, { color: "#007AFF" }]}>Stable</Text>
@@ -658,7 +637,7 @@ export function ReportsScreenView({
             <View style={styles.chartFooterRow}>
               <Text style={styles.chartFooterLeft}>
                 Average Transaction:{" "}
-                <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>
+                <Text style={{ color: colors.ink, fontWeight: "700" }}>
                   {formatCurrency(avgTxCents)}
                 </Text>
               </Text>
@@ -669,12 +648,12 @@ export function ReportsScreenView({
           <View style={styles.card}>
             <View style={styles.cardHeaderRow}>
               <View>
-                <Text style={[styles.cardKicker, { color: "#F2F2F7" }]}>
+                <Text style={[styles.cardKicker, { color: colors.textSecondary }]}>
                   AUDIT LOGS
                 </Text>
                 <Text style={styles.cardTitle}>Recent Transactions</Text>
               </View>
-              <DocumentIcon size={17} color="#F2F2F7" />
+              <DocumentIcon size={17} color={colors.textSecondary} />
             </View>
 
             <View style={styles.transactionsList}>
@@ -709,7 +688,7 @@ export function ReportsScreenView({
                 })
               ) : (
                 <View style={{ paddingVertical: 20, alignItems: "center" }}>
-                  <Text style={{ color: "#F2F2F7", fontSize: 13 }}>No recent transactions recorded yet.</Text>
+                  <Text style={{ color: colors.textSecondary, fontSize: 13 }}>No recent transactions recorded yet.</Text>
                 </View>
               )}
             </View>
@@ -719,7 +698,7 @@ export function ReportsScreenView({
           <View style={styles.card}>
             <View style={styles.cardHeaderRow}>
               <View style={{ flex: 1 }}>
-                <Text style={[styles.cardKicker, { color: "#F2F2F7" }]}>
+                <Text style={[styles.cardKicker, { color: colors.textSecondary }]}>
                   GATEWAY MIX
                 </Text>
                 <Text style={styles.cardTitle}>Payment Method Share</Text>
@@ -800,80 +779,6 @@ export function ReportsScreenView({
               <Text style={styles.ledgerSyncText}>Encrypted Ledger Sync</Text>
             </View>
           </View>
-
-          {/* Quick Actions Bottom Sheet Modal */}
-          <Modal
-            visible={quickActionVisible}
-            transparent
-            animationType="slide"
-            onRequestClose={() => setQuickActionVisible(false)}
-          >
-            <View style={styles.sheetBackdrop}>
-              <View style={styles.sheetContainer}>
-                <View style={styles.sheetHandle} />
-                <Text style={styles.sheetTitle}>Quick Actions</Text>
-                <Text style={styles.sheetSubtitle}>
-                  Execute common gym management operations directly
-                </Text>
-
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    setQuickActionVisible(false);
-                    navigation?.navigate?.("Payments");
-                  }}
-                  style={styles.sheetActionItem}
-                >
-                  <CreditCardIcon size={18} color="#E91E63" />
-                  <Text style={styles.sheetActionItemText}>Record Payment</Text>
-                </Pressable>
-
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    setQuickActionVisible(false);
-                    navigation?.navigate?.("Members");
-                  }}
-                  style={styles.sheetActionItem}
-                >
-                  <UsersIcon size={18} color="#34C759" />
-                  <Text style={styles.sheetActionItemText}>Add New Member</Text>
-                </Pressable>
-
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    setQuickActionVisible(false);
-                    navigation?.navigate?.("Attendance");
-                  }}
-                  style={styles.sheetActionItem}
-                >
-                  <PulseLineIcon size={18} color="#007AFF" />
-                  <Text style={styles.sheetActionItemText}>Attendance Scanner</Text>
-                </Pressable>
-
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    setQuickActionVisible(false);
-                    navigation?.navigate?.("Plans");
-                  }}
-                  style={styles.sheetActionItem}
-                >
-                  <ZapIcon size={18} color="#E91E63" />
-                  <Text style={styles.sheetActionItemText}>Manage Membership Plans</Text>
-                </Pressable>
-
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => setQuickActionVisible(false)}
-                  style={styles.sheetCancelBtn}
-                >
-                  <Text style={styles.sheetCancelBtnText}>Cancel</Text>
-                </Pressable>
-              </View>
-            </View>
-          </Modal>
         </Screen>
       );
     }
@@ -895,45 +800,6 @@ export function RevenueVolumeChartView({
   model: ReturnType<typeof useRevenueVolumeChartPresentation>;
 }): React.ReactNode {
   return null;
-}
-
-export function PlatformReportViewView({
-  model,
-}: {
-  model: ReturnType<typeof usePlatformReportViewPresentation>;
-}): React.ReactNode {
-  if (model == null) return null;
-  if (typeof model !== "object" || !("kind" in model)) return model;
-  switch (model.kind) {
-    case "view1": {
-      const { styles, report } = model.props;
-      return (
-        <View style={styles.metrics}>
-          <MetricCard
-            label="All gyms"
-            value={String(report.total_gyms)}
-            icon="business-outline"
-            footer={`${report.active_gyms} active`}
-            tone="primary"
-          />
-          <MetricCard
-            label="Active gyms"
-            value={String(report.active_gyms)}
-            icon="checkmark-circle-outline"
-            footer="Operating tenants"
-            tone="success"
-          />
-          <MetricCard
-            label="Gross revenue"
-            value={formatCurrency(report.revenue_cents_total)}
-            icon="cash-outline"
-            footer="Paid payments"
-            tone="success"
-          />
-        </View>
-      );
-    }
-  }
 }
 
 export function ReportBarView({

@@ -100,8 +100,8 @@ export function DietPlanScreen() {
       </SurfacePanel>
 
       <SectionHeader title="Suggestions" />
-      <SurfacePanel title="Next best actions" icon="sparkles">
-        <InfoRow icon="sparkles" label="Add 20g protein after training" value="Smart swap" />
+      <SurfacePanel title="Next best actions" icon="flash-outline">
+        <InfoRow icon="nutrition-outline" label="Add 20g protein after training" value="Smart swap" />
         <InfoRow icon="water-outline" label="Raise hydration before cardio" value="+2 cups" />
         <InfoRow icon="time-outline" label="Move dinner earlier on workout days" value="7:30 PM" />
       </SurfacePanel>

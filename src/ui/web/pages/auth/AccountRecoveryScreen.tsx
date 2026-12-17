@@ -7,10 +7,12 @@ import { Screen } from "../../components/Screen";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { SurfacePanel } from "../../components/SurfacePanel";
 import { getApiErrorMessage } from "../../../../services/api/client";
+import { useAppTheme } from "../../../../theme/AppThemeProvider";
 import type * as React from "react";
 import type { useAccountRecoveryScreenPresentation, useForgotPasswordFormPresentation, useResetPasswordFormPresentation, useVerifyEmailFormPresentation, useFieldPresentation } from "../../../../screens/auth/AccountRecoveryScreen";
 
 export function AccountRecoveryScreenView({ model }: { model: ReturnType<typeof useAccountRecoveryScreenPresentation> }): React.ReactNode {
+  const { colors } = useAppTheme();
   if (model == null) return null;
   if (typeof model !== "object" || !("kind" in model)) return model;
   switch (model.kind) {
@@ -19,7 +21,7 @@ export function AccountRecoveryScreenView({ model }: { model: ReturnType<typeof 
       return ((
     <Screen scroll keyboard contentContainerStyle={styles.screen}>
       <AppHeader title="Account Help" onBack={() => navigation.goBack()} />
-      <Text style={styles.copy}>Recover access, set a new password, or verify an email token from your gym workspace.</Text>
+      <Text style={[styles.copy, { color: colors.textSecondary }]}>Recover access, set a new password, or verify an email token from your gym workspace.</Text>
       <SegmentedControl options={["Forgot", "Reset", "Verify"]} value={mode} onChange={setMode} />
       {mode === "Forgot" ? (
         <ForgotPasswordForm mutation={forgotPasswordMutation} />

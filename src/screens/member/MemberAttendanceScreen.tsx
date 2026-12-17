@@ -11,7 +11,9 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import { useNavigation } from "@react-navigation/native";
 import { Screen } from "../../components/Screen";
 import { useCheckInMember, useCheckOutMember, useMemberAttendance, useMemberMembership, useMemberNotifications, useMemberProfile, memberQueryKeys } from "../../hooks/useMember";
+import { useMemberAttendancePass } from "../../hooks/useAttendanceNfc";
 import { getApiErrorMessage } from "../../services/api/client";
+import { attendanceVerificationApi, generateIdempotencyKey, isOpaqueQrToken } from "../../services/api/attendance";
 import { memberApi } from "../../services/api/member";
 import { attendanceApi } from "../../services/api/operations";
 import { useAuthStore } from "../../store/useAuthStore";
@@ -56,12 +58,27 @@ export function useMemberAttendanceScreenPresentation() {
     (data?.history?.[0] as any)?.gym_id ??
     undefined;
   const weeklyCount = data?.history.filter((record) => Date.now() - new Date(record.check_in_at).getTime() <= 604_800_000).length ?? 0;
+  const nfcPass = useMemberAttendancePass({
+    userId: user?.id,
+    gymId: homeGymId,
+    enabled: Boolean(user?.id && homeGymId),
+  });
   const qrMutation = useMutation({ mutationFn: memberApi.createAttendanceQr });
   const [scannerOpen, setScannerOpen] = useState(false);
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const scanMutation = useMutation({
-    mutationFn: attendanceApi.scanDailyQr,
-    onSuccess: (record) => {
+    mutationFn: async (token: string) => {
+      const cleaned = token.trim();
+      if (isOpaqueQrToken(cleaned)) {
+        const res = await attendanceVerificationApi.redeemQr(
+          { token: cleaned },
+          generateIdempotencyKey("m_qr")
+        );
+        return res.attendance;
+      }
+      return attendanceApi.scanDailyQr(cleaned);
+    },
+    onSuccess: () => {
       void query.refetch();
       void queryClient.invalidateQueries({ queryKey: memberQueryKeys.attendance() });
       void queryClient.invalidateQueries({ queryKey: memberQueryKeys.dashboard() });
@@ -135,6 +152,7 @@ export function useMemberAttendanceScreenPresentation() {
       checkIn,
       checkOut,
       confirm,
+      nfcPass,
     },
   };
 }

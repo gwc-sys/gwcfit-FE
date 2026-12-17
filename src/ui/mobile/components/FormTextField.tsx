@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import type { TextInputProps } from "react-native";
 import { StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useAppTheme } from "../../../theme/AppThemeProvider";
-import { controlMetrics, radius, spacing, typography } from "../theme/theme";
+import { controlMetrics, getMobileGlassTokens, radius, spacing, typography } from "../theme/theme";
 import type { ThemeColors } from "../theme/theme";
 
 type FormTextFieldProps = TextInputProps & {
@@ -29,10 +29,11 @@ export function FormTextField({
   onBlur,
   ...inputProps
 }: FormTextFieldProps) {
-  const { colors } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
   const [focused, setFocused] = useState(false);
   const { width } = useWindowDimensions();
-  const styles = useMemo(() => createStyles(colors), [colors]);
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+  const glass = getMobileGlassTokens(isDark);
   const compact = width < 390;
   const inputHeight = compact ? 54 : 56;
   const inputPadding = compact ? 14 : 16;
@@ -51,10 +52,10 @@ export function FormTextField({
         ) : null}
       </View>
       <View style={[styles.inputWrap, { minHeight: inputHeight, paddingHorizontal: inputPadding }, focused && { borderColor: colors.primary, borderWidth: controlMetrics.focusBorderWidth }, multiline && styles.multilineWrap, error && styles.inputError]}>
-        {leftIcon ? <Ionicons name={leftIcon} size={20} color={colors.muted} /> : null}
+        {leftIcon ? <Ionicons name={leftIcon} size={20} color={focused ? colors.primary : glass.textSecondary} /> : null}
         <TextInput
           multiline={multiline}
-          placeholderTextColor={colors.subtle}
+          placeholderTextColor={glass.textTertiary}
           selectionColor={colors.primary}
           style={[styles.input, { fontSize: inputFontSize }, multiline && styles.multilineInput, style]}
           {...inputProps}
@@ -78,8 +79,9 @@ export function FormTextField({
   );
 }
 
-const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => {
+  const glass = getMobileGlassTokens(isDark);
+  return StyleSheet.create({
   wrap: {
     gap: spacing.sm,
     width: "100%",
@@ -95,12 +97,12 @@ const createStyles = (colors: ThemeColors) =>
   label: {
     flex: 1,
     ...typography.small,
-    fontWeight: "500",
+    fontWeight: "600",
     color: colors.ink
   },
   required: {
     ...typography.small,
-    color: colors.muted
+    color: glass.textSecondary
   },
   inputWrap: {
     width: "100%",
@@ -109,9 +111,9 @@ const createStyles = (colors: ThemeColors) =>
     alignItems: "center",
     gap: spacing.sm,
     borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: glass.hairline,
+    backgroundColor: colors.surface,
     paddingHorizontal: spacing.md
   },
   multilineWrap: {
@@ -140,10 +142,12 @@ const createStyles = (colors: ThemeColors) =>
   },
   helper: {
     ...typography.small,
-    color: colors.muted
+    color: glass.textSecondary
   },
   error: {
     ...typography.small,
-    color: colors.danger
+    color: colors.danger,
+    fontWeight: "500"
   }
   });
+};

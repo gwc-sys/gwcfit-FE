@@ -24,7 +24,7 @@ export const createSimpleSettingsStyles = (colors: ThemeColors) =>
   });
 
 export const createOwnerDashboardStyles = (c: ThemeColors, width: number) => StyleSheet.create({
-  page: { flex: 1, minHeight: "100%", backgroundColor: c.background }, shell: { flex: 1, flexDirection: "row" }, sidebar: { width: width < 1100 ? 230 : 260, flexGrow: 0, flexShrink: 0, borderRightWidth: 1, borderRightColor: c.border, backgroundColor: c.card }, sidebarContent: { minHeight: "100%", padding: 18, gap: 14 }, brandRow: { flexDirection: "row", alignItems: "center", gap: 12 }, brandMark: { width: 42, height: 42, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: c.primary }, brandName: { fontSize: 24, fontWeight: "900", color: c.ink }, brandAccent: { color: c.primary }, brandRole: { fontSize: 11, color: c.ink }, gymSwitcher: { minHeight: 60, flexDirection: "row", alignItems: "center", gap: 9, borderWidth: 1, borderColor: c.border, borderRadius: 8, padding: 10 }, gymLogo: { width: 34, height: 34, alignItems: "center", justifyContent: "center", borderRadius: 6, backgroundColor: "#F2F2F7" }, gymCopy: { flex: 1 }, gymName: { fontSize: 12, color: c.ink, fontWeight: "800" }, gymMeta: { fontSize: 10, color: c.textSecondary }, navList: { gap: 3 }, navItem: { height: 32, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 10 }, navLabel: { fontSize: 12, color: c.ink }, settingsNav: { borderTopWidth: 1, borderTopColor: c.border, paddingTop: 6 }, settingsHeader: { height: 32, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 10 }, settingsTitle: { flex: 1, color: c.primary, fontSize: 12, fontWeight: "800" }, subNav: { height: 29, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 10 }, subNavActive: { borderRadius: 6, backgroundColor: `${c.primary}14` }, subDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: c.border }, subDotActive: { backgroundColor: c.primary }, subText: { color: c.ink, fontSize: 11 }, subTextActive: { color: c.primary, fontWeight: "800" }, support: { flexDirection: "row", alignItems: "center", gap: 12, padding: 10 }, quickActions: { marginTop: "auto", gap: 9, borderWidth: 1, borderColor: `${c.primary}35`, borderRadius: 8, padding: 13 }, quickTitle: { color: c.primary, fontSize: 12, fontWeight: "800" }, quickRow: { flexDirection: "row", gap: 10, alignItems: "center" }, quickText: { color: c.ink, fontSize: 11 }, content: { flex: 1, minWidth: 0 }, header: { minHeight: 90, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 26, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: c.card }, title: { fontSize: 23, fontWeight: "900", color: c.ink }, subtitle: { fontSize: 12, color: c.textSecondary, marginTop: 5 }, headerActions: { flexDirection: "row", alignItems: "center", gap: 18 }, websiteButton: { height: 40, flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderColor: c.border, borderRadius: 7, paddingHorizontal: 15 }, websiteText: { fontSize: 11, color: c.ink }, notificationButton: { padding: 5 }, badge: { position: "absolute", top: -2, right: -5, minWidth: 17, height: 17, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: "#E91E63" }, badgeText: { fontSize: 8, color: "#FFFFFF" }, account: { flexDirection: "row", alignItems: "center", gap: 9 }, avatar: { width: 39, height: 39, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: "#E91E63" }, avatarText: { color: "#FFFFFF", fontWeight: "800" }, accountName: { fontSize: 11, color: c.ink, fontWeight: "800" }, accountRole: { fontSize: 10, color: c.textSecondary }, tabs: { height: 64, flexDirection: "row", alignItems: "flex-end", gap: 30, paddingHorizontal: 25, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: c.card }, tab: { height: 54, justifyContent: "center", borderBottomWidth: 2, borderBottomColor: "transparent" }, tabActive: { borderBottomColor: c.primary }, tabText: { fontSize: 12, color: c.ink }, tabTextActive: { color: c.primary, fontWeight: "800" }, mainScroll: { flex: 1 }, mainContent: { padding: 14, paddingBottom: 30 }, cardGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 }, card: { width: "32.4%", minWidth: 260, flexGrow: 1, minHeight: 118, flexDirection: "row", alignItems: "center", gap: 17, borderWidth: 1, borderColor: c.border, borderRadius: 10, padding: 18, backgroundColor: c.card }, pressed: { opacity: 0.7 }, cardIcon: { width: 54, height: 54, alignItems: "center", justifyContent: "center", borderRadius: 14 }, cardCopy: { flex: 1 }, cardTitle: { fontSize: 13, color: c.ink, fontWeight: "800" }, cardDescription: { fontSize: 11, lineHeight: 16, color: c.textSecondary, marginTop: 7 }, overview: { marginTop: 14, borderWidth: 1, borderColor: c.border, borderRadius: 10, padding: 17, backgroundColor: c.card }, panelTitle: { fontSize: 13, color: c.ink, fontWeight: "900" }, overviewRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", marginTop: 15, gap: 18 }, overviewItem: { minWidth: 120 }, overviewLabel: { fontSize: 10, color: c.textSecondary }, overviewValue: { fontSize: 16, fontWeight: "900", color: c.ink, marginTop: 3 }, modalBackdrop: { flex: 1, alignItems: "center", justifyContent: "center", padding: 20, backgroundColor: "rgba(0, 0, 0,.65)" }, modal: { width: "100%", maxWidth: 500, gap: 14, borderRadius: 12, padding: 20, backgroundColor: c.card }, modalHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" }, modalTitle: { fontSize: 18, fontWeight: "900", color: c.ink }, error: { color: c.danger, fontSize: 11 }
+  page: { flex: 1, minHeight: "100%", backgroundColor: c.background }, shell: { flex: 1, flexDirection: "row" }, sidebar: { width: width < 1100 ? 230 : 260, flexGrow: 0, flexShrink: 0, borderRightWidth: 1, borderRightColor: c.border, backgroundColor: c.card }, sidebarContent: { minHeight: "100%", padding: 18, gap: 14 }, brandRow: { flexDirection: "row", alignItems: "center", gap: 12 }, brandMark: { width: 42, height: 42, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: c.primary }, brandName: { fontSize: 24, fontWeight: "900", color: c.ink }, brandAccent: { color: c.primary }, brandRole: { fontSize: 11, color: c.ink }, gymSwitcher: { minHeight: 60, flexDirection: "row", alignItems: "center", gap: 9, borderWidth: 1, borderColor: c.border, borderRadius: 8, padding: 10 }, gymLogo: { width: 34, height: 34, alignItems: "center", justifyContent: "center", borderRadius: 6, backgroundColor: c.surfaceMuted }, gymCopy: { flex: 1 }, gymName: { fontSize: 12, color: c.ink, fontWeight: "800" }, gymMeta: { fontSize: 10, color: c.textSecondary }, navList: { gap: 3 }, navItem: { height: 32, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 10 }, navLabel: { fontSize: 12, color: c.ink }, settingsNav: { borderTopWidth: 1, borderTopColor: c.border, paddingTop: 6 }, settingsHeader: { height: 32, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 10 }, settingsTitle: { flex: 1, color: c.primary, fontSize: 12, fontWeight: "800" }, subNav: { height: 29, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 10 }, subNavActive: { borderRadius: 6, backgroundColor: `${c.primary}14` }, subDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: c.border }, subDotActive: { backgroundColor: c.primary }, subText: { color: c.ink, fontSize: 11 }, subTextActive: { color: c.primary, fontWeight: "800" }, support: { flexDirection: "row", alignItems: "center", gap: 12, padding: 10 }, quickActions: { marginTop: "auto", gap: 9, borderWidth: 1, borderColor: `${c.primary}35`, borderRadius: 8, padding: 13 }, quickTitle: { color: c.primary, fontSize: 12, fontWeight: "800" }, quickRow: { flexDirection: "row", gap: 10, alignItems: "center" }, quickText: { color: c.ink, fontSize: 11 }, content: { flex: 1, minWidth: 0 }, header: { minHeight: 90, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 26, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: c.card }, title: { fontSize: 23, fontWeight: "900", color: c.ink }, subtitle: { fontSize: 12, color: c.textSecondary, marginTop: 5 }, headerActions: { flexDirection: "row", alignItems: "center", gap: 18 }, websiteButton: { height: 40, flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderColor: c.border, borderRadius: 7, paddingHorizontal: 15 }, websiteText: { fontSize: 11, color: c.ink }, notificationButton: { padding: 5 }, badge: { position: "absolute", top: -2, right: -5, minWidth: 17, height: 17, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: "#E91E63" }, badgeText: { fontSize: 8, color: "#FFFFFF" }, account: { flexDirection: "row", alignItems: "center", gap: 9 }, avatar: { width: 39, height: 39, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: "#E91E63" }, avatarText: { color: "#FFFFFF", fontWeight: "800" }, accountName: { fontSize: 11, color: c.ink, fontWeight: "800" }, accountRole: { fontSize: 10, color: c.textSecondary }, tabs: { height: 64, flexDirection: "row", alignItems: "flex-end", gap: 30, paddingHorizontal: 25, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: c.card }, tab: { height: 54, justifyContent: "center", borderBottomWidth: 2, borderBottomColor: "transparent" }, tabActive: { borderBottomColor: c.primary }, tabText: { fontSize: 12, color: c.ink }, tabTextActive: { color: c.primary, fontWeight: "800" }, mainScroll: { flex: 1 }, mainContent: { padding: 14, paddingBottom: 30 }, cardGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 }, card: { width: "32.4%", minWidth: 260, flexGrow: 1, minHeight: 118, flexDirection: "row", alignItems: "center", gap: 17, borderWidth: 1, borderColor: c.border, borderRadius: 10, padding: 18, backgroundColor: c.card }, pressed: { opacity: 0.7 }, cardIcon: { width: 54, height: 54, alignItems: "center", justifyContent: "center", borderRadius: 14 }, cardCopy: { flex: 1 }, cardTitle: { fontSize: 13, color: c.ink, fontWeight: "800" }, cardDescription: { fontSize: 11, lineHeight: 16, color: c.textSecondary, marginTop: 7 }, overview: { marginTop: 14, borderWidth: 1, borderColor: c.border, borderRadius: 10, padding: 17, backgroundColor: c.card }, panelTitle: { fontSize: 13, color: c.ink, fontWeight: "900" }, overviewRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", marginTop: 15, gap: 18 }, overviewItem: { minWidth: 120 }, overviewLabel: { fontSize: 10, color: c.textSecondary }, overviewValue: { fontSize: 16, fontWeight: "900", color: c.ink, marginTop: 3 }, modalBackdrop: { flex: 1, alignItems: "center", justifyContent: "center", padding: 20, backgroundColor: "rgba(0, 0, 0,.65)" }, modal: { width: "100%", maxWidth: 500, gap: 14, borderRadius: 12, padding: 20, backgroundColor: c.card }, modalHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" }, modalTitle: { fontSize: 18, fontWeight: "900", color: c.ink }, error: { color: c.danger, fontSize: 11 }
 });
 
 export const createOwnerStyles = (colors: ThemeColors) => StyleSheet.create({
@@ -321,12 +321,12 @@ export const createClubSettingsStyles = (colors: ThemeColors) =>
     headerTitle: {
       fontSize: 24,
       fontWeight: "900",
-      color: "#FFFFFF",
+      color: colors.ink,
       letterSpacing: -0.4,
     },
     headerSubtitle: {
       fontSize: 12,
-      color: "#F2F2F7",
+      color: colors.textSecondary,
       marginTop: 2,
     },
     saveAllBtn: {
@@ -359,7 +359,7 @@ export const createClubSettingsStyles = (colors: ThemeColors) =>
       backgroundColor: colors.surface,
       borderRadius: 18,
       borderWidth: 1.5,
-      borderColor: "rgba(255, 255, 255, 0.08)",
+      borderColor: colors.border,
       padding: 18,
       position: "relative",
       cursor: "pointer" as any,
@@ -394,12 +394,12 @@ export const createClubSettingsStyles = (colors: ThemeColors) =>
     tabTitle: {
       fontSize: 15,
       fontWeight: "800",
-      color: "#FFFFFF",
+      color: colors.ink,
       marginBottom: 4,
     },
     tabSubtitle: {
       fontSize: 11,
-      color: "#F2F2F7",
+      color: colors.textSecondary,
     },
     contentContainer: {
       backgroundColor: colors.background,
@@ -434,11 +434,11 @@ export const createClubSettingsStyles = (colors: ThemeColors) =>
     contentTitle: {
       fontSize: 18,
       fontWeight: "800",
-      color: "#FFFFFF",
+      color: colors.ink,
     },
     contentSubtitle: {
       fontSize: 12,
-      color: "#F2F2F7",
+      color: colors.textSecondary,
       marginTop: 2,
     },
     contentBadge: {
@@ -483,17 +483,17 @@ export const createClubSettingsStyles = (colors: ThemeColors) =>
     fieldLabel: {
       fontSize: 12,
       fontWeight: "700",
-      color: "#F2F2F7",
+      color: colors.textSecondary,
       marginBottom: 8,
     },
     textInput: {
-      backgroundColor: colors.background,
+      backgroundColor: colors.surface,
       borderWidth: 1,
-      borderColor: "rgba(255, 255, 255, 0.08)",
+      borderColor: colors.border,
       borderRadius: 12,
       height: 46,
       paddingHorizontal: 14,
-      color: "#FFFFFF",
+      color: colors.ink,
       fontSize: 13,
       fontWeight: "600",
     },
@@ -507,7 +507,7 @@ export const createClubSettingsStyles = (colors: ThemeColors) =>
       backgroundColor: colors.surface,
       borderRadius: 16,
       borderWidth: 1,
-      borderColor: "rgba(255, 255, 255, 0.06)",
+      borderColor: colors.border,
       padding: 20,
       gap: 18,
       marginTop: 6,
@@ -515,7 +515,7 @@ export const createClubSettingsStyles = (colors: ThemeColors) =>
     systemPrefKicker: {
       fontSize: 11,
       fontWeight: "800",
-      color: "#F2F2F7",
+      color: colors.textSecondary,
       letterSpacing: 0.8,
       textTransform: "uppercase",
     },
@@ -542,11 +542,11 @@ export const createClubSettingsStyles = (colors: ThemeColors) =>
     prefTitle: {
       fontSize: 14,
       fontWeight: "700",
-      color: "#FFFFFF",
+      color: colors.ink,
     },
     prefSubtitle: {
       fontSize: 11,
-      color: "#F2F2F7",
+      color: colors.textSecondary,
       marginTop: 2,
     },
     actionBtnRow: {
@@ -600,7 +600,7 @@ export const createClubSettingsStyles = (colors: ThemeColors) =>
       backgroundColor: colors.surface,
       borderRadius: 16,
       borderWidth: 1,
-      borderColor: "rgba(255, 255, 255, 0.06)",
+      borderColor: colors.border,
       padding: 20,
       justifyContent: "space-between",
     },
@@ -611,7 +611,7 @@ export const createClubSettingsStyles = (colors: ThemeColors) =>
     subPlanKicker: {
       fontSize: 10,
       fontWeight: "800",
-      color: "#F2F2F7",
+      color: colors.textSecondary,
       letterSpacing: 0.8,
       textTransform: "uppercase",
     },
@@ -625,7 +625,7 @@ export const createClubSettingsStyles = (colors: ThemeColors) =>
     subPlanTitle: {
       fontSize: 20,
       fontWeight: "800",
-      color: "#FFFFFF",
+      color: colors.ink,
       marginTop: 10,
     },
     subPlanAmount: {
@@ -636,7 +636,7 @@ export const createClubSettingsStyles = (colors: ThemeColors) =>
     },
     subPlanDesc: {
       fontSize: 12,
-      color: "#F2F2F7",
+      color: colors.textSecondary,
       marginTop: 6,
       lineHeight: 18,
     },
@@ -680,7 +680,7 @@ export const createClubSettingsStyles = (colors: ThemeColors) =>
     securityKicker: {
       fontSize: 11,
       fontWeight: "800",
-      color: "#F2F2F7",
+      color: colors.textSecondary,
       letterSpacing: 0.8,
       textTransform: "uppercase",
     },
@@ -688,7 +688,7 @@ export const createClubSettingsStyles = (colors: ThemeColors) =>
       backgroundColor: colors.surface,
       borderRadius: 16,
       borderWidth: 1,
-      borderColor: "rgba(255, 255, 255, 0.06)",
+      borderColor: colors.border,
       padding: 18,
       gap: 16,
     },
@@ -711,11 +711,11 @@ export const createClubSettingsStyles = (colors: ThemeColors) =>
     sessionTitle: {
       fontSize: 14,
       fontWeight: "700",
-      color: "#FFFFFF",
+      color: colors.ink,
     },
     sessionIp: {
       fontSize: 11,
-      color: "#F2F2F7",
+      color: colors.textSecondary,
       marginTop: 3,
     },
     sessionBadge: {

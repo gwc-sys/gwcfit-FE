@@ -66,6 +66,8 @@ function CollapsedRailIcon({ label, color }: { label: string; color: string }) {
           <Line x1="5" y1="9" x2="5" y2="13" />
         </Svg>
       );
+    case "Inquiries":
+      return <Ionicons name="chatbox-ellipses-outline" size={20} color={color} />;
     case "Attendance":
       return (
         <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
@@ -130,6 +132,8 @@ function CollapsedRailIcon({ label, color }: { label: string; color: string }) {
           <Path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
         </Svg>
       );
+    case "Account":
+      return <Ionicons name="person-circle-outline" size={21} color={color} />;
     default:
       return <Ionicons name="ellipse-outline" size={18} color={color} />;
   }
@@ -139,8 +143,9 @@ const ownerCollapsedNavItems = [
   { label: "Dashboard", route: "AppTabs", params: { screen: "Dashboard" } },
   { label: "Members", route: "MemberList" },
   { label: "Trainers", route: "Trainers" },
-  { label: "Receptionists", route: "Staff" },
+  { label: "Staff", route: "Staff" },
   { label: "Invitations", route: "Invitations" },
+  { label: "Inquiries", route: "Inquiries" },
   { label: "Attendance", route: "Attendance" },
   { label: "Workouts", route: "WorkoutPlans" },
   { label: "Nutrition", route: "DietPlans" },
@@ -149,24 +154,64 @@ const ownerCollapsedNavItems = [
   { label: "Reports", route: "Reports" },
   { label: "Ratings & Feedback", route: "RatingsFeedback" },
   { label: "Settings", route: "Settings" },
+  { label: "Account", route: "Settings" },
 ];
 
 export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof usePulseDashboardLayoutPresentation> }): React.ReactNode {
   const reduceMotion = useReducedMotion();
   const [mobileMenuVisible, setMobileMenuVisible] = useState(false);
   const [hoveredRailItem, setHoveredRailItem] = useState<string | null>(null);
+  const [headerMemberSearch, setHeaderMemberSearch] = useState("");
   if (model == null) return null;
   if (typeof model !== "object" || !("kind" in model)) return model;
   switch (model.kind) {
     case "view1": {
-      const { hideDefaultHeader, paymentGraceEndsAt, savedGymName, styles, contentStyle, refreshControl, isDesktop, isTrainer, isGymOwner, GymOwnerSidebar, activeLabel, navigation, isPlatformAdmin, colors, resolvedRoleLabel, sidebarItems, setAccountMenuOpen, userName, MobileBrandButton, firstName, unreadNotificationCount, resolvedTrainerSearch, setResolvedTrainerSearch, trainerDate, children, accountMenuOpen, user, OwnerAccountItem, isDark, toggleColorScheme, logout, webMenuVisible, setWebMenuVisible } = model.props;
+      const { paymentGraceEndsAt, savedGymName, styles, contentStyle, refreshControl, isDesktop, isTrainer, isGymOwner, isReceptionist, workspaceMembers = [], GymOwnerSidebar, activeLabel, navigation, colors, resolvedRoleLabel, sidebarItems, setAccountMenuOpen, userName, MobileBrandButton, firstName, unreadNotificationCount, showTrainerSearch, resolvedTrainerSearch, setResolvedTrainerSearch, trainerDate, children, accountMenuOpen, user, OwnerAccountItem, isDark, toggleColorScheme, logout, webMenuVisible, setWebMenuVisible } = model.props;
+      const useWorkspaceShell = Boolean(isGymOwner || isReceptionist);
+      const visibleCollapsedNavItems = isReceptionist
+        ? ownerCollapsedNavItems.filter((item) =>
+            sidebarItems.some((s: any) => s.label === item.label),
+          )
+        : ownerCollapsedNavItems;
+      const normalizedHeaderQuery = headerMemberSearch.trim().toLowerCase();
+      const headerSearchResults = normalizedHeaderQuery
+        ? workspaceMembers
+            .filter((member: any) => {
+              const fullName = `${member.first_name ?? ""} ${member.last_name ?? ""}`.trim().toLowerCase();
+              const code = String(member.member_code ?? "").toLowerCase();
+              const email = String(member.email ?? "").toLowerCase();
+              const phone = String(member.phone ?? "").toLowerCase();
+              const plan = String(member.membership_plan_name ?? "").toLowerCase();
+              const trainer = String(member.trainer_name ?? "").toLowerCase();
+              return (
+                fullName.includes(normalizedHeaderQuery) ||
+                code.includes(normalizedHeaderQuery) ||
+                email.includes(normalizedHeaderQuery) ||
+                phone.includes(normalizedHeaderQuery) ||
+                plan.includes(normalizedHeaderQuery) ||
+                trainer.includes(normalizedHeaderQuery)
+              );
+            })
+            .slice(0, 8)
+        : [];
+      const openSearchedMember = (memberId: string) => {
+        setHeaderMemberSearch("");
+        navigation.navigate("MemberProfile", { memberId });
+      };
       return ((
     <Screen
-      scroll
+      // Desktop uses the main panel as its only scroller. This keeps the
+      // navigation outside the scrolling document so it never moves.
+      scroll={!isDesktop}
       noPadding
       maxWidth="none"
-      style={[styles.root, isGymOwner && { backgroundColor: colors.background }]}
-      contentContainerStyle={[styles.scrollContent, contentStyle, isGymOwner && { backgroundColor: colors.background }]}
+      style={[styles.root, useWorkspaceShell && { backgroundColor: colors.background }]}
+      contentContainerStyle={[
+        styles.scrollContent,
+        contentStyle,
+        isDesktop && { flex: 1, minHeight: 0, paddingBottom: 0 },
+        useWorkspaceShell && { backgroundColor: colors.background, paddingBottom: 0 },
+      ]}
       refreshControl={refreshControl}
     >
       <View
@@ -176,18 +221,63 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
         ]}
       >
         {isDesktop ? (
+          useWorkspaceShell && webMenuVisible ? (
+            <View
+              style={[
+                styles.sidebar,
+                styles.ownerSidebar,
+                {
+                  position: "fixed" as any,
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  height: Platform.OS === "web" ? ("100vh" as any) : undefined,
+                  maxHeight: Platform.OS === "web" ? ("100vh" as any) : undefined,
+                  zIndex: 100,
+                  overflow: "hidden",
+                },
+              ]}
+            >
+              <GymOwnerSidebar
+                activeLabel={activeLabel}
+                onNavigate={(route, params) =>
+                  navigation.navigate(route, params)
+                }
+                styles={styles}
+                onCollapse={() => setWebMenuVisible(false)}
+              />
+            </View>
+          ) : (
           <ScrollView
-            scrollEnabled={!isTrainer}
+            scrollEnabled
             style={[
               styles.sidebar,
               isTrainer && styles.trainerSidebar,
-              isGymOwner && styles.ownerSidebar,
+              useWorkspaceShell && styles.ownerSidebar,
+              Platform.OS === "web" && ({ overflowY: "auto", overflowX: "hidden" } as any),
+              useWorkspaceShell && {
+                // Keep the workspace navigation available while the dashboard content scrolls.
+                position: "fixed" as any,
+                left: 0,
+                top: 0,
+                bottom: 0,
+                height: Platform.OS === "web" ? ("100vh" as any) : undefined,
+                maxHeight: Platform.OS === "web" ? ("100vh" as any) : undefined,
+                zIndex: 100,
+              },
               !webMenuVisible && {
-                width: 64,
-                flexBasis: 64,
+                width: 80,
+                minWidth: 80,
+                flexBasis: 80,
                 padding: 0,
                 alignSelf: "flex-start",
-                position: Platform.OS === "web" ? ("sticky" as any) : "relative",
+                position: useWorkspaceShell && Platform.OS === "web"
+                  ? ("fixed" as any)
+                  : Platform.OS === "web"
+                    ? ("sticky" as any)
+                    : "relative",
+                left: useWorkspaceShell ? 0 : undefined,
+                bottom: useWorkspaceShell ? 0 : undefined,
                 top: 0,
                 height: Platform.OS === "web" ? ("100vh" as any) : undefined,
                 maxHeight: Platform.OS === "web" ? ("100vh" as any) : undefined,
@@ -196,28 +286,16 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
             contentContainerStyle={
               !webMenuVisible
                 ? [styles.sidebarContent, { alignItems: "stretch", paddingHorizontal: 0, paddingTop: 12, paddingBottom: 24, backgroundColor: colors.surface, minHeight: "100%" }]
-                : isGymOwner
+                : useWorkspaceShell
                 ? styles.ownerSidebarContent
                 : [
                     styles.sidebarContent,
                     isTrainer && styles.trainerSidebarContent,
                   ]
             }
-            showsVerticalScrollIndicator={false}
+            showsVerticalScrollIndicator
           >
-            {isGymOwner && webMenuVisible ? (
-              <View style={{ position: "relative", flex: 1, width: "100%" }}>
-                <GymOwnerSidebar
-                  activeLabel={activeLabel}
-                  onNavigate={(route, params) =>
-                    navigation.navigate(route, params)
-                  }
-                  styles={styles}
-                  onCollapse={() => setWebMenuVisible(false)}
-                />
-              </View>
-            ) : null}
-            {isGymOwner && !webMenuVisible ? (
+            {useWorkspaceShell && !webMenuVisible ? (
               <View style={{ width: "100%", alignItems: "stretch", minHeight: "100%" }}>
                 {/* Top Brand Logo - clicking expands the sidebar */}
                 <Pressable
@@ -230,35 +308,35 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
                       justifyContent: "center",
                       paddingTop: 8,
                       paddingBottom: 14,
-                      cursor: "pointer" as any,
                     },
-                    pressed && { opacity: 0.8 },
+                    pressed && { opacity: 0.82 },
                   ]}
                 >
                   <View
                     style={{
-                      width: 44,
-                      height: 44,
+                      width: 48,
+                      height: 48,
                       borderRadius: 14,
                       alignItems: "center",
                       justifyContent: "center",
-                      boxShadow: "0 0 22px rgba(233, 30, 99, 0.4)",
+                      backgroundColor: colors.primarySoft,
                     }}
                   >
-                    <AppLogo size={36} chromeless />
+                    <AppLogo size={34} chromeless />
                   </View>
                 </Pressable>
 
-                {/* 13 Navigation Rail Items */}
+                {/* Navigation Rail Items */}
                 <View style={{ width: "100%", gap: 3, alignItems: "stretch" }}>
-                  {ownerCollapsedNavItems.map((item) => {
+                  {visibleCollapsedNavItems.map((item) => {
                     const isActive =
                       item.label === activeLabel ||
-                      (item.label === "Receptionists" && (activeLabel === "Staff" || activeLabel === "Receptionists")) ||
+                      (item.label === "Staff" && (activeLabel === "Staff" || activeLabel === "Receptionists")) ||
                       (item.label === "Nutrition" && (activeLabel === "Diets" || activeLabel === "Nutrition")) ||
                       (item.label === "Membership Plans" && (activeLabel === "Membership plans" || activeLabel === "Membership Plans"));
 
                     const isHovered = hoveredRailItem === item.label;
+                    const resolvedRoute = isReceptionist && item.label === "Account" ? "Profile" : item.route;
 
                     return (
                       <Pressable
@@ -269,9 +347,9 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
                         onHoverIn={() => setHoveredRailItem(item.label)}
                         onHoverOut={() => setHoveredRailItem((prev) => (prev === item.label ? null : prev))}
                         onPress={() =>
-                          item.route &&
+                          resolvedRoute &&
                           navigation.navigate(
-                            item.route,
+                            resolvedRoute,
                             item.label === "Dashboard"
                               ? { screen: "Dashboard" }
                               : item.params,
@@ -280,7 +358,7 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
                         style={({ pressed }) => [
                           {
                             width: "100%",
-                            height: 46,
+                            height: 48,
                             flexDirection: "row",
                             alignItems: "center",
                             cursor: "pointer" as any,
@@ -291,21 +369,15 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
                         {isActive ? (
                           <View
                             style={{
-                              flex: 1,
-                              height: 46,
-                              marginLeft: 8,
-                              borderTopLeftRadius: 23,
-                              borderBottomLeftRadius: 23,
-                              borderTopRightRadius: 0,
-                              borderBottomRightRadius: 0,
-                              backgroundColor: "#E91E63",
+                              width: 48,
+                              height: 48,
+                              borderRadius: 14,
+                              backgroundColor: colors.primarySoft,
                               alignItems: "center",
                               justifyContent: "center",
-                              paddingRight: 8,
-                              boxShadow: "0 0 20px rgba(233, 30, 99, 0.5)",
                             }}
                           >
-                            <CollapsedRailIcon label={item.label} color="#FFFFFF" />
+                            <CollapsedRailIcon label={item.label} color={colors.primary} />
                           </View>
                         ) : (
                           <View
@@ -334,12 +406,11 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
                 </View>
               </View>
             ) : null}
-            {!isGymOwner ? (
+            {!useWorkspaceShell ? (
               <>
                 <View
                   style={[
                     styles.brandRow,
-                    isPlatformAdmin && styles.platformBrandRow,
                     isTrainer && styles.trainerBrandRow,
                   ]}
                 >
@@ -357,26 +428,13 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
                 <View
                   style={[
                     styles.navList,
-                    isPlatformAdmin && styles.platformNavList,
                     isTrainer && styles.trainerNavList,
                   ]}
                 >
                   {sidebarItems.map((item) => {
                     const isActive = item.label === activeLabel;
-                    const section = isPlatformAdmin
-                      ? (
-                          {
-                            Overview: "MAIN",
-                            "Roles & Permissions": "SYSTEM",
-                            Settings: "CONFIGURATION",
-                          } as Record<string, string>
-                        )[item.label]
-                      : undefined;
                     return (
                       <View key={item.label}>
-                        {section ? (
-                          <Text style={styles.navSection}>{section}</Text>
-                        ) : null}
                         <Pressable
                           accessibilityRole="button"
                           accessibilityState={{ selected: isActive }}
@@ -396,19 +454,15 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
                           }}
                           style={({ pressed }) => [
                             styles.navItem,
-                            isPlatformAdmin && styles.platformNavItem,
                             isTrainer && styles.trainerNavItem,
                             isActive && styles.navItemActive,
-                            isPlatformAdmin &&
-                              isActive &&
-                              styles.platformNavActive,
                             isTrainer && isActive && styles.trainerNavActive,
                             pressed && styles.pressed,
                           ]}
                         >
                           <Ionicons
                             name={item.icon}
-                            size={isPlatformAdmin ? 17 : isTrainer ? 20 : 22}
+                            size={isTrainer ? 20 : 22}
                             color={
                               isActive
                                 ? colors.primary
@@ -432,27 +486,17 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
 
                 {!isTrainer ? (
                   <View style={styles.sidebarFooter}>
-                    {isPlatformAdmin ? (
-                      <View style={styles.copyright}>
-                        <Text style={styles.copyrightText}>
-                          © 2025 PulseFit Developer Ad
-                        </Text>
-                        <Text style={styles.copyrightText}>
-                          All rights reserved.
-                        </Text>
-                      </View>
-                    ) : (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Open trainer account menu"
-                        onPress={() => setAccountMenuOpen(true)}
-                        style={({ pressed }) => [
-                          styles.profileCard,
-                          isTrainer && styles.trainerProfileCard,
-                          pressed && styles.pressed,
-                        ]}
-                      >
-                        <LinearGradient
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Open trainer account menu"
+                      onPress={() => setAccountMenuOpen(true)}
+                      style={({ pressed }) => [
+                        styles.profileCard,
+                        isTrainer && styles.trainerProfileCard,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <LinearGradient
                           colors={
                             isTrainer
                               ? ["#E91E63", "#E91E63"]
@@ -461,7 +505,7 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
                           style={styles.avatar}
                         >
                           <Text style={styles.avatarText}>
-                            {initials(userName) || "JT"}
+                            {initials(userName) || "U"}
                           </Text>
                         </LinearGradient>
                         <View style={styles.profileCopy}>
@@ -478,12 +522,12 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
                           color={colors.textSecondary}
                         />
                       </Pressable>
-                    )}
                   </View>
                 ) : null}
               </>
             ) : null}
           </ScrollView>
+          )
         ) : null}
 
         {!isDesktop ? (
@@ -522,9 +566,15 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
             </View>
           </View>
           {mobileMenuVisible ? (
-            <View style={styles.mobileMenuPanel}>
+            <ScrollView
+              style={Platform.OS === "web" ? ({ maxHeight: "70vh", overflowY: "auto" } as any) : { maxHeight: 420 }}
+              contentContainerStyle={styles.mobileMenuPanel}
+              showsVerticalScrollIndicator
+            >
               {sidebarItems.map((item) => {
-                const isActive = item.label === activeLabel;
+                const isActive =
+                  item.label === activeLabel ||
+                  (item.label === "Staff" && activeLabel === "Receptionists");
                 return (
                   <Pressable
                     key={item.label}
@@ -556,13 +606,15 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
                   </Pressable>
                 );
               })}
-            </View>
+            </ScrollView>
           ) : null}
           </>
         ) : null}
 
-        <View style={[styles.mainPanel, isGymOwner && { backgroundColor: colors.background, paddingHorizontal: 24, paddingTop: 18, gap: 16 }]}>
-          {isGymOwner && !hideDefaultHeader ? (
+        <View
+          style={[styles.mainPanel, useWorkspaceShell && { backgroundColor: colors.background, paddingHorizontal: 16, paddingTop: 8, gap: 8, marginLeft: isDesktop ? (webMenuVisible ? 315 : 80) : 0 }]}
+        >
+          {useWorkspaceShell ? (
             <View style={styles.sharedOwnerHeader}>
               <View style={styles.sharedOwnerGreeting}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
@@ -570,33 +622,175 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
                     Welcome to {savedGymName}
                   </Text>
                 </View>
-                <View style={styles.sharedOwnerSubRow}>
-                  <Text style={styles.sharedOwnerPaymentInlineText}>
-                    {paymentGraceEndsAt
-                      ? (() => {
-                          const days = Math.max(
-                            0,
-                            Math.ceil(
-                              (Date.parse(String(paymentGraceEndsAt)) -
-                                Date.now()) /
-                                86400000,
-                            ),
-                          );
-                          return `Payment due in ${days} ${days === 1 ? "day" : "days"}`;
-                        })()
-                      : "Payment due in 1 day"}
-                  </Text>
-                </View>
+                {isGymOwner && paymentGraceEndsAt ? (
+                  <View style={styles.sharedOwnerSubRow}>
+                    <Text style={styles.sharedOwnerPaymentInlineText}>
+                      {(() => {
+                        const days = Math.max(
+                          0,
+                          Math.ceil(
+                            (Date.parse(String(paymentGraceEndsAt)) -
+                              Date.now()) /
+                              86400000,
+                          ),
+                        );
+                        return `Payment due in ${days} ${days === 1 ? "day" : "days"}`;
+                      })()}
+                    </Text>
+                  </View>
+                ) : null}
               </View>
               <View style={styles.sharedOwnerActions}>
-                <View style={styles.sharedOwnerSearchWrap}>
-                  <SearchSvg size={15} color={colors.textSecondary} />
-                  <TextInput
-                    placeholder="Search members..."
-                    placeholderTextColor={colors.textPlaceholder}
-                    style={styles.sharedOwnerSearchInput}
-                    onFocus={() => navigation.navigate("MemberList")}
-                  />
+                <View style={{ position: "relative", zIndex: 80 }}>
+                  <View style={styles.sharedOwnerSearchWrap}>
+                    <SearchSvg size={15} color={colors.textSecondary} />
+                    <TextInput
+                      accessibilityLabel="Search members"
+                      placeholder="Search members..."
+                      placeholderTextColor={colors.textPlaceholder}
+                      style={styles.sharedOwnerSearchInput}
+                      value={headerMemberSearch}
+                      onChangeText={setHeaderMemberSearch}
+                      onSubmitEditing={() => {
+                        if (headerSearchResults[0]) {
+                          openSearchedMember(headerSearchResults[0].id);
+                        }
+                      }}
+                    />
+                    {headerMemberSearch ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Clear member search"
+                        onPress={() => setHeaderMemberSearch("")}
+                      >
+                        <Ionicons name="close-circle" size={16} color={colors.textSecondary} />
+                      </Pressable>
+                    ) : null}
+                  </View>
+
+                  {normalizedHeaderQuery.length > 0 ? (
+                    <View
+                      style={{
+                        position: "absolute",
+                        top: 44,
+                        right: 0,
+                        width: 340,
+                        zIndex: 120,
+                        borderRadius: 14,
+                        borderWidth: 1,
+                        borderColor: colors.border,
+                        backgroundColor: colors.card,
+                        overflow: "hidden",
+                        shadowColor: colors.shadowColor,
+                        shadowOpacity: 0.22,
+                        shadowRadius: 16,
+                        shadowOffset: { width: 0, height: 8 },
+                        elevation: 12,
+                      }}
+                    >
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          paddingHorizontal: 14,
+                          paddingVertical: 8,
+                          borderBottomWidth: 1,
+                          borderBottomColor: colors.borderSubtle,
+                          backgroundColor: colors.background,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 11,
+                            fontWeight: "700",
+                            letterSpacing: 0.6,
+                            textTransform: "uppercase",
+                            color: colors.textSecondary,
+                          }}
+                        >
+                          {`Matching Members (${headerSearchResults.length})`}
+                        </Text>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Close search results"
+                          onPress={() => setHeaderMemberSearch("")}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: "700", color: colors.primary }}>
+                            Close
+                          </Text>
+                        </Pressable>
+                      </View>
+                      {headerSearchResults.length > 0 ? (
+                        headerSearchResults.map((member: any, idx: number) => {
+                          const fullName =
+                            `${member.first_name ?? ""} ${member.last_name ?? ""}`.trim() || "Member";
+                          const code = String(member.member_code ?? "");
+                          const compactCode =
+                            code.length > 14 ? `${code.slice(0, 8)}…${code.slice(-4)}` : code || "No ID";
+                          const planName = member.membership_plan_name || "No plan";
+                          const isLast = idx === headerSearchResults.length - 1;
+                          return (
+                            <Pressable
+                              key={member.id}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Open member ${fullName}`}
+                              onPress={() => openSearchedMember(member.id)}
+                              style={(state: any) => [
+                                {
+                                  flexDirection: "row",
+                                  alignItems: "center",
+                                  gap: 10,
+                                  paddingHorizontal: 14,
+                                  paddingVertical: 10,
+                                  borderBottomWidth: isLast ? 0 : 1,
+                                  borderBottomColor: colors.borderSubtle,
+                                },
+                                state?.hovered && { backgroundColor: colors.disabledSurface },
+                              ]}
+                            >
+                              <View
+                                style={{
+                                  width: 34,
+                                  height: 34,
+                                  borderRadius: 17,
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  backgroundColor: colors.primarySoft,
+                                  flexShrink: 0,
+                                }}
+                              >
+                                <Text style={{ fontSize: 12, fontWeight: "700", color: colors.primary }}>
+                                  {initials(fullName) || "M"}
+                                </Text>
+                              </View>
+                              <View style={{ flex: 1, minWidth: 0 }}>
+                                <Text
+                                  numberOfLines={1}
+                                  style={{ fontSize: 13, fontWeight: "700", color: colors.ink }}
+                                >
+                                  {fullName}
+                                </Text>
+                                <Text
+                                  numberOfLines={1}
+                                  style={{ fontSize: 11, color: colors.textSecondary, marginTop: 1 }}
+                                >
+                                  {`${compactCode} · ${planName}`}
+                                </Text>
+                              </View>
+                              <Ionicons name="chevron-forward" size={15} color={colors.textSecondary} />
+                            </Pressable>
+                          );
+                        })
+                      ) : (
+                        <View style={{ paddingHorizontal: 14, paddingVertical: 14, alignItems: "center" }}>
+                          <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+                            {`No member found for "${headerMemberSearch.trim()}"`}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                  ) : null}
                 </View>
                 <Pressable
                   accessibilityRole="button"
@@ -613,11 +807,11 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
                   onPress={toggleColorScheme}
                   style={styles.sharedOwnerIcon}
                 >
-                  <SunSvg size={16} color="#E91E63" />
+                  <SunSvg size={16} color={colors.primary} />
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Open Gym Owner profile menu"
+                  accessibilityLabel="Open workspace profile menu"
                   onPress={() => setAccountMenuOpen(true)}
                   style={styles.sharedOwnerProfile}
                 >
@@ -654,24 +848,26 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
                 </Text>
               </View>
               <View style={styles.sharedTrainerActions}>
-                <View style={styles.sharedTrainerSearch}>
-                  <Ionicons name="search-outline" size={21} color="#007AFF" />
-                  <TextInput
-                    value={resolvedTrainerSearch}
-                    onChangeText={setResolvedTrainerSearch}
-                    placeholder="Search something..."
-                    placeholderTextColor={colors.textPlaceholder}
-                    style={styles.sharedTrainerSearchInput}
-                  />
-                  {resolvedTrainerSearch ? (
-                    <Pressable accessibilityRole="button"
-                      accessibilityLabel="Clear search"
-                      onPress={() => setResolvedTrainerSearch("")}
-                    >
-                      <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
-                    </Pressable>
-                  ) : null}
-                </View>
+                {showTrainerSearch ? (
+                  <View style={styles.sharedTrainerSearch}>
+                    <Ionicons name="search-outline" size={21} color="#007AFF" />
+                    <TextInput
+                      value={resolvedTrainerSearch}
+                      onChangeText={setResolvedTrainerSearch}
+                      placeholder="Search clients..."
+                      placeholderTextColor={colors.textPlaceholder}
+                      style={styles.sharedTrainerSearchInput}
+                    />
+                    {resolvedTrainerSearch ? (
+                      <Pressable accessibilityRole="button"
+                        accessibilityLabel="Clear search"
+                        onPress={() => setResolvedTrainerSearch("")}
+                      >
+                        <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ) : null}
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Open attendance calendar"
@@ -709,7 +905,13 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
               </View>
             </View>
           ) : null}
-          {children}
+          <ScrollView
+            scrollEnabled={isDesktop}
+            showsVerticalScrollIndicator={false}
+            style={styles.dashboardContentScroll}
+          >
+            {children}
+          </ScrollView>
         </View>
       </View>
       {accountMenuOpen ? (
@@ -783,22 +985,22 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
                 trainer={isTrainer}
                 onPress={() => {
                   setAccountMenuOpen(false);
-                  navigation.navigate("Profile");
+                  navigation.navigate("Profile", { view: "my_profile" });
                 }}
                 styles={styles}
               />
               {isTrainer ? (
                 <OwnerAccountItem
-                  icon="settings-outline"
-                  label="Settings"
+                  icon="star-outline"
+                  label="My Ratings & Reviews"
                   trainer
                   onPress={() => {
                     setAccountMenuOpen(false);
-                    navigation.navigate("Profile");
+                    navigation.navigate("Profile", { view: "ratings" });
                   }}
                   styles={styles}
                 />
-              ) : (
+              ) : isGymOwner ? (
                 <>
                   <OwnerAccountItem
                     icon="settings-outline"
@@ -810,7 +1012,7 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
                     styles={styles}
                   />
                 </>
-              )}
+              ) : null}
               <OwnerAccountItem
                 icon="notifications-outline"
                 label="Notifications"
@@ -828,11 +1030,11 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
                   trainer
                   onPress={() => {
                     setAccountMenuOpen(false);
-                    navigation.navigate("Profile");
+                    navigation.navigate("Profile", { view: "security" });
                   }}
                   styles={styles}
                 />
-              ) : (
+              ) : isGymOwner ? (
                 <OwnerAccountItem
                   icon="shield-checkmark-outline"
                   label="Security"
@@ -844,7 +1046,7 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
                   }}
                   styles={styles}
                 />
-              )}
+              ) : null}
               {isTrainer ? (
                 <OwnerAccountItem
                   icon={isDark ? "sunny-outline" : "moon-outline"}
@@ -883,90 +1085,93 @@ export function GymOwnerSidebarView({ model }: { model: ReturnType<typeof useGym
   if (typeof model !== "object" || !("kind" in model)) return model;
   switch (model.kind) {
     case "view1": {
-      const { styles, colors, ownerNavItems, activeLabel, onNavigate, userCounts, onCollapse } = model.props;
+      const { styles, colors, ownerNavItems, workspaceSubtitle = "Gym Owner Workspace", showBadges = true, activeLabel, onNavigate, userCounts, memberInquiryCount, onCollapse } = model.props;
       return (
-        <View style={{ flex: 1, justifyContent: "space-between", minHeight: "100%" }}>
-          <View>
-            <View style={styles.ownerBrandRow}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 11 }}>
-                <AppLogo size={38} />
-                <View>
-                  <Text style={styles.ownerBrandName}>
-                    Pulse<Text style={{ color: "#E91E63" }}>Fit</Text>
-                  </Text>
-                  <Text style={styles.ownerBrandRole}>GYM OWNER PANEL</Text>
+        <View style={[styles.ownerSidebarContent, { flex: 1, minHeight: 0, height: "100%" }]}>
+          <View style={[styles.ownerBrandRow, { flexShrink: 0 }]}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 11 }}>
+              <AppLogo size={38} />
+              <View>
+                <Text style={styles.ownerBrandName}>
+                  Pulse<Text style={{ color: colors.primary }}>Fit</Text>
+                </Text>
+                <Text style={styles.ownerBrandRole}>{workspaceSubtitle}</Text>
+              </View>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Collapse navigation menu"
+              onPress={() => onCollapse?.()}
+              style={({ pressed }) => [pressed && styles.pressed, { padding: 4 }]}
+            >
+              <Ionicons name="chevron-back" size={16} color={colors.ink} />
+            </Pressable>
+          </View>
+
+          <ScrollView
+            style={[
+              { flex: 1, minHeight: 0 },
+              Platform.OS === "web" && ({ overflowY: "auto", overflowX: "hidden" } as any),
+            ]}
+            contentContainerStyle={{ paddingBottom: 12 }}
+            showsVerticalScrollIndicator
+          >
+            {[
+              { title: undefined, labels: ["Dashboard"] },
+              { title: "PEOPLE", labels: ["Members", "Trainers", "Staff", "Invitations", "Inquiries"] },
+              { title: "OPERATIONS", labels: ["Attendance", "Workouts", "Nutrition"] },
+              { title: "BUSINESS", labels: ["Payments", "Membership Plans", "Reports", "Ratings & Feedback"] },
+            ].map((section, sectionIndex) => {
+              const sectionItems = ownerNavItems.filter((item: any) => section.labels.includes(item.label));
+              if (sectionItems.length === 0) return null;
+              return (
+              <View key={section.title ?? "primary"}>
+                {sectionIndex > 1 ? <View style={styles.ownerNavDivider} /> : null}
+                <View style={styles.ownerNavSection}>
+                  {section.title ? <Text style={styles.ownerNavSectionTitle}>{section.title}</Text> : null}
+                  {sectionItems.map((item: any) => {
+                    const active =
+                      item.label === activeLabel ||
+                      (item.label === "Staff" && activeLabel === "Receptionists");
+                    const isHovered = hoveredItem === item.label;
+                    const badge = showBadges
+                      ? item.label === "Members"
+                        ? (userCounts?.member ?? 2)
+                        : item.label === "Trainers"
+                          ? (userCounts?.trainer ?? 1)
+                          : item.label === "Inquiries"
+                            ? memberInquiryCount
+                            : undefined
+                      : undefined;
+                    return <Pressable
+                      key={item.label}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      onHoverIn={() => setHoveredItem(item.label)}
+                      onHoverOut={() => setHoveredItem((prev) => prev === item.label ? null : prev)}
+                      onPress={() => item.route && onNavigate(item.route, item.label === "Dashboard" ? { screen: "Dashboard" } : item.params)}
+                      style={({ pressed }) => [styles.ownerNavItem, !active && isHovered && { backgroundColor: colors.surfaceMuted }, active && styles.ownerNavItemActive, pressed && styles.pressed]}
+                    >
+                      <Ionicons name={item.icon} size={20} color={active ? colors.primary : isHovered ? colors.ink : colors.textSecondary} />
+                      <Text style={[styles.ownerNavLabel, isHovered && !active && { color: colors.ink }, active && styles.ownerNavLabelActive]}>{item.label}</Text>
+                      {badge != null ? <View style={styles.ownerNavBadge}><Text style={styles.ownerNavBadgeText}>{badge}</Text></View> : null}
+                    </Pressable>;
+                  })}
                 </View>
               </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Hide navigation menu"
-                onPress={() => onCollapse?.()}
-                style={({ pressed }) => [pressed && styles.pressed, { padding: 4 }]}
-              >
-                <Ionicons name="chevron-back" size={16} color={colors.ink} />
-              </Pressable>
-            </View>
+              );
+            })}
+          </ScrollView>
 
-            <View style={styles.ownerNavList}>
-              {ownerNavItems.filter((item: any) => item.label !== "Messages").map((item: any) => {
-                const active = item.label === activeLabel;
-                const isHovered = hoveredItem === item.label;
-                const memberBadge = item.label === "Members" ? (userCounts?.member ?? 2) : undefined;
-                const trainerBadge = item.label === "Trainers" ? (userCounts?.trainer ?? 1) : undefined;
-                const badge = memberBadge ?? trainerBadge;
-
-                const rowContent = (
-                  <>
-                    <Ionicons
-                      name={item.icon}
-                      size={17}
-                      color={active ? "#FFFFFF" : isHovered ? colors.ink : colors.textSecondary}
-                    />
-                    <Text
-                      style={[
-                        styles.ownerNavLabel,
-                        isHovered && !active && { color: colors.ink },
-                        active && styles.ownerNavLabelActive,
-                      ]}
-                    >
-                      {item.label}
-                    </Text>
-                    {badge != null ? (
-                      <View style={[styles.ownerNavBadge, active && { backgroundColor: "rgba(0,0,0,0.22)" }]}>
-                        <Text style={[styles.ownerNavBadgeText, active && { color: "#FFFFFF" }]}>{badge}</Text>
-                      </View>
-                    ) : null}
-                  </>
-                );
-
-                return (
-                  <Pressable
-                    key={item.label}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    onHoverIn={() => setHoveredItem(item.label)}
-                    onHoverOut={() => setHoveredItem((prev) => (prev === item.label ? null : prev))}
-                    onPress={() =>
-                      item.route &&
-                      onNavigate(
-                        item.route,
-                        item.label === "Dashboard"
-                          ? { screen: "Dashboard" }
-                          : item.params,
-                      )
-                    }
-                    style={({ pressed }) => [
-                      styles.ownerNavItem,
-                      !active && isHovered && { backgroundColor: colors.surfaceMuted },
-                      active && styles.ownerNavItemActive,
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    {rowContent}
-                  </Pressable>
-                );
-              })}
-            </View>
+          <View style={{ flexShrink: 0 }}>
+            <View style={styles.ownerNavDivider} />
+            {ownerNavItems.filter((item: any) => item.label === "Account").map((item: any) => {
+              const active = item.label === activeLabel;
+              return <Pressable key={item.label} accessibilityRole="button" accessibilityState={{ selected: active }} onPress={() => item.route && onNavigate(item.route, item.params)} style={({ pressed }) => [styles.ownerNavItem, active && styles.ownerNavItemActive, pressed && styles.pressed]}>
+                <Ionicons name={item.icon} size={20} color={active ? colors.primary : colors.textSecondary} />
+                <Text style={[styles.ownerNavLabel, active && styles.ownerNavLabelActive]}>Account</Text>
+              </Pressable>;
+            })}
           </View>
         </View>
       );

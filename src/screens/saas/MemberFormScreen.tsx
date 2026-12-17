@@ -34,6 +34,7 @@ import { useAppTheme } from "../../theme/AppThemeProvider";
 import type { MemberUpdatePayload } from "../../types/saas";
 import { planDisplayName, trainerDisplayName } from "../../utils/displayNames";
 import { formatCurrency } from "../../utils/formatters";
+import { parseExplicitWorkoutGender } from "../../utils/genderWorkoutMedia";
 import {
   memberUpdateSchema,
   type MemberUpdateFormValues,
@@ -60,6 +61,7 @@ const defaultValues: MemberFormValues = {
   last_name: "",
   email: "",
   phone: "",
+  gender: null,
   status: "active",
   trainer_id: "",
   membership_plan_id: "",
@@ -70,7 +72,7 @@ const defaultValues: MemberFormValues = {
 export function useMemberFormScreenPresentation() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
-  const { colors } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const memberId = route.params?.memberId as string | undefined;
   const hasPermission = useAuthStore((state) => state.hasPermission);
@@ -188,11 +190,19 @@ export function useMemberFormScreenPresentation() {
         }
       }
 
+      const existingGender = parseExplicitWorkoutGender(
+        memberQuery.data.gender ??
+          (typeof memberQuery.data.extra_data?.gender === "string"
+            ? memberQuery.data.extra_data.gender
+            : null),
+      );
+
       reset({
         first_name: memberQuery.data.first_name,
         last_name: memberQuery.data.last_name,
         email: memberQuery.data.email ?? "",
         phone: memberQuery.data.phone ?? "",
+        gender: existingGender,
         status: memberQuery.data.status,
         trainer_id: memberQuery.data.trainer_id ?? "",
         membership_plan_id: memberQuery.data.membership_plan_id ?? "",
@@ -255,10 +265,15 @@ export function useMemberFormScreenPresentation() {
       return;
     }
 
+    const payload: MemberUpdatePayload = {
+      ...(parsed.data as MemberUpdatePayload),
+      ...(parsed.data.gender !== undefined ? { gender: parsed.data.gender } : {}),
+    };
+
     updateMember.mutate(
       {
         memberId,
-        payload: parsed.data as MemberUpdatePayload,
+        payload,
       },
       {
         onSuccess: (member) =>
@@ -285,6 +300,8 @@ export function useMemberFormScreenPresentation() {
       handleEndDateChange,
       updateMember,
       submit,
+      colors,
+      isDark,
     },
   };
 }

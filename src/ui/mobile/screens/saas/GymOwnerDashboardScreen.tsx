@@ -1,11 +1,13 @@
 import { InsightCarousel } from "../../components/InsightCarousel";
 import { WeekCalendar } from "../../components/WeekCalendar";
+import { AdaptiveGlassSurface } from "../../components/AdaptiveGlassSurface";
 import { Pressable } from "../../components/NativePressable";
 import { OwnerMobileDataContext, OwnerMobileOverview } from "../../components/OwnerMobileOverview";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PulseStat, pulseStyles } from "../../components/PulseReference";
 import { Ionicons } from "@expo/vector-icons";
 import { Image, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
 import { LinearGradient } from "expo-linear-gradient";
 import { DataState } from "../../components/DataState";
@@ -23,7 +25,7 @@ import { requestLogoutConfirmation } from "../../../../utils/logoutConfirmation"
 import { repdbExerciseLibrary } from "../../../../data/repdbExerciseLibrary";
 import { useAppTheme } from "../../../../theme/AppThemeProvider";
 import { useResponsiveLayout } from "../../hooks/useResponsiveLayout";
-import { controlMetrics } from "../../theme/theme";
+import { controlMetrics, getMobileGlassTokens } from "../../theme/theme";
 import { createReferenceDashboardStyles, referenceDashboardStyles } from "../../styles/screens/saas/GymOwnerDashboardScreen.styles";
 import type * as React from "react";
 import type { useGymOwnerDashboardScreenPresentation, useGymOwnerDashboardContentPresentation, useOwnerProfileMenuPresentation, useProfileMenuItemPresentation, useOwnerMetricPresentation, useDistributionRowPresentation, useSimpleChartPresentation, useStatusPanelPresentation, usePlansPanelPresentation, useRevenuePanelPresentation, useRecentMembersPanelPresentation } from "../../../../screens/saas/GymOwnerDashboardScreen";
@@ -57,15 +59,64 @@ export function GymOwnerDashboardScreenView({ model }: { model: ReturnType<typeo
 
 export function GymOwnerDashboardContentView({ model }: { model: ReturnType<typeof useGymOwnerDashboardContentPresentation> }): React.ReactNode {
   const [searchQuery, setSearchQuery] = useState("");
+  const reduceMotion = useReducedMotion();
+  const { isSmallPhone, isLargeFont, width } = useResponsiveLayout();
+  const isView1 = model != null && typeof model === "object" && "kind" in model && model.kind === "view1";
+  const viewProps = (isView1 ? model.props : {}) as any;
+  const colors = viewProps.colors;
+  const owner = viewProps.owner;
+  const isDark = colors?.background === "#000000";
+  const glass = useMemo(() => getMobileGlassTokens(isDark), [isDark]);
+  const s = useMemo(() => (colors ? createReferenceDashboardStyles(colors) : null), [colors]);
+  const myGymQuery = useMyGym(Boolean(isView1 && owner?.gym_id));
+  const gymSettings = (myGymQuery.data?.settings ?? {}) as Record<string, any>;
+  const rawGrace =
+    gymSettings?.payment_grace_ends_at ||
+    (myGymQuery.data as any)?.subscription?.current_period_ends_at ||
+    (owner as any)?.payment_grace_ends_at ||
+    (owner as any)?.subscription?.current_period_ends_at ||
+    (owner as any)?.settings?.payment_grace_ends_at;
+
+  let daysRemaining: number | null = null;
+  let isExpired = false;
+
+  if (rawGrace) {
+    const deadline = Date.parse(String(rawGrace));
+    if (Number.isFinite(deadline)) {
+      daysRemaining = Math.ceil((deadline - Date.now()) / 86400000);
+      if (daysRemaining <= 0) {
+        isExpired = true;
+      }
+    }
+  } else if (myGymQuery.data?.status === "suspended") {
+    isExpired = true;
+    daysRemaining = 0;
+  } else {
+    daysRemaining = null;
+  }
+
+  // ONLY show when expired or when <= 5 days remaining
+  const shouldShowNotice = isView1 && (isExpired || (daysRemaining !== null && daysRemaining <= 5));
+
+  const [showNoticeModal, setShowNoticeModal] = useState(false);
+  const hasAutoOpenedModal = useRef(false);
+
+  useEffect(() => {
+    if (shouldShowNotice && !hasAutoOpenedModal.current) {
+      hasAutoOpenedModal.current = true;
+      setShowNoticeModal(true);
+    }
+  }, [shouldShowNotice]);
+
   if (model == null) return null;
   if (typeof model !== "object" || !("kind" in model)) return model;
+  if (!s) return null;
   switch (model.kind) {
     case "view1": {
-      const { styles, displayName, setCalendarOpen, colors, formattedSelectedDate, navigation, owner, calendarOpen, ownerCalendarStyles, setCalendarMonth, calendarMonth, calendarWeekdays, calendarDays, selectedDate, setSelectedDate, OwnerMetric, activeMembers, stats, revenue, userCounts, SimpleChart, DistributionRow, workouts, pendingPayments, StatusPanel, statusCounts, PlansPanel, plans, planCounts, RevenuePanel, revenueValues, RecentMembersPanel, recent, attendance = [], exerciseGroupCounts, gymFeedbackQuery, OwnerProfileMenu, profileMenuOpen, logout, setProfileMenuOpen } = model.props;
+      const { styles, displayName, setCalendarOpen, formattedSelectedDate, navigation, calendarOpen, ownerCalendarStyles, setCalendarMonth, calendarMonth, calendarWeekdays, calendarDays, selectedDate, setSelectedDate, OwnerMetric, activeMembers, stats, revenue, userCounts, SimpleChart, DistributionRow, workouts, pendingPayments, StatusPanel, statusCounts, PlansPanel, plans, planCounts, RevenuePanel, revenueValues, RecentMembersPanel, recent, attendance = [], exerciseGroupCounts, gymFeedbackQuery, OwnerProfileMenu, profileMenuOpen, logout, setProfileMenuOpen } = model.props;
 
-      const { isSmallPhone, isLargeFont, width } = useResponsiveLayout();
-      const s = useMemo(() => createReferenceDashboardStyles(colors), [colors]);
-      const gymName = owner?.gym_name?.trim() || "ZD Fitness";
+      const gymName = owner?.gym_name?.trim() || "Your Gym";
+      const ownerBadgeInitials = initials(owner?.gym_name || owner?.full_name || "PF") || "PF";
       const displayActive = activeMembers ?? 0;
       const displayCheckins = stats?.checkins_today ?? 0;
       const displayRevenue = revenue ? formatCurrency(revenue) : "₹0";
@@ -98,11 +149,11 @@ export function GymOwnerDashboardContentView({ model }: { model: ReturnType<type
         return `Peak: ${displayH} ${period}`;
       })();
 
-      const totalUsers = userCounts.total ?? (displayActive + (userCounts.trainer ?? 0) + (userCounts.receptionist ?? 0) + (userCounts.sub_admin ?? 0));
+      const totalUsers = userCounts.total ?? (displayActive + (userCounts.trainer ?? 0) + (userCounts.receptionist ?? 0));
       const memberUsers = userCounts.member ?? displayActive;
       const trainerUsers = userCounts.trainer ?? (stats?.trainers ?? 0);
       const receptionUsers = userCounts.receptionist ?? 0;
-      const otherUsers = userCounts.sub_admin ?? 0;
+      const otherUsers = 0;
 
       const memberPct = totalUsers > 0 ? Math.round((memberUsers / totalUsers) * 100) : 0;
       const trainerPct = totalUsers > 0 ? Math.round((trainerUsers / totalUsers) * 100) : 0;
@@ -113,97 +164,68 @@ export function GymOwnerDashboardContentView({ model }: { model: ReturnType<type
         ? recent.filter((m: any) => m.membership_ends_at || m.status === "active").slice(0, 2)
         : [];
 
-      const myGymQuery = useMyGym(Boolean(owner?.gym_id));
-      const gymSettings = (myGymQuery.data?.settings ?? {}) as Record<string, any>;
-      const rawGrace =
-        gymSettings?.payment_grace_ends_at ||
-        (myGymQuery.data as any)?.subscription?.current_period_ends_at ||
-        (owner as any)?.payment_grace_ends_at ||
-        (owner as any)?.subscription?.current_period_ends_at ||
-        (owner as any)?.settings?.payment_grace_ends_at;
-
-      let daysRemaining: number | null = null;
-      let isExpired = false;
-
-      if (rawGrace) {
-        const deadline = Date.parse(String(rawGrace));
-        if (Number.isFinite(deadline)) {
-          daysRemaining = Math.ceil((deadline - Date.now()) / 86400000);
-          if (daysRemaining <= 0) {
-            isExpired = true;
-          }
-        }
-      } else if (myGymQuery.data?.status === "suspended") {
-        isExpired = true;
-        daysRemaining = 0;
-      } else {
-        daysRemaining = null;
-      }
-
-      // ONLY show when expired or when <= 5 days remaining
-      const shouldShowNotice = isExpired || (daysRemaining !== null && daysRemaining <= 5);
-
-      const [showNoticeModal, setShowNoticeModal] = useState(false);
-      const hasAutoOpenedModal = useRef(false);
-
-      useEffect(() => {
-        if (shouldShowNotice && !hasAutoOpenedModal.current) {
-          hasAutoOpenedModal.current = true;
-          setShowNoticeModal(true);
-        }
-      }, [shouldShowNotice]);
-
       return (
         <PulseDashboardLayout activeLabel="Dashboard" roleLabel="Gym Owner" hideDefaultHeader={true} contentStyle={{ paddingBottom: 140 }}>
-          {/* Top Header / Action Row: Real PulseFit Logo, Search bar with ⌘K, Notifications button, Orange ZF avatar with green dot */}
+          {/* Top Header / Action Row: Floating Liquid Glass Toolbar */}
           <View style={[s.topActionRow, isSmallPhone && { paddingHorizontal: 12, gap: 6 }]}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Open profile"
-              onPress={() => setProfileMenuOpen?.(true)}
-              style={[s.pinkAvatarButton, isSmallPhone && { width: 36, height: 36, borderRadius: 18 }]}
-            >
-              <Image
-                source={require("../../../../../assets/images/pulsefit-logo.png")}
-                style={isSmallPhone ? { width: 22, height: 22 } : s.headerLogoImage}
-                resizeMode="contain"
-              />
-            </Pressable>
+            <AdaptiveGlassSurface variant="tinted" shape="circle" interactive>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Open profile"
+                onPress={() => setProfileMenuOpen?.(true)}
+                style={[s.pinkAvatarButton, { backgroundColor: "transparent", borderWidth: 0 }, isSmallPhone && { width: 40, height: 40, borderRadius: 20 }]}
+              >
+                <Image
+                  source={require("../../../../../assets/images/pulsefit-logo.png")}
+                  style={isSmallPhone ? { width: 22, height: 22 } : s.headerLogoImage}
+                  resizeMode="contain"
+                />
+              </Pressable>
+            </AdaptiveGlassSurface>
 
-            <View style={[s.searchBar, isSmallPhone && { paddingHorizontal: 8, height: 38 }]}>
-              <Ionicons name="search-outline" size={isSmallPhone ? 15 : 17} color={colors.textSecondary} />
-              <TextInput
-                accessibilityLabel="Search members..."
-                style={[s.searchInput, isSmallPhone && { fontSize: 12 }]}
-                placeholder={isSmallPhone ? "Search..." : "Search members..."}
-                placeholderTextColor={colors.textPlaceholder}
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-              />
-              {width >= 410 && !isLargeFont ? (
-                <View style={s.cmdBadge}>
-                  <Text style={s.cmdBadgeText}>⌘K</Text>
-                </View>
-              ) : null}
-            </View>
+            <AdaptiveGlassSurface variant="regular" shape="capsule" interactive style={{ flex: 1 }}>
+              <View style={[s.searchBar, { backgroundColor: "transparent", borderWidth: 0 }, isSmallPhone && { paddingHorizontal: 10, height: 40 }]}>
+                <Ionicons name="search-outline" size={isSmallPhone ? 15 : 17} color={glass.textSecondary} />
+                <TextInput
+                  accessibilityLabel="Search members..."
+                  style={[s.searchInput, isSmallPhone && { fontSize: 13 }]}
+                  placeholder={isSmallPhone ? "Search..." : "Search members..."}
+                  placeholderTextColor={glass.textTertiary}
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                />
+                {searchQuery ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear search"
+                    onPress={() => setSearchQuery("")}
+                    style={{ minWidth: 32, minHeight: 32, alignItems: "center", justifyContent: "center" }}
+                  >
+                    <Ionicons name="close-circle" size={16} color={glass.textSecondary} />
+                  </Pressable>
+                ) : null}
+              </View>
+            </AdaptiveGlassSurface>
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Open notifications"
-              onPress={() => navigation.navigate("Notifications")}
-              style={[s.qrCircleButton, isSmallPhone && { width: 36, height: 36, borderRadius: 18 }]}
-            >
-              <Ionicons name="notifications-outline" size={isSmallPhone ? 18 : 20} color={colors.ink} />
-            </Pressable>
+            <AdaptiveGlassSurface variant="regular" shape="circle" interactive>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Open notifications"
+                onPress={() => navigation.navigate("Notifications")}
+                style={[s.qrCircleButton, { backgroundColor: "transparent", borderWidth: 0 }, isSmallPhone && { width: 40, height: 40, borderRadius: 20 }]}
+              >
+                <Ionicons name="notifications-outline" size={isSmallPhone ? 18 : 20} color={colors.ink} />
+              </Pressable>
+            </AdaptiveGlassSurface>
 
             <View style={s.orangeAvatarContainer}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Open gym details"
-                onPress={() => setProfileMenuOpen?.(true)}
-                style={[s.orangeAvatarButton, isSmallPhone && { width: 36, height: 36, borderRadius: 18 }]}
+                accessibilityLabel="Open my account"
+                onPress={() => navigation.navigate("Profile", { view: "hub" })}
+                style={[s.orangeAvatarButton, isSmallPhone && { width: 40, height: 40, borderRadius: 20 }]}
               >
-                <Text style={[s.orangeAvatarText, isSmallPhone && { fontSize: 12 }]}>ZF</Text>
+                <Text style={[s.orangeAvatarText, isSmallPhone && { fontSize: 12 }]}>{ownerBadgeInitials}</Text>
               </Pressable>
               <View style={s.avatarOnlineDot} />
             </View>
@@ -343,7 +365,7 @@ export function GymOwnerDashboardContentView({ model }: { model: ReturnType<type
                   <View style={[s.segmentBlue, { flex: Math.max(1, otherPct) }]} />
                 </>
               ) : (
-                <View style={{ flex: 1, backgroundColor: "rgba(255, 255, 255, 0.12)", borderRadius: 4 }} />
+                <View style={{ flex: 1, backgroundColor: glass.trackBg, borderRadius: 4 }} />
               )}
             </View>
 
@@ -616,12 +638,12 @@ export function GymOwnerDashboardContentView({ model }: { model: ReturnType<type
               <Ionicons name="star" size={18} color="#E91E63" />
             </View>
             <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, marginTop: 10 }}>
-              <Text style={{ color: "#FFFFFF", fontSize: 32, fontWeight: "800" }}>
+              <Text style={{ color: colors.ink, fontSize: 32, fontWeight: "700", fontVariant: ["tabular-nums"] }}>
                 {gymFeedbackQuery?.data?.average_rating !== undefined && gymFeedbackQuery.data.average_rating !== null
                   ? gymFeedbackQuery.data.average_rating.toFixed(1)
                   : "0.0"}
               </Text>
-              <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
+              <Text style={{ color: glass.textSecondary, fontSize: 13 }}>
                 out of 5 · {gymFeedbackQuery?.data?.total_reviews ?? 0} reviews
               </Text>
             </View>
@@ -631,7 +653,7 @@ export function GymOwnerDashboardContentView({ model }: { model: ReturnType<type
           <Modal
             visible={showNoticeModal}
             transparent
-            animationType="fade"
+            animationType={reduceMotion ? "none" : "fade"}
             onRequestClose={() => setShowNoticeModal(false)}
           >
             <View style={s.noticeModalBackdrop}>
@@ -721,6 +743,7 @@ export function GymOwnerDashboardContentView({ model }: { model: ReturnType<type
 }
 
 export function OwnerProfileMenuView({ model }: { model: ReturnType<typeof useOwnerProfileMenuPresentation> }): React.ReactNode {
+  const reduceMotion = useReducedMotion();
   if (model == null) return null;
   if (typeof model !== "object" || !("kind" in model)) return model;
   switch (model.kind) {
@@ -730,12 +753,19 @@ export function OwnerProfileMenuView({ model }: { model: ReturnType<typeof useOw
     <Modal
       visible={visible}
       transparent
-      animationType="fade"
+      animationType={reduceMotion ? "none" : "fade"}
       onRequestClose={onClose}
     >
       <Pressable accessibilityRole="button" style={ownerProfileStyles.backdrop} onPress={onClose}>
+        <AdaptiveGlassSurface
+          variant="regular"
+          shape="rounded"
+          cornerRadius={22}
+          elevated
+          style={[ownerProfileStyles.menu, { backgroundColor: "transparent", borderWidth: 0 }]}
+        >
         <Pressable accessibilityRole="button"
-          style={ownerProfileStyles.menu}
+          style={{ width: "100%" }}
           onPress={(event) => event.stopPropagation()}
          accessible={false} importantForAccessibility="no">
           <View style={ownerProfileStyles.identity}>
@@ -791,6 +821,7 @@ export function OwnerProfileMenuView({ model }: { model: ReturnType<typeof useOw
             }}
           />
         </Pressable>
+        </AdaptiveGlassSurface>
       </Pressable>
     </Modal>
   ));
@@ -879,7 +910,7 @@ export function SimpleChartView({ model }: { model: ReturnType<typeof useSimpleC
       <View style={styles.chartRangeWrap}>
         <Pressable accessibilityRole="button" style={styles.chartRangeButton} onPress={() => setOpen((current) => !current)}>
           <Text style={styles.smallText}>{range} {range === 1 ? "Day" : "Days"}</Text>
-          <Ionicons name={open ? "chevron-up" : "chevron-down"} size={13} color={styles.smallText?.color || "#8E8E93"} />
+          <Ionicons name={open ? "chevron-up" : "chevron-down"} size={13} color={styles.smallText?.color || "#E91E63"} />
         </Pressable>
         {open ? <View style={styles.chartRangeMenu}>{[1, 2, 3, 5, 7].map((option) => <Pressable accessibilityRole="button" key={option} style={styles.chartRangeOption} onPress={() => { setRange(option); setOpen(false); }}><Text style={[styles.smallText, option === range && styles.chartRangeSelected]}>{option} {option === 1 ? "Day" : "Days"}</Text></Pressable>)}</View> : null}
       </View>

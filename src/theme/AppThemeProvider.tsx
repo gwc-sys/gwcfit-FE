@@ -8,6 +8,7 @@ import { useAuthStore } from "../store/useAuthStore";
 import { useMyGym } from "../hooks/useOperations";
 import { getThemeColors } from "./theme";
 import type { AppColorScheme, AppThemeMode } from "./theme";
+import { resolveThemeUserKey, subscribeThemeStorageSync } from "./themeStorage";
 
 type AppThemeContextValue = {
   colorScheme: AppColorScheme;
@@ -38,11 +39,22 @@ export function AppThemeProvider({ children }: AppThemeProviderProps) {
   const themeMode = useFitnessStore((state) => state.themeMode);
   const setThemeMode = useFitnessStore((state) => state.setThemeMode);
   const setDarkMode = useFitnessStore((state) => state.setDarkMode);
+  const hydrateThemeForUser = useFitnessStore((state) => state.hydrateThemeForUser);
+  const applyExternalThemeMode = useFitnessStore((state) => state.applyExternalThemeMode);
+  const themeUserKey = resolveThemeUserKey(user);
   const systemColorScheme: AppColorScheme = deviceColorScheme === "dark" ? "dark" : "light";
   const colorScheme: AppColorScheme = themeMode === "system" ? systemColorScheme : themeMode;
   const themeColors = getThemeColors(colorScheme);
   const isDark = colorScheme === "dark";
   const statusBarStyle: AppThemeContextValue["statusBarStyle"] = isDark ? "light" : "dark";
+
+  useEffect(() => {
+    hydrateThemeForUser(themeUserKey);
+  }, [hydrateThemeForUser, themeUserKey]);
+
+  useEffect(() => {
+    return subscribeThemeStorageSync(themeUserKey, applyExternalThemeMode);
+  }, [themeUserKey, applyExternalThemeMode]);
 
   const setColorScheme = useCallback(
     (nextColorScheme: AppColorScheme) => {
@@ -58,13 +70,58 @@ export function AppThemeProvider({ children }: AppThemeProviderProps) {
   useEffect(() => {
     void SystemUI.setBackgroundColorAsync(themeColors.background);
     if (Platform.OS === "web" && typeof document !== "undefined") {
-      document.documentElement.setAttribute("data-theme", colorScheme);
-      document.documentElement.style.colorScheme = colorScheme;
-      document.documentElement.style.backgroundColor = themeColors.background;
+      const root = document.documentElement;
+      root.setAttribute("data-theme", colorScheme);
+      root.style.colorScheme = colorScheme;
+      root.style.backgroundColor = themeColors.background;
+      root.style.setProperty("--pf-bg", themeColors.background);
+      root.style.setProperty("--pf-surface", themeColors.surface);
+      root.style.setProperty("--pf-surface-elevated", themeColors.surfaceElevated);
+      root.style.setProperty("--pf-ink", themeColors.ink);
+      root.style.setProperty("--pf-text-secondary", themeColors.textSecondary);
+      root.style.setProperty("--pf-border", themeColors.border);
+      root.style.setProperty("--pf-accent", themeColors.primary);
+      root.style.setProperty("--pf-link", themeColors.link);
+      root.style.setProperty("--pf-success", themeColors.success);
+      root.style.setProperty("--pf-danger", themeColors.danger);
       document.body.style.backgroundColor = themeColors.background;
       document.body.style.color = themeColors.ink;
+
+      const styleId = "pulsefit-universal-theme";
+      let styleEl = document.getElementById(styleId) as HTMLStyleElement | null;
+      if (!styleEl && document.head) {
+        styleEl = document.createElement("style");
+        styleEl.id = styleId;
+        document.head.appendChild(styleEl);
+      }
+      if (styleEl) {
+        const scrollThumb = isDark ? "rgba(255,255,255,0.22)" : "rgba(0,0,0,0.22)";
+        const scrollTrack = themeColors.background;
+        styleEl.textContent = `
+          html[data-theme="${colorScheme}"],
+          html[data-theme="${colorScheme}"] body,
+          html[data-theme="${colorScheme}"] #root {
+            background-color: ${themeColors.background};
+            color: ${themeColors.ink};
+            color-scheme: ${colorScheme};
+          }
+          html[data-theme="${colorScheme}"] input,
+          html[data-theme="${colorScheme}"] textarea,
+          html[data-theme="${colorScheme}"] select,
+          html[data-theme="${colorScheme}"] option {
+            color-scheme: ${colorScheme};
+          }
+          html[data-theme="${colorScheme}"] ::-webkit-scrollbar-track {
+            background: ${scrollTrack};
+          }
+          html[data-theme="${colorScheme}"] ::-webkit-scrollbar-thumb {
+            background: ${scrollThumb};
+            border-radius: 999px;
+          }
+        `;
+      }
     }
-  }, [themeColors.background, themeColors.ink, colorScheme]);
+  }, [themeColors, colorScheme, isDark]);
 
   const value = useMemo(
     () => ({

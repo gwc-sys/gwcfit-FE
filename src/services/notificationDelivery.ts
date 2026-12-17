@@ -65,8 +65,11 @@ export function useNotificationDelivery(navigation: any, userId: string | undefi
     queryKey: ["notifications", "all", userId, gymId, role],
     queryFn: ({ signal }) => notificationsApi.list(false, signal),
     enabled: Boolean(userId),
+    staleTime: 60_000,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
     refetchInterval: 60000,
-    refetchIntervalInBackground: true,
+    refetchIntervalInBackground: false,
     retry: false,
   });
 

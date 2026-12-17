@@ -1,96 +1,1047 @@
-import { controlMetrics } from "../../../theme/theme";
+import { controlMetrics, darkThemeColors } from "../../../theme/theme";
+import type { ThemeColors } from "../../../theme/theme";
 import { adaptPageStyles } from "../../adaptPageStyles";
 import { StyleSheet } from "react-native";
 
-export const s = adaptPageStyles(StyleSheet.create({
-  screen:{gap:18,padding:18,paddingBottom:38,backgroundColor:"#000000"},center:{flex:1,alignItems:"center",justifyContent:"center",gap:12,backgroundColor:"#000000"},topbar:{flexDirection:"row",alignItems:"center",flexWrap:"wrap",gap:14},topButton:{ height: undefined, minWidth:104, flexDirection:"row", alignItems:"center", justifyContent:"center", gap:9, borderWidth:1, borderColor:"#007AFF", borderRadius:12, paddingHorizontal:16, backgroundColor:"#1C1C1E", minHeight: 50 },heading:{flex:1,minWidth:250},eyebrow:{
-      color:"#E91E63",
-      fontSize:11,
-      fontWeight: "700",
-      letterSpacing:1.1
-    },title:{
-      color:"#FFFFFF",
-      fontSize:22,
-      lineHeight:29,
-      fontWeight: "700"
-    },muted:{color:"#007AFF",fontSize:12},buttonText:{
-      color:"#FFFFFF",
-      fontSize:12,
-      fontWeight: "700"
-    },timer:{height:50,minWidth:118,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:9,borderWidth:1,borderColor:"#007AFF",borderRadius:12,backgroundColor:"#1C1C1E"},timerText:{
-      color:"#FFFFFF",
-      fontSize:18,
-      fontWeight: "700",
-      fontVariant:["tabular-nums"]
-    },
-  layout:{flexDirection:"row",alignItems:"flex-start",gap:18},stacked:{flexDirection:"column"},main:{flex:1,minWidth:0,gap:18},rail:{width:365,gap:16},railStack:{width:"100%",flexDirection:"row",flexWrap:"wrap"},analysisCard:{gap:13,borderWidth:1,borderColor:"#007AFF",borderRadius:15,padding:9,backgroundColor:"#1C1C1E"},cardHead:{minHeight:38,flexDirection:"row",alignItems:"center",gap:12,paddingHorizontal:10},analysisTitle:{
-      color:"#E91E63",
-      fontSize:13,
-      fontWeight: "700"
-    },live:{borderWidth:1,borderColor:"rgba(52, 199, 89,.35)",borderRadius:99,paddingHorizontal:11,paddingVertical:4,backgroundColor:"rgba(52, 199, 89,.12)"},liveText:{
-      color:"#34C759",
-      fontSize:9,
-      fontWeight: "700"
-    },
-  stage:{position:"relative",minHeight:510,overflow:"hidden",borderRadius:13,backgroundColor:"#007AFF"},camera:{width:"100%",height:510},shade:{position:"absolute",top:0,right:0,bottom:0,left:0,backgroundColor:"rgba(0, 0, 0,.15)"},skeleton:{position:"absolute",top:0,right:0,bottom:0,left:0,pointerEvents:"none"},reps:{position:"absolute",left:12,top:12,width:128,borderWidth:1,borderColor:"#007AFF",borderRadius:11,padding:14,backgroundColor:"rgba(0, 0, 0,.9)"},rom:{position:"absolute",right:12,top:12,width:126,alignItems:"center",borderWidth:1,borderColor:"#007AFF",borderRadius:11,padding:12,backgroundColor:"rgba(0, 0, 0,.9)"},smallLabel:{color:"#007AFF",fontSize:10,fontWeight:"800"},bigValue:{
-      color:"#FFFFFF",
-      fontSize:27,
-      fontWeight: "700"
-    },target:{color:"#007AFF",fontSize:21},good:{
-      color:"#34C759",
-      fontSize:10,
-      fontWeight: "700"
-    },angleList:{position:"absolute",right:12,top:126,width:130,gap:5},angle:{borderWidth:1,borderColor:"#007AFF",borderRadius:9,paddingHorizontal:11,paddingVertical:8,backgroundColor:"rgba(0, 0, 0,.9)"},angleLabel:{color:"#FFFFFF",fontSize:10},angleLine:{flexDirection:"row",alignItems:"center",justifyContent:"space-between"},angleValue:{
-      color:"#FFFFFF",
-      fontSize:17,
-      fontWeight: "700"
-    },angleStatus:{color:"#34C759",fontSize:9,fontWeight:"800"},warning:{color:"#E91E63"},
-  feedback:{position:"absolute",left:12,bottom:12,maxWidth:290,minHeight:78,flexDirection:"row",gap:10,borderWidth:1,borderColor:"#007AFF",borderRadius:10,padding:13,backgroundColor:"rgba(0, 0, 0,.9)"},feedbackTitle:{
-      color:"#34C759",
-      fontSize:13,
-      fontWeight: "700"
-    },feedbackText:{maxWidth:235,color:"#FFFFFF",fontSize:11,lineHeight:17},startCamera:{position:"absolute",left:"50%",top:"50%",minHeight:48,flexDirection:"row",alignItems:"center",gap:9,borderRadius:24,paddingHorizontal:19,transform:[{translateX:-90},{translateY:-24}],backgroundColor:"#E91E63"},controls:{position:"absolute",left:"50%",bottom:17,flexDirection:"row",alignItems:"center",gap:20,borderRadius:36,paddingHorizontal:18,paddingVertical:8,transform:[{translateX:-108}],backgroundColor:"rgba(0, 0, 0,.84)"},round:{ width: controlMetrics.minimumTouchSize, height: controlMetrics.minimumTouchSize, alignItems:"center", justifyContent:"center", borderRadius:23 },record:{width:53,height:53,alignItems:"center",justifyContent:"center",borderRadius:27,backgroundColor:"#E91E63"},switch:{ position:"absolute", right:12, bottom:12, minHeight: controlMetrics.minimumTouchSize, flexDirection:"row", alignItems:"center", gap:8, borderWidth:1, borderColor:"#F2F2F7", borderRadius:10, paddingHorizontal:14, backgroundColor:"rgba(0, 0, 0,.86)" },
-  overlay:{position:"absolute",top:0,right:0,bottom:0,left:0,zIndex:20,alignItems:"center",justifyContent:"center",gap:9,backgroundColor:"rgba(0, 0, 0,.91)"},overlayTitle:{
-      color:"#FFFFFF",
-      fontSize:21,
-      fontWeight: "700"
-    },restLabel:{
-      color:"#E91E63",
-      fontSize:11,
-      fontWeight: "700",
-      letterSpacing:2
-    },restTime:{
-      color:"#FFFFFF",
-      fontSize:58,
-      fontWeight: "700"
-    },phases:{minHeight:76,flexDirection:"row",alignItems:"center",borderWidth:1,borderColor:"#007AFF",borderRadius:12,padding:10,backgroundColor:"#1C1C1E"},phase:{flex:1,flexDirection:"row",alignItems:"center",gap:9},phaseNumber:{width:32,height:32,alignItems:"center",justifyContent:"center",borderRadius:16,backgroundColor:"#1C1C1E"},phaseActive:{backgroundColor:"#E91E63"},phaseNumberText:{
-      color:"#FFFFFF",
-      fontSize:11,
-      fontWeight: "700"
-    },phaseLabel:{color:"#FFFFFF",fontSize:11,fontWeight:"800"},phaseStatus:{color:"#F2F2F7",fontSize:10},arrow:{marginLeft:"auto",marginRight:7},setRow:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:12,paddingHorizontal:8,paddingBottom:7},exerciseName:{
-      color:"#FFFFFF",
-      fontSize:14,
-      fontWeight: "700"
-    },exerciseMeta:{color:"#F2F2F7",fontSize:10},complete:{ minHeight: controlMetrics.minimumTouchSize, flexDirection:"row", alignItems:"center", justifyContent:"center", gap:8, borderRadius:9, paddingHorizontal:17, backgroundColor:"#E91E63" },disabled:{opacity:.35},
-  metrics:{flexDirection:"row",flexWrap:"wrap",gap:12},metric:{minHeight:164,flex:1,minWidth:135,alignItems:"center",justifyContent:"center",gap:9,borderWidth:1,borderColor:"#007AFF",borderRadius:13,padding:13,backgroundColor:"#000000"},metricLabel:{color:"#FFFFFF",fontSize:13,fontWeight:"800"},ring:{width:92,height:92,alignItems:"center",justifyContent:"center",borderWidth:7,borderColor:"#34C759",borderRadius:46},metricValue:{
-      color:"#FFFFFF",
-      fontSize:29,
-      fontWeight: "700"
-    },metricSub:{
-      color:"#34C759",
-      fontSize:10,
-      fontWeight: "700"
-    },warningValue:{color:"#E91E63"},sideCard:{flexGrow:1,gap:12,borderWidth:1,borderColor:"#007AFF",borderRadius:14,padding:17,backgroundColor:"#000000"},sideHead:{flexDirection:"row",alignItems:"center",justifyContent:"space-between"},sideTitle:{
-      color:"#FFFFFF",
-      fontSize:15,
-      fontWeight: "700"
-    },queueProgress:{
-      color:"#E91E63",
-      fontSize:10,
-      fontWeight: "700"
-    },queue:{gap:5},queueItem:{minHeight:59,flexDirection:"row",alignItems:"center",gap:9,borderRadius:10,paddingHorizontal:8},queueActive:{backgroundColor:"#E91E63"},queueNumber:{width:29,height:29,alignItems:"center",justifyContent:"center",borderRadius:15,backgroundColor:"#007AFF"},queueNumberText:{
-      color:"#FFFFFF",
-      fontSize:11,
-      fontWeight: "700"
-    },queueImage:{width:48,height:43},queueCopy:{flex:1,minWidth:0},queueName:{color:"#FFFFFF",fontSize:12,fontWeight:"700"},queueMeta:{color:"#007AFF",fontSize:10},play:{width:32,height:32,alignItems:"center",justifyContent:"center",borderRadius:16,backgroundColor:"#E91E63"},viewAll:{minHeight:38,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:8},listRow:{flexDirection:"row",alignItems:"flex-start",gap:9},listText:{flex:1,color:"#007AFF",fontSize:11,lineHeight:17},error:{color:"#E91E63",fontSize:12,textAlign:"center"}
-}));
+export const createStyles = (colors: ThemeColors) => {
+  const isDark = colors.background === "#000000";
+  const cardShadow = isDark
+    ? {}
+    : {
+        shadowColor: "#000000",
+        shadowOffset: { width: 0, height: 3 },
+        shadowOpacity: 0.05,
+        shadowRadius: 10,
+        elevation: 2,
+      };
+
+  return adaptPageStyles(
+    StyleSheet.create({
+      screen: {
+        gap: 14,
+        paddingHorizontal: 16,
+        paddingTop: 10,
+        paddingBottom: 96,
+        backgroundColor: colors.background,
+      },
+      center: {
+        flex: 1,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 12,
+        paddingHorizontal: 24,
+        backgroundColor: colors.background,
+      },
+
+      // Single-row compact top bar (Back • Timer • Pause/Resume)
+      topbar: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 8,
+      },
+      topButton: {
+        minHeight: controlMetrics.minimumTouchSize,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 5,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: colors.border,
+        borderRadius: 999,
+        paddingHorizontal: 14,
+        backgroundColor: colors.surface,
+      },
+      topButtonResume: {
+        backgroundColor: "#34C759",
+        borderColor: "#34C759",
+      },
+      topButtonText: {
+        color: colors.ink,
+        fontSize: 13.5,
+        fontWeight: "700",
+      },
+      topButtonTextResume: {
+        color: "#FFFFFF",
+      },
+      timer: {
+        minHeight: controlMetrics.minimumTouchSize,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 7,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: colors.border,
+        borderRadius: 999,
+        paddingHorizontal: 14,
+        backgroundColor: colors.surface,
+      },
+      timerDot: {
+        width: 7,
+        height: 7,
+        borderRadius: 3.5,
+        backgroundColor: "#34C759",
+      },
+      timerDotPaused: {
+        backgroundColor: "#E91E63",
+      },
+      timerText: {
+        color: colors.ink,
+        fontSize: 16,
+        fontWeight: "700",
+        fontVariant: ["tabular-nums"],
+      },
+
+      // Workout title + overall session progress strip
+      sessionHeader: {
+        gap: 6,
+        paddingHorizontal: 2,
+      },
+      sessionHeaderTop: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 8,
+      },
+      eyebrow: {
+        color: "#E91E63",
+        fontSize: 11,
+        fontWeight: "700",
+        letterSpacing: 0.9,
+      },
+      exerciseStepPill: {
+        backgroundColor: colors.surface,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: colors.border,
+        borderRadius: 999,
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+      },
+      exerciseStepPillText: {
+        color: colors.textSecondary,
+        fontSize: 11.5,
+        fontWeight: "700",
+        fontVariant: ["tabular-nums"],
+      },
+      sessionTitleRow: {
+        flexDirection: "row",
+        alignItems: "baseline",
+        justifyContent: "space-between",
+        gap: 10,
+      },
+      title: {
+        color: colors.ink,
+        fontSize: 22,
+        lineHeight: 28,
+        fontWeight: "800",
+        letterSpacing: -0.4,
+        flex: 1,
+      },
+      sessionSetsText: {
+        color: colors.textSecondary,
+        fontSize: 12.5,
+        fontWeight: "600",
+        fontVariant: ["tabular-nums"],
+      },
+      sessionProgressTrack: {
+        height: 5,
+        borderRadius: 999,
+        backgroundColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(0, 0, 0, 0.08)",
+        overflow: "hidden",
+      },
+      sessionProgressFill: {
+        height: "100%",
+        borderRadius: 999,
+        backgroundColor: "#E91E63",
+      },
+      muted: {
+        color: colors.textSecondary,
+        fontSize: 13,
+        lineHeight: 18,
+      },
+
+      // Interactive Paused & Rest State Banners (never traps user behind a dead black box)
+      pausedBanner: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 12,
+        backgroundColor: colors.surface,
+        borderWidth: 1,
+        borderColor: "rgba(233, 30, 99, 0.35)",
+        borderRadius: 18,
+        padding: 14,
+        ...cardShadow,
+      },
+      pausedBannerLeft: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+        minWidth: 0,
+      },
+      pausedIconWrap: {
+        width: 38,
+        height: 38,
+        borderRadius: 19,
+        backgroundColor: "rgba(233, 30, 99, 0.14)",
+        alignItems: "center",
+        justifyContent: "center",
+      },
+      pausedTitle: {
+        color: colors.ink,
+        fontSize: 15,
+        fontWeight: "700",
+      },
+      pausedSub: {
+        color: colors.textSecondary,
+        fontSize: 12,
+        marginTop: 1,
+      },
+      resumePillBtn: {
+        minHeight: controlMetrics.minimumTouchSize,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 6,
+        backgroundColor: "#34C759",
+        borderRadius: 999,
+        paddingHorizontal: 16,
+      },
+      resumePillText: {
+        color: "#FFFFFF",
+        fontSize: 13.5,
+        fontWeight: "700",
+      },
+
+      restCard: {
+        backgroundColor: colors.surface,
+        borderWidth: 1,
+        borderColor: "rgba(0, 122, 255, 0.35)",
+        borderRadius: 20,
+        padding: 16,
+        gap: 12,
+        ...cardShadow,
+      },
+      restHeaderRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 8,
+      },
+      restBadge: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        backgroundColor: "rgba(0, 122, 255, 0.12)",
+        borderRadius: 999,
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+      },
+      restLabel: {
+        color: "#007AFF",
+        fontSize: 11,
+        fontWeight: "700",
+        letterSpacing: 0.7,
+      },
+      restNextText: {
+        color: colors.textSecondary,
+        fontSize: 12.5,
+        fontWeight: "600",
+        flexShrink: 1,
+        textAlign: "right",
+      },
+      restBodyRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 12,
+      },
+      restTime: {
+        color: colors.ink,
+        fontSize: 40,
+        fontWeight: "800",
+        letterSpacing: -1,
+        fontVariant: ["tabular-nums"],
+      },
+      restActionsRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+      },
+      restAddBtn: {
+        minHeight: controlMetrics.minimumTouchSize,
+        paddingHorizontal: 14,
+        borderRadius: 12,
+        backgroundColor: colors.surfaceElevated,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: colors.border,
+        alignItems: "center",
+        justifyContent: "center",
+      },
+      restAddBtnText: {
+        color: colors.ink,
+        fontSize: 13.5,
+        fontWeight: "700",
+      },
+      restSkipBtn: {
+        minHeight: controlMetrics.minimumTouchSize,
+        paddingHorizontal: 16,
+        borderRadius: 12,
+        backgroundColor: "#007AFF",
+        alignItems: "center",
+        justifyContent: "center",
+      },
+      restSkipBtnText: {
+        color: "#FFFFFF",
+        fontSize: 13.5,
+        fontWeight: "700",
+      },
+
+      // Main layout & Hero Current Exercise Card
+      layout: {
+        gap: 14,
+      },
+      stacked: {
+        flexDirection: "column",
+      },
+      main: {
+        gap: 14,
+      },
+      exerciseCard: {
+        backgroundColor: colors.surface,
+        borderRadius: 22,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: colors.border,
+        padding: 16,
+        gap: 14,
+        ...cardShadow,
+      },
+      exerciseHeaderRow: {
+        flexDirection: "row",
+        alignItems: "flex-start",
+        justifyContent: "space-between",
+        gap: 10,
+      },
+      exerciseHeaderLeft: {
+        flex: 1,
+        minWidth: 0,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 11,
+      },
+      exerciseIndexPill: {
+        width: 38,
+        height: 38,
+        borderRadius: 12,
+        backgroundColor: "rgba(233, 30, 99, 0.12)",
+        borderWidth: 1,
+        borderColor: "rgba(233, 30, 99, 0.28)",
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+      },
+      exerciseIndexPillText: {
+        color: "#E91E63",
+        fontSize: 14,
+        fontWeight: "800",
+        fontVariant: ["tabular-nums"],
+      },
+      exerciseHeaderCopy: {
+        flex: 1,
+        minWidth: 0,
+        gap: 2,
+      },
+      exerciseName: {
+        color: colors.ink,
+        fontSize: 18,
+        lineHeight: 23,
+        fontWeight: "700",
+        letterSpacing: -0.3,
+      },
+      exerciseMeta: {
+        color: colors.textSecondary,
+        fontSize: 12.5,
+        fontWeight: "500",
+      },
+      cameraToggleBtn: {
+        minHeight: controlMetrics.minimumTouchSize,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 5,
+        borderRadius: 999,
+        paddingHorizontal: 12,
+        backgroundColor: "rgba(233, 30, 99, 0.12)",
+        borderWidth: 1,
+        borderColor: "rgba(233, 30, 99, 0.28)",
+        flexShrink: 0,
+      },
+      cameraToggleBtnActive: {
+        backgroundColor: "#E91E63",
+        borderColor: "#E91E63",
+      },
+      cameraToggleText: {
+        color: "#E91E63",
+        fontSize: 12,
+        fontWeight: "700",
+      },
+      cameraToggleTextActive: {
+        color: "#FFFFFF",
+      },
+
+      // Clean Guided Visual Showcase (compact, calm, zero clutter)
+      guidedStage: {
+        position: "relative",
+        height: 204,
+        borderRadius: 16,
+        overflow: "hidden",
+        backgroundColor: colors.surfaceElevated,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: colors.borderSubtle,
+        alignItems: "center",
+        justifyContent: "center",
+      },
+      guidedImage: {
+        width: "100%",
+        height: "100%",
+      },
+      guidedBottomBar: {
+        position: "absolute",
+        left: 10,
+        right: 10,
+        bottom: 10,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 8,
+      },
+      guidedTargetBadge: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 5,
+        backgroundColor: "rgba(0, 0, 0, 0.78)",
+        borderRadius: 999,
+        paddingHorizontal: 11,
+        paddingVertical: 6,
+      },
+      guidedTargetText: {
+        color: "#FFFFFF",
+        fontSize: 12,
+        fontWeight: "700",
+        fontVariant: ["tabular-nums"],
+      },
+      guidedCameraPill: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 5,
+        backgroundColor: "#E91E63",
+        borderRadius: 999,
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+      },
+      guidedCameraPillText: {
+        color: "#FFFFFF",
+        fontSize: 12,
+        fontWeight: "700",
+      },
+
+      // AI Form Camera Stage (dark viewfinder with non-overlapping flex top/bottom HUDs)
+      stage: {
+        position: "relative",
+        height: 340,
+        overflow: "hidden",
+        borderRadius: 16,
+        backgroundColor: "#000000",
+      },
+      camera: {
+        width: "100%",
+        height: "100%",
+      },
+      shade: {
+        position: "absolute",
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+        backgroundColor: "rgba(0, 0, 0, 0.14)",
+      },
+      skeleton: {
+        position: "absolute",
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+        pointerEvents: "none",
+      },
+      cameraTopHud: {
+        position: "absolute",
+        top: 10,
+        left: 10,
+        right: 10,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 6,
+      },
+      hudPill: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 5,
+        backgroundColor: "rgba(0, 0, 0, 0.78)",
+        borderWidth: 1,
+        borderColor: "rgba(255, 255, 255, 0.18)",
+        borderRadius: 999,
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+      },
+      hudPillLabel: {
+        color: "rgba(255, 255, 255, 0.72)",
+        fontSize: 10,
+        fontWeight: "700",
+      },
+      hudPillValue: {
+        color: "#FFFFFF",
+        fontSize: 13,
+        fontWeight: "800",
+        fontVariant: ["tabular-nums"],
+      },
+      live: {
+        borderWidth: 1,
+        borderColor: "rgba(52, 199, 89, 0.42)",
+        borderRadius: 999,
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+        backgroundColor: "rgba(0, 0, 0, 0.78)",
+      },
+      liveText: {
+        color: "#34C759",
+        fontSize: 10,
+        fontWeight: "800",
+        letterSpacing: 0.4,
+      },
+      controlsWrap: {
+        position: "absolute",
+        left: 12,
+        right: 12,
+        bottom: 12,
+        alignItems: "center",
+      },
+      controls: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 14,
+        borderRadius: 999,
+        paddingHorizontal: 14,
+        paddingVertical: 7,
+        backgroundColor: "rgba(0, 0, 0, 0.82)",
+        borderWidth: 1,
+        borderColor: "rgba(255, 255, 255, 0.16)",
+      },
+      round: {
+        width: controlMetrics.minimumTouchSize,
+        height: controlMetrics.minimumTouchSize,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: 22,
+        backgroundColor: "rgba(255, 255, 255, 0.12)",
+      },
+      record: {
+        width: 50,
+        height: 50,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: 25,
+        backgroundColor: "#E91E63",
+      },
+      cameraFeedbackBar: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 9,
+        backgroundColor: colors.surfaceElevated,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: colors.border,
+        borderRadius: 12,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+      },
+      cameraFeedbackTitle: {
+        color: colors.ink,
+        fontSize: 12.5,
+        fontWeight: "700",
+      },
+      cameraFeedbackText: {
+        color: colors.textSecondary,
+        fontSize: 12,
+        lineHeight: 16,
+      },
+
+      // Set Progress Pills
+      setsStrip: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        gap: 8,
+      },
+      setChip: {
+        flexGrow: 1,
+        flexBasis: "22%",
+        minHeight: 36,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 4,
+        borderRadius: 10,
+        backgroundColor: colors.surfaceElevated,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: colors.border,
+        paddingHorizontal: 8,
+      },
+      setChipDone: {
+        backgroundColor: "rgba(52, 199, 89, 0.14)",
+        borderColor: "rgba(52, 199, 89, 0.35)",
+      },
+      setChipCurrent: {
+        backgroundColor: "rgba(233, 30, 99, 0.14)",
+        borderColor: "#E91E63",
+        borderWidth: 1.2,
+      },
+      setChipText: {
+        color: colors.textSecondary,
+        fontSize: 12,
+        fontWeight: "600",
+        fontVariant: ["tabular-nums"],
+      },
+      setChipTextDone: {
+        color: "#34C759",
+        fontWeight: "700",
+      },
+      setChipTextCurrent: {
+        color: "#E91E63",
+        fontWeight: "700",
+      },
+
+      // Thumb-Friendly Rep Stepper Row
+      repRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 12,
+        backgroundColor: colors.surfaceElevated,
+        borderRadius: 14,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: colors.borderSubtle,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+      },
+      repLabelCol: {
+        flex: 1,
+        minWidth: 0,
+        gap: 2,
+      },
+      repKicker: {
+        color: colors.textSecondary,
+        fontSize: 11,
+        fontWeight: "700",
+        letterSpacing: 0.6,
+      },
+      repTargetSub: {
+        color: colors.textSecondary,
+        fontSize: 12.5,
+        fontWeight: "500",
+      },
+      repStepper: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+      },
+      repStepBtn: {
+        width: controlMetrics.minimumTouchSize,
+        height: controlMetrics.minimumTouchSize,
+        borderRadius: 12,
+        backgroundColor: colors.surface,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: colors.border,
+        alignItems: "center",
+        justifyContent: "center",
+      },
+      repStepBtnPlus: {
+        backgroundColor: "rgba(233, 30, 99, 0.14)",
+        borderColor: "rgba(233, 30, 99, 0.32)",
+      },
+      repValueText: {
+        minWidth: 34,
+        textAlign: "center",
+        color: colors.ink,
+        fontSize: 22,
+        fontWeight: "800",
+        fontVariant: ["tabular-nums"],
+      },
+
+      // Primary Action Bar (Prev • Complete Set / Finish Workout • Next)
+      actionBar: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+      },
+      navExerciseBtn: {
+        width: 48,
+        height: 52,
+        borderRadius: 14,
+        backgroundColor: colors.surfaceElevated,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: colors.border,
+        alignItems: "center",
+        justifyContent: "center",
+      },
+      complete: {
+        flex: 1,
+        minHeight: 52,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+        borderRadius: 14,
+        paddingHorizontal: 16,
+        backgroundColor: "#E91E63",
+      },
+      completeFinish: {
+        backgroundColor: "#34C759",
+      },
+      buttonText: {
+        color: "#FFFFFF",
+        fontSize: 15,
+        fontWeight: "700",
+      },
+      disabled: {
+        opacity: 0.38,
+      },
+
+      // Workout Queue Card (Full Width)
+      sideCard: {
+        gap: 12,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: colors.border,
+        borderRadius: 20,
+        padding: 16,
+        backgroundColor: colors.surface,
+        ...cardShadow,
+      },
+      sideHead: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 8,
+      },
+      sideTitleRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+      },
+      sideTitle: {
+        color: colors.ink,
+        fontSize: 16,
+        fontWeight: "700",
+        letterSpacing: -0.2,
+      },
+      queueProgress: {
+        color: "#E91E63",
+        fontSize: 12,
+        fontWeight: "700",
+        fontVariant: ["tabular-nums"],
+      },
+      queue: {
+        gap: 6,
+      },
+      queueItem: {
+        minHeight: 56,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+        borderRadius: 14,
+        paddingHorizontal: 10,
+        paddingVertical: 8,
+        backgroundColor: colors.surfaceElevated,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: colors.borderSubtle,
+      },
+      queueActive: {
+        backgroundColor: "rgba(233, 30, 99, 0.12)",
+        borderWidth: 1,
+        borderColor: "rgba(233, 30, 99, 0.36)",
+      },
+      queueNumber: {
+        width: 28,
+        height: 28,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: 14,
+        backgroundColor: colors.surface,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: colors.border,
+      },
+      queueNumberActive: {
+        backgroundColor: "#E91E63",
+        borderColor: "#E91E63",
+      },
+      queueNumberDone: {
+        backgroundColor: "rgba(52, 199, 89, 0.16)",
+        borderColor: "rgba(52, 199, 89, 0.35)",
+      },
+      queueNumberText: {
+        color: colors.ink,
+        fontSize: 12,
+        fontWeight: "700",
+      },
+      queueNumberTextActive: {
+        color: "#FFFFFF",
+      },
+      queueImage: {
+        width: 44,
+        height: 40,
+        borderRadius: 8,
+      },
+      queueCopy: {
+        flex: 1,
+        minWidth: 0,
+        gap: 2,
+      },
+      queueName: {
+        color: colors.ink,
+        fontSize: 14,
+        fontWeight: "700",
+      },
+      queueMeta: {
+        color: colors.textSecondary,
+        fontSize: 12,
+        fontWeight: "500",
+        fontVariant: ["tabular-nums"],
+      },
+      play: {
+        width: 30,
+        height: 30,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: 15,
+        backgroundColor: "#E91E63",
+      },
+      viewAll: {
+        minHeight: controlMetrics.minimumTouchSize,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 6,
+        borderTopWidth: StyleSheet.hairlineWidth,
+        borderTopColor: colors.borderSubtle,
+        paddingTop: 6,
+      },
+      viewAllText: {
+        color: "#007AFF",
+        fontSize: 13,
+        fontWeight: "700",
+      },
+
+      // Collapsible AI Form Insights & Coaching Accordion
+      accordionToggle: {
+        minHeight: 44,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 10,
+      },
+      accordionBody: {
+        gap: 14,
+        borderTopWidth: StyleSheet.hairlineWidth,
+        borderTopColor: colors.borderSubtle,
+        paddingTop: 14,
+      },
+      subSectionKicker: {
+        color: colors.textSecondary,
+        fontSize: 11,
+        fontWeight: "700",
+        letterSpacing: 0.7,
+        marginBottom: 6,
+      },
+
+      // 3-Column Joint Angles Row (Non-Overlapping)
+      angleRow: {
+        flexDirection: "row",
+        gap: 8,
+      },
+      angle: {
+        flex: 1,
+        minWidth: 0,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: colors.border,
+        borderRadius: 12,
+        paddingHorizontal: 10,
+        paddingVertical: 9,
+        backgroundColor: colors.surfaceElevated,
+        gap: 3,
+      },
+      angleLabel: {
+        color: colors.textSecondary,
+        fontSize: 10.5,
+        fontWeight: "600",
+      },
+      angleLine: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 4,
+      },
+      angleValue: {
+        color: colors.ink,
+        fontSize: 15,
+        fontWeight: "700",
+        fontVariant: ["tabular-nums"],
+      },
+      angleStatus: {
+        color: "#34C759",
+        fontSize: 10,
+        fontWeight: "700",
+      },
+      warning: {
+        color: "#E91E63",
+      },
+
+      // Movement Phases (2x2 Grid — Never clips labels on narrow phones!)
+      phases: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        gap: 8,
+      },
+      phase: {
+        flexBasis: "47%",
+        flexGrow: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 9,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: colors.border,
+        borderRadius: 12,
+        padding: 10,
+        backgroundColor: colors.surfaceElevated,
+      },
+      phaseNumber: {
+        width: 26,
+        height: 26,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: 13,
+        backgroundColor: colors.surface,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: colors.border,
+      },
+      phaseActive: {
+        backgroundColor: "#E91E63",
+        borderColor: "#E91E63",
+      },
+      phaseNumberText: {
+        color: colors.ink,
+        fontSize: 11,
+        fontWeight: "700",
+      },
+      phaseNumberTextActive: {
+        color: "#FFFFFF",
+      },
+      phaseLabel: {
+        color: colors.ink,
+        fontSize: 12,
+        fontWeight: "700",
+      },
+      phaseStatus: {
+        color: colors.textSecondary,
+        fontSize: 10.5,
+      },
+      good: {
+        color: "#34C759",
+        fontSize: 10.5,
+        fontWeight: "700",
+      },
+
+      // Compact 2-Column Live Metrics Grid
+      metrics: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        gap: 8,
+      },
+      metric: {
+        flexBasis: "47%",
+        flexGrow: 1,
+        minHeight: 82,
+        alignItems: "flex-start",
+        justifyContent: "center",
+        gap: 3,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: colors.border,
+        borderRadius: 14,
+        padding: 12,
+        backgroundColor: colors.surfaceElevated,
+      },
+      metricLabel: {
+        color: colors.textSecondary,
+        fontSize: 11.5,
+        fontWeight: "600",
+      },
+      ring: {
+        paddingVertical: 1,
+      },
+      metricValue: {
+        color: colors.ink,
+        fontSize: 22,
+        fontWeight: "800",
+        fontVariant: ["tabular-nums"],
+      },
+      metricSub: {
+        color: "#34C759",
+        fontSize: 11,
+        fontWeight: "600",
+      },
+      warningValue: {
+        color: "#E91E63",
+      },
+
+      // Checklist & Tips
+      tipsGroup: {
+        gap: 8,
+      },
+      listRow: {
+        flexDirection: "row",
+        alignItems: "flex-start",
+        gap: 9,
+      },
+      listText: {
+        flex: 1,
+        color: colors.textSecondary,
+        fontSize: 12.5,
+        lineHeight: 18,
+      },
+
+      // Legacy overlay compatibility
+      overlay: {
+        position: "absolute",
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+        zIndex: 20,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 9,
+        backgroundColor: "rgba(0, 0, 0, 0.88)",
+      },
+      overlayTitle: {
+        color: "#FFFFFF",
+        fontSize: 20,
+        fontWeight: "700",
+      },
+      error: {
+        color: "#FF3B30",
+        fontSize: 12.5,
+        textAlign: "center",
+      },
+    }),
+  );
+};
+
+export const s = createStyles(darkThemeColors);

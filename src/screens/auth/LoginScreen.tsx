@@ -9,7 +9,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { ImageBackground, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 
 import { AppHeader } from "../../components/AppHeader";
@@ -37,6 +37,8 @@ export function useLoginScreenPresentation({ navigation }: Props) {
   const wide = width >= 768;
   const phone = !wide;
   const setSession = useAuthStore((state) => state.setSession);
+  const sessionNotice = useAuthStore((state) => state.sessionNotice);
+  const clearSessionNotice = useAuthStore((state) => state.clearSessionNotice);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const canGoBack = navigation.canGoBack();
   const {
@@ -63,10 +65,11 @@ export function useLoginScreenPresentation({ navigation }: Props) {
   });
 
   const submit = handleSubmit((values) => {
+    clearSessionNotice();
     loginMutation.mutate(values);
   });
 
-  return { kind: "view1" as const, props: { phone, styles, wide, height, compact, canGoBack, navigation, control, errors, passwordVisible, setPasswordVisible, colors, isDark, toggleColorScheme, loginMutation, submit } };
+  return { kind: "view1" as const, props: { phone, styles, wide, height, compact, canGoBack, navigation, control, errors, passwordVisible, setPasswordVisible, colors, isDark, toggleColorScheme, loginMutation, submit, sessionNotice } };
 }
 
 export function LoginScreen(...args: Parameters<typeof useLoginScreenPresentation>): React.JSX.Element {

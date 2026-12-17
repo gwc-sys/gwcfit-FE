@@ -546,7 +546,7 @@ export function TrainersScreenView({ model }: { model: ReturnType<typeof useTrai
               <Pressable accessibilityRole="button" style={styles.modalBackdrop} onPress={() => setFormOpen(false)}>
                 <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", alignItems: "center", width: "100%" }} keyboardShouldPersistTaps="handled">
                   <Pressable accessibilityRole="button" style={[styles.formCard, { backgroundColor: colors.surface, borderColor: colors.separator, borderRadius: 20, width: "92%", maxWidth: 440 }]} onPress={(event) => event.stopPropagation()} accessible={false} importantForAccessibility="no">
-                    <Text style={[styles.formTitle, { color: "#FFFFFF" }]}>{editing ? "Edit Trainer" : "Add Trainer"}</Text>
+                    <Text style={[styles.formTitle, { color: colors.ink }]}>{editing ? "Edit Trainer" : "Add Trainer"}</Text>
                     {[
                       [name, setName, "Full name"],
                       [email, setEmail, "Email"],
@@ -559,7 +559,7 @@ export function TrainersScreenView({ model }: { model: ReturnType<typeof useTrai
                         onChangeText={setter as (value: string) => void}
                         placeholder={placeholder as string}
                         placeholderTextColor={colors.subtle}
-                        style={[styles.input, { backgroundColor: colors.background, borderColor: colors.separator, color: "#FFFFFF" }]}
+                        style={[styles.input, { backgroundColor: colors.background, borderColor: colors.separator, color: colors.ink }]}
                       />
                     ))}
                     <View style={styles.formActions}>
@@ -671,7 +671,7 @@ export function TrainerRowView({ model }: { model: ReturnType<typeof useTrainerR
                 onPress={onEdit}
                 style={s.detailsButton}
               >
-                <Ionicons name="eye-outline" size={14} color="#FFFFFF" />
+                <Ionicons name="eye-outline" size={14} color={colors.ink} />
                 <Text style={s.detailsButtonText}>Details</Text>
               </Pressable>
 
@@ -681,7 +681,7 @@ export function TrainerRowView({ model }: { model: ReturnType<typeof useTrainerR
                 onPress={onEditForm || onEdit}
                 style={s.optionsButton}
               >
-                <Ionicons name="ellipsis-vertical" size={16} color="#FFFFFF" />
+                <Ionicons name="ellipsis-vertical" size={16} color={colors.ink} />
               </Pressable>
             </View>
           </View>

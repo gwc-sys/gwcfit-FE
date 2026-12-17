@@ -1,1 +1,1 @@
-export { MembershipPlanScreenView, PlanCardView, PlatformPlanCrudModalView, PlanActionModalView, PlanEditModalView } from "../../ui/web/pages/saas/MembershipPlanScreen";
+export { MembershipPlanScreenView, PlanCardView, PlanActionModalView, PlanEditModalView } from "../../ui/web/pages/saas/MembershipPlanScreen";

@@ -1,1 +1,1 @@
-export { SettingsScreenView, GymOwnerSettingsScreenView, OwnerSettingsHubView, SuperAdminSettingsHubView, SettingsOptionGridView, SettingsOptionView, SettingsLinkView, GymOwnerSettingsDashboardView, LegacySuperAdminSettingsHubView, SidePanelView, OverviewRowView, HealthRowView } from "../../ui/mobile/screens/saas/SettingsScreen";
+export { GymOwnerSettingsScreenView, OwnerSettingsHubView } from "../../ui/mobile/screens/saas/SettingsScreen";

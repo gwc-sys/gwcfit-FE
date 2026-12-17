@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, Switch, Text, TextInput, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import { NoticeBanner } from "../../components/NoticeBanner";
 import { Screen } from "../../components/Screen";
@@ -59,15 +59,21 @@ export function AttendanceScreenView({
         setNotes,
         notes,
         notice,
+        canScanAttendance,
+        canConfigureGym,
+        nfcTerminal,
+        readersAndPolicy,
+        methodBreakdownQuery,
       } = model.props;
 
       const styles = createStyles(colors);
       const totalCheckIns = statsQuery.data?.total_check_ins ?? 0;
-      const dailyVisitLimit = Math.max(statsQuery.data?.daily_visit_limit ?? 4, 1);
-      const activityPercent = Math.min(100, Math.round((totalCheckIns / dailyVisitLimit) * 100));
+      const totalMembers = Math.max(memberOptions.length, 1);
+      const membersAtLimit = statsQuery.data?.members_at_limit ?? 0;
+      const activityPercent = Math.min(100, Math.round((totalCheckIns / totalMembers) * 100));
 
       return (
-        <Screen scroll keyboard contentContainerStyle={styles.screen}>
+        <Screen scroll keyboard topInset={0} horizontalInset={0} contentContainerStyle={styles.screen}>
           {/* Hero Header */}
           <View style={styles.hero}>
             <View style={styles.heroHeader}>
@@ -78,7 +84,7 @@ export function AttendanceScreenView({
                 </Text>
               </View>
               <View style={styles.datePill}>
-                <CalendarSvg size={16} color="#F2F2F7" />
+                <CalendarSvg size={16} color={colors.muted} />
                 <Text style={styles.dateText}>
                   {new Intl.DateTimeFormat("en-US", {
                     month: "short",
@@ -86,7 +92,7 @@ export function AttendanceScreenView({
                     year: "numeric",
                   }).format(new Date())}
                 </Text>
-                <Ionicons name="chevron-down" size={14} color="#F2F2F7" />
+                <Ionicons name="chevron-down" size={14} color={colors.muted} />
               </View>
             </View>
 
@@ -126,7 +132,11 @@ export function AttendanceScreenView({
           {/* Middle Grid: Today's Attendance QR + Today's Activity */}
           <View style={styles.middleGrid}>
             <View style={styles.middleCard}>
-              <DailyAttendancePanel />
+              <DailyAttendancePanel
+                nfcTerminal={nfcTerminal}
+                readersAndPolicy={readersAndPolicy}
+                canScanAttendance={canScanAttendance}
+              />
             </View>
 
             <View style={[styles.activityPanel, styles.middleCard]}>
@@ -168,7 +178,7 @@ export function AttendanceScreenView({
                       stroke="#E91E63"
                       strokeWidth={10}
                       strokeDasharray={`${2 * Math.PI * 52}`}
-                      strokeDashoffset={`${2 * Math.PI * 52 * (1 - 0.72)}`}
+                      strokeDashoffset={`${2 * Math.PI * 52 * (1 - activityPercent / 100)}`}
                       strokeLinecap="round"
                       fill="none"
                       transform="rotate(-90 70 70)"
@@ -207,14 +217,51 @@ export function AttendanceScreenView({
                   <ActivityItem
                     icon="calendar-outline"
                     label="Visit Limit Reached"
-                    value={statsQuery.data?.daily_visit_limit ?? 4}
+                    value={membersAtLimit}
                     tone="#E91E63"
                     styles={mobileStyles}
                   />
                 </View>
               </View>
 
-              {/* Sensor status footer */}
+              {methodBreakdownQuery?.data ? (
+                <View
+                  style={{
+                    flexDirection: "row",
+                    flexWrap: "wrap",
+                    gap: 8,
+                    marginTop: 10,
+                    paddingTop: 10,
+                    borderTopWidth: 1,
+                    borderTopColor: colors.border,
+                  }}
+                >
+                  <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: "rgba(0, 122, 255, 0.14)" }}>
+                    <Text style={{ color: "#007AFF", fontSize: 12, fontWeight: "700" }}>
+                      NFC (30d): {methodBreakdownQuery.data.nfc}
+                    </Text>
+                  </View>
+                  <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: "rgba(233, 30, 99, 0.14)" }}>
+                    <Text style={{ color: "#E91E63", fontSize: 12, fontWeight: "700" }}>
+                      QR: {methodBreakdownQuery.data.qr_code}
+                    </Text>
+                  </View>
+                  <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: "rgba(52, 199, 89, 0.14)" }}>
+                    <Text style={{ color: "#34C759", fontSize: 12, fontWeight: "700" }}>
+                      Manual: {methodBreakdownQuery.data.manual}
+                    </Text>
+                  </View>
+                  {methodBreakdownQuery.data.rejected_attempts > 0 ? (
+                    <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: "rgba(255, 59, 48, 0.14)" }}>
+                      <Text style={{ color: "#FF3B30", fontSize: 12, fontWeight: "700" }}>
+                        Rejected: {methodBreakdownQuery.data.rejected_attempts}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
+
+              {/* Status footer */}
               <View style={styles.activityFooter}>
                 <View style={styles.activityStatusOnline}>
                   <View
@@ -225,9 +272,9 @@ export function AttendanceScreenView({
                       backgroundColor: "#34C759",
                     }}
                   />
-                  <Text style={styles.activityStatusText}>All sensors online</Text>
+                  <Text style={styles.activityStatusText}>Live attendance sync</Text>
                 </View>
-                <Text style={styles.activityWatchText}>Real-time watch active</Text>
+                <Text style={styles.activityWatchText}>Refreshes live via sync</Text>
               </View>
             </View>
           </View>
@@ -255,12 +302,12 @@ export function AttendanceScreenView({
 
             {/* Quick Search */}
             <View style={styles.quickSearch}>
-              <SearchSvg size={16} color="#F2F2F7" />
+              <SearchSvg size={16} color={colors.muted} />
               <TextInput
                 value={memberSearch}
                 onChangeText={setMemberSearch}
                 placeholder="Search member by name, email or phone..."
-                placeholderTextColor="#F2F2F7"
+                placeholderTextColor={colors.muted}
                 style={styles.quickSearchInput}
               />
             </View>
@@ -353,7 +400,7 @@ export function AttendanceScreenView({
                 numberOfLines={2}
                 onChangeText={setNotes}
                 placeholder="Optional note (e.g. locker #42 assigned, guest workout)"
-                placeholderTextColor="#F2F2F7"
+                placeholderTextColor={colors.muted}
                 value={notes}
                 style={styles.notesInput}
               />
@@ -382,6 +429,159 @@ export function AttendanceScreenView({
             </Pressable>
           </View>
 
+          {/* Attendance Reader Devices & Security Policy (Owner/Staff) */}
+          {readersAndPolicy ? (
+            <View style={styles.quickCheckinCard}>
+              <View style={styles.kickerRow}>
+                <View>
+                  <Text style={styles.sectionKicker}>NFC & QR TERMINAL SECURITY</Text>
+                  <Text style={styles.sectionTitle}>
+                    {canConfigureGym ? "Reader Devices & Attendance Policy" : "Registered Reader Devices"}
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={readersAndPolicy.isMutatingReader}
+                  onPress={() => void readersAndPolicy.registerThisReader()}
+                  style={{
+                    backgroundColor: "rgba(0, 122, 255, 0.16)",
+                    paddingHorizontal: 14,
+                    paddingVertical: 8,
+                    borderRadius: 10,
+                  }}
+                >
+                  <Text style={{ color: "#007AFF", fontWeight: "700", fontSize: 12.5 }}>
+                    {readersAndPolicy.isMutatingReader ? "Registering…" : "Register This Browser"}
+                  </Text>
+                </Pressable>
+              </View>
+
+              <View style={{ gap: 8 }}>
+                {readersAndPolicy.readers.length === 0 ? (
+                  <Text style={styles.helper}>
+                    No reception phones registered yet. Open PulseFit on Android or iPhone to register a desk NFC/QR reader.
+                  </Text>
+                ) : (
+                  readersAndPolicy.readers.map((reader) => (
+                    <View
+                      key={reader.id}
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        padding: 12,
+                        borderRadius: 12,
+                        backgroundColor: colors.surfaceSecondary,
+                        borderWidth: 1,
+                        borderColor: colors.border,
+                        gap: 10,
+                      }}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ color: colors.ink, fontWeight: "700", fontSize: 13.5 }}>
+                          {reader.device_label}
+                        </Text>
+                        <Text style={{ color: colors.muted, fontSize: 12 }}>
+                          {`${reader.platform.toUpperCase()} • ${
+                            reader.supports_nfc_reader ? "NFC + QR Reader" : "QR Terminal"
+                          } • Status: ${reader.status.toUpperCase()}`}
+                        </Text>
+                      </View>
+                      {canConfigureGym ? (
+                        <View style={{ flexDirection: "row", gap: 8 }}>
+                          {reader.status !== "active" ? (
+                            <Pressable
+                              accessibilityRole="button"
+                              onPress={() => void readersAndPolicy.authorizeReader(reader.id)}
+                              style={{
+                                paddingHorizontal: 12,
+                                paddingVertical: 6,
+                                borderRadius: 8,
+                                backgroundColor: "rgba(52, 199, 89, 0.18)",
+                              }}
+                            >
+                              <Text style={{ color: "#34C759", fontWeight: "700", fontSize: 12 }}>
+                                Authorize
+                              </Text>
+                            </Pressable>
+                          ) : null}
+                          {reader.status !== "revoked" ? (
+                            <Pressable
+                              accessibilityRole="button"
+                              onPress={() => void readersAndPolicy.revokeReader(reader.id)}
+                              style={{
+                                paddingHorizontal: 12,
+                                paddingVertical: 6,
+                                borderRadius: 8,
+                                backgroundColor: "rgba(255, 59, 48, 0.18)",
+                              }}
+                            >
+                              <Text style={{ color: "#FF3B30", fontWeight: "700", fontSize: 12 }}>
+                                Revoke
+                              </Text>
+                            </Pressable>
+                          ) : null}
+                        </View>
+                      ) : null}
+                    </View>
+                  ))
+                )}
+              </View>
+
+              {canConfigureGym && readersAndPolicy.policy ? (
+                <View
+                  style={{
+                    flexDirection: "row",
+                    flexWrap: "wrap",
+                    gap: 12,
+                    marginTop: 10,
+                    paddingTop: 12,
+                    borderTopWidth: 1,
+                    borderTopColor: colors.border,
+                  }}
+                >
+                  {(
+                    [
+                      ["nfc_enabled", "NFC Tap Enabled"],
+                      ["qr_enabled", "Dynamic QR Enabled"],
+                      ["require_authorized_reader", "Require Approved Reader"],
+                      ["notify_member_on_checkin", "Member Check-in Push"],
+                      ["notify_staff_on_checkin", "Staff Check-in Alert"],
+                      ["allow_legacy_daily_qr", "Legacy 24h Daily QR"],
+                      ["allow_member_self_checkin", "Member Self Check-in"],
+                    ] as const
+                  ).map(([field, label]) => (
+                    <View
+                      key={field}
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 8,
+                        paddingHorizontal: 12,
+                        paddingVertical: 8,
+                        borderRadius: 10,
+                        backgroundColor: colors.surfaceSecondary,
+                      }}
+                    >
+                      <Switch
+                        value={Boolean(readersAndPolicy.policy?.[field])}
+                        disabled={readersAndPolicy.isUpdatingPolicy}
+                        trackColor={{ false: colors.border, true: "#E91E63" }}
+                        thumbColor="#FFFFFF"
+                        onValueChange={(nextVal) =>
+                          void readersAndPolicy.updatePolicy({ [field]: nextVal })
+                        }
+                      />
+                      <Text style={{ color: colors.ink, fontSize: 12.5, fontWeight: "600" }}>
+                        {label}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+
           {/* Attendance Log Card via ResourceCrudPanel */}
           <ResourceCrudPanel config={attendanceConfig} />
         </Screen>
@@ -400,12 +600,8 @@ export function ReceptionStatCardView({
   switch (model.kind) {
     case "view1": {
       const { dashboardStyles, tone, icon, title, value, detail } = model.props;
-      const progressWidth =
-        title === "Today's Check-ins" || title === "Today's Check-outs"
-          ? "28%"
-          : title === "Inside Now"
-          ? "40%"
-          : "80%";
+      const numericRatio = value > 0 ? Math.min(100, Math.max(12, value * 10)) : 0;
+      const progressWidth = `${numericRatio}%` as `${number}%`;
 
       return (
         <View style={dashboardStyles.statCard}>

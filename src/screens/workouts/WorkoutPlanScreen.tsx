@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { ImageBackground, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { AppHeader } from "../../components/AppHeader";
 import { InfoRow } from "../../components/InfoRow";
@@ -26,7 +26,8 @@ export function WorkoutPlanScreen({ route, navigation }: Props) {
 
   return (
     <Screen scroll noPadding>
-      <ImageBackground source={plan.heroImage} resizeMode="cover" style={styles.hero}>
+      <View style={styles.hero}>
+        <Image source={plan.heroImage} resizeMode="cover" style={StyleSheet.absoluteFill} />
         <LinearGradient colors={["rgba(0,0,0,0.08)", "rgba(0,0,0,0.86)"]} style={styles.heroOverlay}>
           <AppHeader title="" onBack={() => navigation.goBack()} rightIcon="bookmark-outline" light />
           <View>
@@ -35,7 +36,7 @@ export function WorkoutPlanScreen({ route, navigation }: Props) {
             <Text style={styles.subtitle}>{plan.summary}</Text>
           </View>
         </LinearGradient>
-      </ImageBackground>
+      </View>
 
       <View style={styles.content}>
         <View style={styles.statRow}>

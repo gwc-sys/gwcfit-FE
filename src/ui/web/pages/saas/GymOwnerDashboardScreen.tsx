@@ -1,11 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
-import { Modal, Platform, Pressable, Text, View } from "react-native";
+import { Modal, Pressable, Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import { PulseDashboardLayout } from "../../../../components/dashboard/PulseDashboardLayout";
 import {
   CalendarSvg,
-  CheckCircleSvg,
   ChevronRightSvg,
   PulseReferenceIcon,
   TrendingUpSvg,
@@ -125,10 +124,10 @@ export function GymOwnerDashboardContentView({
       } = model.props;
       const styles: any = modelStyles;
 
-      const totalUsers = userCounts.total || (userCounts.member + userCounts.trainer + userCounts.receptionist + userCounts.sub_admin);
+      const totalUsers = userCounts.total || (userCounts.member + userCounts.trainer + userCounts.receptionist);
       const memberFrac = totalUsers > 0 ? (userCounts.member ?? 0) / totalUsers : 0;
       const trainerFrac = totalUsers > 0 ? (userCounts.trainer ?? 0) / totalUsers : 0;
-      const staffFrac = totalUsers > 0 ? ((userCounts.receptionist ?? 0) + (userCounts.sub_admin ?? 0)) / totalUsers : 0;
+      const staffFrac = totalUsers > 0 ? (userCounts.receptionist ?? 0) / totalUsers : 0;
 
       // Concentric Apple Fitness Activity Rings (3 rings: outer #E91E63, middle #34C759, inner #E91E63)
       const outerRadius = 58;
@@ -182,7 +181,6 @@ export function GymOwnerDashboardContentView({
 
       const totalMembersCount = (members || []).length;
       const activeMembersCount = (members || []).filter((m: any) => m.status === "active" || m.is_active).length;
-      const activeRatio = totalMembersCount > 0 ? Math.round((activeMembersCount / totalMembersCount) * 100) : null;
 
       return (
         <PulseDashboardLayout activeLabel="Dashboard" roleLabel="Gym Owner">
@@ -478,23 +476,6 @@ export function GymOwnerDashboardContentView({
                 </View>
               </View>
 
-              <View style={styles.panelFooterRow}>
-                <Text style={styles.panelFooterLabel}>Conversion status</Text>
-                <View style={styles.conversionBadge}>
-                  {activeRatio !== null ? (
-                    <>
-                      <CheckCircleSvg size={15} color="#34C759" />
-                      <Text style={styles.conversionBadgeText}>
-                        {activeRatio}% Active ratio
-                      </Text>
-                    </>
-                  ) : (
-                    <Text style={[styles.conversionBadgeText, { color: colors.textSecondary }]}>
-                      No members enrolled
-                    </Text>
-                  )}
-                </View>
-              </View>
             </View>
 
             <View style={styles.distributionPanel}>
@@ -600,12 +581,6 @@ export function GymOwnerDashboardContentView({
                     color="#E91E63"
                     styles={styles}
                   />
-                  <DistributionRow
-                    label="Others"
-                    value={userCounts.sub_admin ?? 0}
-                    color="#007AFF"
-                    styles={styles}
-                  />
                 </View>
               </View>
               <View style={styles.distributionFooterPill}>
@@ -689,10 +664,6 @@ export function GymOwnerDashboardContentView({
                     <Text style={styles.activityValue}>{String(value)}</Text>
                   </View>
                 ))}
-              </View>
-              <View style={styles.realtimeFooterRow}>
-                <Text style={styles.realtimeText}>Updated in real-time</Text>
-                <View style={styles.realtimeDot} />
               </View>
             </View>
           </View>
@@ -889,7 +860,7 @@ export function GymOwnerDashboardContentView({
                   "Payments",
                 ],
                 [
-                  "sparkles-outline",
+                  "pulse-outline",
                   "Create Plan",
                   "New Membership Plan",
                   "#007AFF",
@@ -1106,17 +1077,11 @@ export function OwnerMetricView({
     case "view1": {
       const { styles, tone, icon, label, value, trend, subtext, pill } =
         model.props;
-      const webGlowStyle =
-        Platform.OS === "web"
-          ? ({
-              backgroundImage: `radial-gradient(140px circle at 28px 28px, ${tone}22, transparent 72%)`,
-            } as any)
-          : undefined;
       const hasTrendArrow = typeof trend === "string" && trend.includes("↗");
       const cleanTrendText =
         typeof trend === "string" ? trend.replace(/^↗\s*/, "") : "";
       return (
-        <View style={[styles.metric, webGlowStyle]}>
+        <View style={styles.metric}>
           <View style={styles.metricTopRow}>
             <View
               style={[
@@ -1589,9 +1554,6 @@ export function RecentMembersPanelView({
                       <Text style={styles.recentPlanSubtitle} numberOfLines={1}>
                         {plan} · {timeAgo}
                       </Text>
-                    </View>
-                    <View style={styles.recentActiveHalo}>
-                      <View style={styles.recentActiveDot} />
                     </View>
                   </View>
                 );

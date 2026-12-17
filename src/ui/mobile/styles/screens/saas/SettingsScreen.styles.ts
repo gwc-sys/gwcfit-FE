@@ -30,7 +30,7 @@ export const createSimpleSettingsStyles = (colors: ThemeColors) =>
 
     // Pixel-perfect styles for Account Settings & Gym Info
     customScreen: {
-      backgroundColor: colors.surface,
+      backgroundColor: colors.background,
       minHeight: "100%",
       paddingHorizontal: 16,
       paddingTop: 10,
@@ -58,7 +58,7 @@ export const createSimpleSettingsStyles = (colors: ThemeColors) =>
       flexDirection: "row",
       alignItems: "center",
       gap: 6,
-      backgroundColor: "#007AFF",
+      backgroundColor: "rgba(233, 30, 99, 0.12)",
       borderWidth: 1,
       borderColor: "#E91E63",
       paddingHorizontal: 16,
@@ -77,7 +77,7 @@ export const createSimpleSettingsStyles = (colors: ThemeColors) =>
       padding: 4,
       marginBottom: 16,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.06)",
+      borderColor: colors.border,
     },
     viewSwitcherBtn: {
       flex: 1,
@@ -94,12 +94,12 @@ export const createSimpleSettingsStyles = (colors: ThemeColors) =>
       borderColor: "#E91E63",
     },
     viewSwitcherText: {
-      color: "#F2F2F7",
+      color: colors.textSecondary,
       fontSize: 12,
       fontWeight: "700",
     },
     viewSwitcherTextActive: {
-      color: "#FFFFFF",
+      color: colors.ink,
       fontWeight: "800",
     },
     titleRow: {
@@ -108,26 +108,26 @@ export const createSimpleSettingsStyles = (colors: ThemeColors) =>
       gap: 10,
     },
     pageTitle: {
-      color: "#FFFFFF",
+      color: colors.ink,
       fontSize: 26,
       fontWeight: "900",
     },
     viewOnlyPill: {
       backgroundColor: colors.surfaceElevated,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.08)",
+      borderColor: colors.border,
       paddingHorizontal: 8,
       paddingVertical: 3,
       borderRadius: 6,
     },
     viewOnlyText: {
-      color: "#F2F2F7",
+      color: colors.textSecondary,
       fontSize: 10,
       fontWeight: "800",
       letterSpacing: 0.5,
     },
     pageSubtitle: {
-      color: "#F2F2F7",
+      color: colors.textSecondary,
       fontSize: 12,
       marginTop: 4,
       marginBottom: 16,
@@ -136,7 +136,7 @@ export const createSimpleSettingsStyles = (colors: ThemeColors) =>
       backgroundColor: colors.surfaceElevated,
       borderRadius: 18,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.06)",
+      borderColor: colors.border,
       paddingHorizontal: 16,
       paddingVertical: 4,
     },
@@ -148,7 +148,7 @@ export const createSimpleSettingsStyles = (colors: ThemeColors) =>
     },
     detailRowDivider: {
       borderBottomWidth: 1,
-      borderBottomColor: "rgba(255,255,255,0.05)",
+      borderBottomColor: colors.borderSubtle,
     },
     detailRowLeft: {
       flexDirection: "row",
@@ -161,7 +161,7 @@ export const createSimpleSettingsStyles = (colors: ThemeColors) =>
       fontWeight: "600",
     },
     detailRowValue: {
-      color: "#FFFFFF",
+      color: colors.ink,
       fontSize: 15,
       fontWeight: "800",
     },
@@ -180,7 +180,7 @@ export const createSimpleSettingsStyles = (colors: ThemeColors) =>
       backgroundColor: colors.surfaceElevated,
       borderRadius: 18,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.06)",
+      borderColor: colors.border,
       padding: 18,
       marginTop: 16,
     },
@@ -190,7 +190,7 @@ export const createSimpleSettingsStyles = (colors: ThemeColors) =>
       justifyContent: "space-between",
     },
     securityTitle: {
-      color: "#F2F2F7",
+      color: colors.textSecondary,
       fontSize: 12,
       fontWeight: "800",
       letterSpacing: 0.8,
@@ -208,7 +208,7 @@ export const createSimpleSettingsStyles = (colors: ThemeColors) =>
       borderRadius: 10,
       height: 48,
       paddingHorizontal: 14,
-      color: "#FFFFFF",
+      color: colors.ink,
       fontSize: 14,
       marginBottom: 10,
     },
@@ -236,14 +236,14 @@ export const createSimpleSettingsStyles = (colors: ThemeColors) =>
       backgroundColor: colors.surfaceElevated,
       borderRadius: 18,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.06)",
+      borderColor: colors.border,
       padding: 16,
       gap: 16,
     },
     mapContainer: {
       backgroundColor: colors.surface,
       borderWidth: 1,
-      borderColor: "rgba(255,255,255,0.04)",
+      borderColor: colors.border,
       borderRadius: 14,
       height: 140,
       padding: 12,
@@ -256,14 +256,14 @@ export const createSimpleSettingsStyles = (colors: ThemeColors) =>
       left: 0,
       right: 0,
       height: 1,
-      backgroundColor: "rgba(255,255,255,0.04)",
+      backgroundColor: colors.borderSubtle,
     },
     radarGridLineVertical: {
       position: "absolute",
       top: 0,
       bottom: 0,
       width: 1,
-      backgroundColor: "rgba(255,255,255,0.04)",
+      backgroundColor: colors.borderSubtle,
     },
     mapCoordinateBadge: {
       flexDirection: "row",
@@ -310,7 +310,7 @@ export const createSimpleSettingsStyles = (colors: ThemeColors) =>
       fontSize: 11,
     },
     sectionHeader: {
-      color: "#F2F2F7",
+      color: colors.textSecondary,
       fontSize: 11,
       fontWeight: "800",
       letterSpacing: 0.6,
@@ -322,7 +322,7 @@ export const createSimpleSettingsStyles = (colors: ThemeColors) =>
       marginTop: 4,
     },
     gymNameText: {
-      color: "#FFFFFF",
+      color: colors.ink,
       fontSize: 18,
       fontWeight: "800",
     },
@@ -364,7 +364,7 @@ export const createSimpleSettingsStyles = (colors: ThemeColors) =>
       letterSpacing: 0.6,
     },
     gymAddressText: {
-      color: "#FFFFFF",
+      color: colors.ink,
       fontSize: 14,
       fontWeight: "700",
       marginTop: 4,
@@ -414,7 +414,7 @@ export const createSimpleSettingsStyles = (colors: ThemeColors) =>
       flex: 1,
     },
     colValue: {
-      color: "#FFFFFF",
+      color: colors.ink,
       fontSize: 13,
       fontWeight: "700",
       marginTop: 4,
@@ -440,13 +440,13 @@ export const createSimpleSettingsStyles = (colors: ThemeColors) =>
       borderRadius: 8,
     },
     facilityChipText: {
-      color: "#FFFFFF",
+      color: colors.ink,
       fontSize: 12,
       fontWeight: "600",
     },
     divider: {
       borderBottomWidth: 1,
-      borderBottomColor: "rgba(255,255,255,0.06)",
+      borderBottomColor: colors.border,
       paddingTop: 14,
     },
   }));

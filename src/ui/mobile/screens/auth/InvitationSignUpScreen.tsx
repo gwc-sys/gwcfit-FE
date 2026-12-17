@@ -36,18 +36,15 @@ export function InvitationSignUpScreenView({ model }: { model: ReturnType<typeof
         setPhone,
         selectedPlanId,
         setSelectedPlanId,
+        selectedPlan,
+        estimatedStartDate,
+        estimatedEndDate,
         password,
         setPassword,
         passwordVisible,
         setPasswordVisible,
         formError,
         registration,
-        originalJoinDate,
-        setOriginalJoinDate,
-        claimedExpiryDate,
-        setClaimedExpiryDate,
-        amountPaidDollars,
-        setAmountPaidDollars,
         hasReceipt,
         setHasReceipt,
         receiptUrl,
@@ -55,8 +52,6 @@ export function InvitationSignUpScreenView({ model }: { model: ReturnType<typeof
         memberNotes,
         setMemberNotes,
         receiptScanNotice,
-        setReceiptScanNotice,
-        scanReceiptMutation,
       } = model.props;
 
       return (
@@ -182,137 +177,113 @@ export function InvitationSignUpScreenView({ model }: { model: ReturnType<typeof
                     }
                   />
 
-                  {invite.invitation_type === "existing_member" ? (
-                    <View style={{ gap: 12, marginVertical: 8, padding: 12, backgroundColor: colors.card, borderRadius: 10, borderWidth: 1, borderColor: colors.border }}>
+                  {invite.role === "member" && selectedPlan ? (
+                    <View style={{ gap: 10, marginVertical: 8, padding: 14, backgroundColor: colors.card, borderRadius: 12, borderWidth: 1, borderColor: colors.border }}>
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                        <Ionicons name="sparkles" size={18} color={colors.primary} />
+                        <Ionicons name="shield-checkmark-outline" size={18} color={colors.primary} />
                         <Text style={{ fontSize: 14, fontWeight: "700", color: colors.ink }}>
-                          Existing Membership Claim
+                          Membership Plan &amp; Activation Summary
                         </Text>
                       </View>
                       <Text style={{ fontSize: 12, color: colors.muted }}>
-                        Tell us about your previous or active membership at this gym. Your gym owner will review and confirm your remaining validity.
+                        Dates are calculated automatically from your selected plan. Your gym owner or reception confirms your start day and unlocks full access after verifying payment.
                       </Text>
 
-                      {receiptScanNotice ? (
-                        <NoticeBanner message={receiptScanNotice} tone="info" />
-                      ) : null}
-
-                      <FormTextField
-                        label="Original Joining Date (YYYY-MM-DD)"
-                        value={originalJoinDate}
-                        onChangeText={setOriginalJoinDate}
-                        placeholder="YYYY-MM-DD"
-                        leftIcon="calendar-outline"
-                        required
-                      />
-
-                      <FormTextField
-                        label="Current Expiry Date (YYYY-MM-DD)"
-                        value={claimedExpiryDate}
-                        onChangeText={setClaimedExpiryDate}
-                        placeholder="YYYY-MM-DD"
-                        leftIcon="calendar-outline"
-                        required
-                      />
-
-                      <FormTextField
-                        label="Amount Already Paid ($ if known)"
-                        value={amountPaidDollars}
-                        onChangeText={setAmountPaidDollars}
-                        keyboardType="numeric"
-                        placeholder="0.00"
-                        leftIcon="cash-outline"
-                      />
-
-                      <View style={{ gap: 6, marginTop: 4 }}>
-                        <Text style={{ fontSize: 12, fontWeight: "600", color: colors.ink }}>Payment Receipt or Proof</Text>
-                        <View style={{ flexDirection: "row", gap: 8 }}>
-                          <Pressable
-                            accessibilityRole="button"
-                            onPress={() => {
-                              setHasReceipt(true);
-                              setReceiptUrl("https://example.com/receipt-placeholder.png");
-                            }}
-                            style={{
-                              flex: 1,
-                              paddingVertical: 10,
-                              paddingHorizontal: 8,
-                              borderRadius: 8,
-                              borderWidth: 1,
-                              borderColor: hasReceipt ? colors.primary : colors.border,
-                              backgroundColor: hasReceipt ? colors.primarySoft : colors.surface,
-                              alignItems: "center",
-                              justifyContent: "center",
-                              flexDirection: "row",
-                              gap: 6,
-                            }}
-                          >
-                            <Ionicons name="receipt-outline" size={16} color={hasReceipt ? colors.primary : colors.muted} />
-                            <Text style={{ fontSize: 12, fontWeight: hasReceipt ? "700" : "500", color: hasReceipt ? colors.primary : colors.ink }}>
-                              {hasReceipt ? "Receipt Attached" : "Attach Receipt"}
-                            </Text>
-                          </Pressable>
-
-                          <Pressable
-                            accessibilityRole="button"
-                            onPress={() => {
-                              setHasReceipt(false);
-                              setReceiptUrl(null);
-                            }}
-                            style={{
-                              flex: 1,
-                              paddingVertical: 10,
-                              paddingHorizontal: 8,
-                              borderRadius: 8,
-                              borderWidth: 1,
-                              borderColor: !hasReceipt ? colors.warning : colors.border,
-                              backgroundColor: !hasReceipt ? colors.card : colors.surface,
-                              alignItems: "center",
-                              justifyContent: "center",
-                              flexDirection: "row",
-                              gap: 6,
-                            }}
-                          >
-                            <Ionicons name="help-circle-outline" size={16} color={!hasReceipt ? colors.warning : colors.muted} />
-                            <Text style={{ fontSize: 12, fontWeight: !hasReceipt ? "700" : "500", color: !hasReceipt ? colors.ink : colors.muted }}>
-                              I don't have a receipt
-                            </Text>
-                          </Pressable>
-                        </View>
-                        {!hasReceipt ? (
-                          <Text style={{ fontSize: 11, color: colors.muted, fontStyle: "italic", marginTop: 2 }}>
-                            No receipt needed — your gym owner will verify against the gym's offline register.
-                          </Text>
-                        ) : (
-                          <Pressable
-                            accessibilityRole="button"
-                            onPress={() => {
-                              scanReceiptMutation.mutate("Receipt for Annual Plan on 2026-01-15 valid to 2027-01-15 $120.00");
-                            }}
-                            style={{ alignSelf: "flex-start", marginTop: 4 }}
-                          >
-                            <Text style={{ fontSize: 11, color: colors.primary, fontWeight: "600" }}>
-                              Prefill details from receipt
-                            </Text>
-                          </Pressable>
-                        )}
+                      <View style={{ gap: 6, padding: 10, borderRadius: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}>
+                        <Text style={{ fontSize: 13, fontWeight: "800", color: colors.ink }}>
+                          {selectedPlan.name} • {(selectedPlan.price_cents / 100).toLocaleString(undefined, { style: "currency", currency: selectedPlan.currency })} ({selectedPlan.duration_days} days)
+                        </Text>
+                        <Text style={{ fontSize: 12, color: colors.muted }}>
+                          Estimated Start: {estimatedStartDate}  •  Auto End: {estimatedEndDate}
+                        </Text>
                       </View>
 
-                      <FormTextField
-                        label="Additional Notes for Owner (optional)"
-                        value={memberNotes}
-                        onChangeText={setMemberNotes}
-                        placeholder="e.g. Paid in cash to front desk on renewal"
-                        leftIcon="chatbubble-outline"
-                      />
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: 10, borderRadius: 10, backgroundColor: "rgba(0, 122, 255, 0.10)", borderWidth: 1, borderColor: "rgba(0, 122, 255, 0.25)" }}>
+                        <Ionicons name="lock-closed-outline" size={15} color="#007AFF" />
+                        <Text style={{ flex: 1, fontSize: 11, color: colors.ink }}>
+                          You can log in right after signup to pay. All app features stay locked until gym owner or reception approval.
+                        </Text>
+                      </View>
+
+                      {invite.invitation_type === "existing_member" ? (
+                        <>
+                          {receiptScanNotice ? (
+                            <NoticeBanner message={receiptScanNotice} tone="info" />
+                          ) : null}
+
+                          <View style={{ gap: 6, marginTop: 2 }}>
+                            <Text style={{ fontSize: 12, fontWeight: "600", color: colors.ink }}>Payment Receipt or Proof (Optional)</Text>
+                            <View style={{ flexDirection: "row", gap: 8 }}>
+                              <Pressable
+                                accessibilityRole="button"
+                                onPress={() => {
+                                  setHasReceipt(true);
+                                  setReceiptUrl("https://example.com/receipt-placeholder.png");
+                                }}
+                                style={{
+                                  flex: 1,
+                                  paddingVertical: 10,
+                                  paddingHorizontal: 8,
+                                  borderRadius: 8,
+                                  borderWidth: 1,
+                                  borderColor: hasReceipt ? colors.primary : colors.border,
+                                  backgroundColor: hasReceipt ? colors.primarySoft : colors.surface,
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  flexDirection: "row",
+                                  gap: 6,
+                                }}
+                              >
+                                <Ionicons name="receipt-outline" size={16} color={hasReceipt ? colors.primary : colors.muted} />
+                                <Text style={{ fontSize: 12, fontWeight: hasReceipt ? "700" : "500", color: hasReceipt ? colors.primary : colors.ink }}>
+                                  {hasReceipt ? "Receipt Attached" : "Attach Receipt"}
+                                </Text>
+                              </Pressable>
+
+                              <Pressable
+                                accessibilityRole="button"
+                                onPress={() => {
+                                  setHasReceipt(false);
+                                  setReceiptUrl(null);
+                                }}
+                                style={{
+                                  flex: 1,
+                                  paddingVertical: 10,
+                                  paddingHorizontal: 8,
+                                  borderRadius: 8,
+                                  borderWidth: 1,
+                                  borderColor: !hasReceipt ? colors.warning : colors.border,
+                                  backgroundColor: !hasReceipt ? colors.card : colors.surface,
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  flexDirection: "row",
+                                  gap: 6,
+                                }}
+                              >
+                                <Ionicons name="help-circle-outline" size={16} color={!hasReceipt ? colors.warning : colors.muted} />
+                                <Text style={{ fontSize: 12, fontWeight: !hasReceipt ? "700" : "500", color: !hasReceipt ? colors.ink : colors.muted }}>
+                                  Pay at Gym / Later
+                                </Text>
+                              </Pressable>
+                            </View>
+                          </View>
+
+                          <FormTextField
+                            label="Notes for Gym Front Desk (optional)"
+                            value={memberNotes}
+                            onChangeText={setMemberNotes}
+                            placeholder="e.g. Starting tomorrow morning"
+                            leftIcon="chatbubble-outline"
+                          />
+                        </>
+                      ) : null}
                     </View>
                   ) : null}
 
                   <NoticeBanner message={formError} tone="error" />
                   <PrimaryButton
-                    title={invite.invitation_type === "existing_member" ? "Submit Claim for Verification" : "Create account"}
-                    icon={invite.invitation_type === "existing_member" ? "shield-checkmark-outline" : "person-add-outline"}
+                    title={invite.role === "member" ? "Create Account & Request Approval" : "Create account"}
+                    icon={invite.role === "member" ? "shield-checkmark-outline" : "person-add-outline"}
                     loading={registration.isPending}
                     onPress={() => registration.mutate()}
                   />

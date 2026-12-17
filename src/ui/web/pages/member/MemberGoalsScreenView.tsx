@@ -14,6 +14,8 @@ import {
 import Svg, { Circle, Defs, LinearGradient as SvgGradient, Path, Stop } from "react-native-svg";
 import { useNavigation } from "@react-navigation/native";
 import { Screen } from "../../components/Screen";
+import { useAppTheme } from "../../../../theme/AppThemeProvider";
+import type { ThemeColors } from "../../theme/theme";
 import { useAuthStore } from "../../../../store/useAuthStore";
 import { useDailySteps } from "../../../../hooks/useDailySteps";
 import { useActivitySync } from "../../../../hooks/useActivitySync";
@@ -41,6 +43,11 @@ export function MemberGoalsScreenView({
 }: {
   model?: any;
 }): React.JSX.Element {
+  const { colors, isDark } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+  const mutedText = isDark ? "rgba(255, 255, 255, 0.68)" : "rgba(28, 28, 30, 0.68)";
+  const ringTrackStroke = isDark ? "rgba(255, 255, 255, 0.09)" : "rgba(0, 0, 0, 0.09)";
+
   const navigation = useNavigation<any>();
   const user = useAuthStore((s) => s.user);
   const { width } = useWindowDimensions();
@@ -256,14 +263,14 @@ export function MemberGoalsScreenView({
             <Ionicons
               name="search-outline"
               size={15}
-              color="#F2F2F7"
+              color={mutedText}
               style={{ marginRight: 8 }}
             />
             <TextInput
               value={search}
               onChangeText={setSearch}
               placeholder="Search activity..."
-              placeholderTextColor="#F2F2F7"
+              placeholderTextColor={mutedText}
               style={styles.searchInput}
             />
           </View>
@@ -319,7 +326,7 @@ export function MemberGoalsScreenView({
               pressed && styles.btnPressed,
             ]}
           >
-            <Ionicons name="notifications-outline" size={18} color="#F2F2F7" />
+            <Ionicons name="notifications-outline" size={18} color={colors.ink} />
             {unreadNotifications.length > 0 ? (
               <View style={{ position: "absolute", top: 8, right: 8, width: 7, height: 7, borderRadius: 4, backgroundColor: "#E91E63" }} />
             ) : null}
@@ -329,7 +336,7 @@ export function MemberGoalsScreenView({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Member Profile"
-            onPress={() => navigation.navigate("MemberProfileHome")}
+            onPress={() => navigation.navigate("AppTabs", { screen: "MemberProfileHome" })}
             style={({ pressed }) => [
               styles.avatarCircle,
               pressed && styles.btnPressed,
@@ -412,7 +419,7 @@ export function MemberGoalsScreenView({
                       cx={15}
                       cy={15}
                       r={11}
-                      stroke="rgba(255, 255, 255, 0.08)"
+                      stroke={ringTrackStroke}
                       strokeWidth={3}
                       fill="none"
                     />
@@ -812,11 +819,6 @@ export function MemberGoalsScreenView({
         </View>
       </View>
 
-      {/* Floating Subtle "Ask Gemini" Pill in Bottom Right */}
-      <View style={styles.floatingGeminiPill}>
-        <Text style={styles.floatingGeminiText}>Ask Gemini</Text>
-      </View>
-
       {/* =================================================================== */}
       {/* 6. MODAL 1: VIEW CALENDAR                                           */}
       {/* =================================================================== */}
@@ -834,14 +836,14 @@ export function MemberGoalsScreenView({
                 <Ionicons
                   name="chevron-back"
                   size={16}
-                  color="#FFFFFF"
+                  color={colors.ink}
                   style={{ marginRight: 8 }}
                 />
                 <Text style={styles.calendarModalTitle}>November 2026</Text>
                 <Ionicons
                   name="chevron-forward"
                   size={16}
-                  color="#FFFFFF"
+                  color={colors.ink}
                   style={{ marginLeft: 8 }}
                 />
               </View>
@@ -849,7 +851,7 @@ export function MemberGoalsScreenView({
                 onPress={() => setCalendarModalVisible(false)}
                 style={styles.modalCloseCircle}
               >
-                <Ionicons name="close" size={16} color="#F2F2F7" />
+                <Ionicons name="close" size={16} color={mutedText} />
               </Pressable>
             </View>
 
@@ -894,7 +896,7 @@ export function MemberGoalsScreenView({
                           stroke={
                             hasMoveLogged
                               ? "#E91E63"
-                              : "rgba(255, 255, 255, 0.08)"
+                              : ringTrackStroke
                           }
                           strokeWidth={2}
                           strokeDasharray={hasMoveLogged && dayNum < 5 ? "40" : "40"}
@@ -942,7 +944,7 @@ export function MemberGoalsScreenView({
                 onPress={() => setEditGoalModalVisible(false)}
                 style={styles.modalCloseCircle}
               >
-                <Ionicons name="close" size={16} color="#F2F2F7" />
+                <Ionicons name="close" size={16} color={mutedText} />
               </Pressable>
             </View>
 
@@ -963,7 +965,7 @@ export function MemberGoalsScreenView({
                   pressed && styles.btnPressed,
                 ]}
               >
-                <Ionicons name="remove" size={20} color="#FFFFFF" />
+                <Ionicons name="remove" size={20} color={colors.ink} />
               </Pressable>
 
               <View style={styles.stepperValueBox}>
@@ -983,7 +985,7 @@ export function MemberGoalsScreenView({
                   pressed && styles.btnPressed,
                 ]}
               >
-                <Ionicons name="add" size={20} color="#FFFFFF" />
+                <Ionicons name="add" size={20} color={colors.ink} />
               </Pressable>
             </View>
 
@@ -1030,12 +1032,23 @@ export function MemberGoalsScreenView({
 }
 
 // --------------------------------------------------------------------------
-// STYLESHEET (Cyberpunk Dark Glassmorphic Apple Fitness Theme)
+// STYLESHEET (Universal Adaptive Light & Dark Theme)
 // --------------------------------------------------------------------------
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => {
+  const bg = colors.background;
+  const cardBg = colors.surface;
+  const insetBg = isDark ? "rgba(255, 255, 255, 0.05)" : "#F2F2F7";
+  const trackBg = isDark ? "rgba(255, 255, 255, 0.12)" : "rgba(0, 0, 0, 0.09)";
+  const border = colors.border;
+  const subtleBorder = isDark ? "rgba(255, 255, 255, 0.06)" : "rgba(0, 0, 0, 0.07)";
+  const modalBackdropBg = isDark ? "rgba(0, 0, 0, 0.75)" : "rgba(0, 0, 0, 0.45)";
+  const ink = colors.ink;
+  const muted = isDark ? "rgba(255, 255, 255, 0.68)" : "rgba(28, 28, 30, 0.68)";
+
+  return StyleSheet.create({
   screenContainer: {
     flex: 1,
-    backgroundColor: "#000000",
+    backgroundColor: bg,
   },
   scrollContent: {
     paddingHorizontal: 24,
@@ -1065,12 +1078,12 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 24,
     fontWeight: "800",
-    color: "#FFFFFF",
+    color: ink,
     letterSpacing: -0.3,
   },
   headerSubtitle: {
     fontSize: 13,
-    color: "#F2F2F7",
+    color: muted,
     marginTop: 4,
     fontWeight: "400",
   },
@@ -1086,9 +1099,9 @@ const styles = StyleSheet.create({
   searchBar: {
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     paddingHorizontal: 14,
     flexDirection: "row",
     alignItems: "center",
@@ -1097,29 +1110,29 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     height: "100%",
-    color: "#FFFFFF",
+    color: ink,
     fontSize: 13,
     padding: 0,
   },
   headerBtnPill: {
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     paddingHorizontal: 14,
     flexDirection: "row",
     alignItems: "center",
   },
   headerBtnText: {
-    color: "#FFFFFF",
+    color: ink,
     fontSize: 13,
     fontWeight: "500",
   },
   editGoalBtnPill: {
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderWidth: 1,
     borderColor: "rgba(233, 30, 99, 0.35)",
     paddingHorizontal: 14,
@@ -1127,11 +1140,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     shadowColor: "#E91E63",
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
+    shadowOpacity: 0.2,
     shadowRadius: 6,
   },
   editGoalBtnText: {
-    color: "#FFFFFF",
+    color: ink,
     fontSize: 13,
     fontWeight: "700",
   },
@@ -1139,9 +1152,9 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1161,10 +1174,10 @@ const styles = StyleSheet.create({
 
   // 2. Weekly Overview Card
   weeklyCard: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     padding: 20,
     marginBottom: 20,
   },
@@ -1177,11 +1190,11 @@ const styles = StyleSheet.create({
   weeklyTitle: {
     fontSize: 17,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: ink,
   },
   weeklySubtitle: {
     fontSize: 12,
-    color: "#F2F2F7",
+    color: muted,
     marginTop: 2,
   },
   weekNavGroup: {
@@ -1189,15 +1202,15 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   weekNavBtn: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
   weekNavText: {
-    color: "#F2F2F7",
+    color: ink,
     fontSize: 12,
     fontWeight: "500",
   },
@@ -1211,10 +1224,10 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 70,
     minHeight: 110,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.06)",
+    borderColor: subtleBorder,
     paddingVertical: 14,
     alignItems: "center",
     justifyContent: "space-between",
@@ -1224,12 +1237,12 @@ const styles = StyleSheet.create({
     borderColor: "#E91E63",
     shadowColor: "#E91E63",
     shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.5,
+    shadowOpacity: 0.35,
     shadowRadius: 10,
   },
   dayColName: {
     fontSize: 12,
-    color: "#F2F2F7",
+    color: muted,
     fontWeight: "500",
   },
   dayColNameSelected: {
@@ -1239,7 +1252,7 @@ const styles = StyleSheet.create({
   dayColNum: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: ink,
     marginVertical: 4,
   },
   miniRingWrapper: {
@@ -1265,7 +1278,7 @@ const styles = StyleSheet.create({
   selectedDayTitle: {
     fontSize: 19,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: ink,
     letterSpacing: -0.2,
   },
   activeDayPill: {
@@ -1284,15 +1297,15 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   dayNavBtn: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
   dayNavText: {
-    color: "#F2F2F7",
+    color: ink,
     fontSize: 12,
     fontWeight: "500",
   },
@@ -1308,19 +1321,19 @@ const styles = StyleSheet.create({
   },
   moveGoalCard: {
     flex: 0.85,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     padding: 20,
     justifyContent: "space-between",
   },
   activityDayCard: {
     flex: 1.15,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     padding: 20,
     justifyContent: "space-between",
   },
@@ -1344,11 +1357,11 @@ const styles = StyleSheet.create({
   cardSectionTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: ink,
   },
   cardSubtitle: {
     fontSize: 12,
-    color: "#F2F2F7",
+    color: muted,
     marginTop: 2,
   },
   activeStatusPill: {
@@ -1369,7 +1382,7 @@ const styles = StyleSheet.create({
   },
   stepsLegendText: {
     fontSize: 12,
-    color: "#F2F2F7",
+    color: muted,
   },
 
   // Rings SVG
@@ -1390,14 +1403,14 @@ const styles = StyleSheet.create({
   ringsCenterPercent: {
     fontSize: 28,
     fontWeight: "800",
-    color: "#FFFFFF",
+    color: ink,
     fontVariant: ["tabular-nums"],
   },
   ringsCenterLabel: {
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 1,
-    color: "#F2F2F7",
+    color: muted,
     marginTop: 2,
   },
   moveStatsBottom: {
@@ -1406,7 +1419,7 @@ const styles = StyleSheet.create({
   },
   moveKcalLine: {
     fontSize: 16,
-    color: "#F2F2F7",
+    color: muted,
   },
   moveKcalRed: {
     fontSize: 24,
@@ -1416,27 +1429,27 @@ const styles = StyleSheet.create({
   moveKcalSlash: {
     fontSize: 16,
     fontWeight: "500",
-    color: "#F2F2F7",
+    color: muted,
   },
   moveKcalRemaining: {
     fontSize: 12.5,
-    color: "#F2F2F7",
+    color: muted,
     marginTop: 4,
   },
   pauseGoalBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     borderRadius: 14,
     paddingVertical: 9,
     width: "100%",
     marginTop: 14,
   },
   pauseGoalText: {
-    color: "#F2F2F7",
+    color: ink,
     fontSize: 12.5,
     fontWeight: "600",
   },
@@ -1467,17 +1480,17 @@ const styles = StyleSheet.create({
     width: 4,
     height: 4,
     borderRadius: 2,
-    backgroundColor: "rgba(255, 255, 255, 0.12)",
+    backgroundColor: trackBg,
   },
   timelineLabelsRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: "rgba(255, 255, 255, 0.06)",
+    borderTopColor: subtleBorder,
   },
   timelineText: {
-    color: "#F2F2F7",
+    color: muted,
     fontSize: 11,
   },
   activityFooterRow: {
@@ -1486,10 +1499,10 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: "rgba(255, 255, 255, 0.05)",
+    borderTopColor: subtleBorder,
   },
   recordedStepsText: {
-    color: "#F2F2F7",
+    color: muted,
     fontSize: 12,
     fontStyle: "italic",
   },
@@ -1513,10 +1526,10 @@ const styles = StyleSheet.create({
   },
   bottomCard: {
     flex: 1,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     padding: 18,
     justifyContent: "space-between",
   },
@@ -1540,7 +1553,7 @@ const styles = StyleSheet.create({
   bottomCardTitle: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: ink,
   },
   bottomCardBody: {
     marginTop: 14,
@@ -1549,23 +1562,23 @@ const styles = StyleSheet.create({
   bottomBigNumber: {
     fontSize: 26,
     fontWeight: "800",
-    color: "#FFFFFF",
+    color: ink,
     fontVariant: ["tabular-nums"],
   },
   bottomUnitText: {
     fontSize: 13,
-    color: "#F2F2F7",
+    color: muted,
     fontWeight: "500",
   },
   bottomSubtitle: {
     fontSize: 12,
-    color: "#F2F2F7",
+    color: muted,
     marginTop: 2,
   },
   bottomProgressBarTrack: {
     height: 4,
     borderRadius: 2,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: trackBg,
     overflow: "hidden",
   },
   bottomProgressBarFill: {
@@ -1573,32 +1586,10 @@ const styles = StyleSheet.create({
     borderRadius: 2,
   },
 
-  // Floating Gemini Pill
-  floatingGeminiPill: {
-    position: "absolute",
-    bottom: 16,
-    right: 24,
-    backgroundColor: "#1C1C1E",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.1)",
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-  },
-  floatingGeminiText: {
-    color: "#F2F2F7",
-    fontSize: 12,
-    fontWeight: "500",
-  },
-
   // Modals Common
   modalBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.75)",
+    backgroundColor: modalBackdropBg,
     alignItems: "center",
     justifyContent: "center",
     padding: 20,
@@ -1607,7 +1598,7 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1616,10 +1607,10 @@ const styles = StyleSheet.create({
   calendarModalBox: {
     width: "100%",
     maxWidth: 360,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.1)",
+    borderColor: border,
     padding: 20,
   },
   calendarModalHeader: {
@@ -1635,7 +1626,7 @@ const styles = StyleSheet.create({
   calendarModalTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: ink,
   },
   calendarWeekdaysRow: {
     flexDirection: "row",
@@ -1645,7 +1636,7 @@ const styles = StyleSheet.create({
   },
   calendarWeekdayText: {
     fontSize: 12,
-    color: "#F2F2F7",
+    color: muted,
     fontWeight: "600",
     width: 32,
     textAlign: "center",
@@ -1668,13 +1659,13 @@ const styles = StyleSheet.create({
     borderColor: "#E91E63",
     shadowColor: "#E91E63",
     shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.5,
+    shadowOpacity: 0.35,
     shadowRadius: 8,
   },
   calendarDayNum: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: ink,
   },
   calendarDayNumSelected: {
     color: "#E91E63",
@@ -1689,7 +1680,7 @@ const styles = StyleSheet.create({
     marginTop: 16,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: "rgba(255, 255, 255, 0.08)",
+    borderTopColor: subtleBorder,
   },
   calendarFooterLeft: {
     flexDirection: "row",
@@ -1697,7 +1688,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   calendarFooterText: {
-    color: "#F2F2F7",
+    color: muted,
     fontSize: 12,
   },
   calendarDoneText: {
@@ -1710,10 +1701,10 @@ const styles = StyleSheet.create({
   editGoalModalBox: {
     width: "100%",
     maxWidth: 380,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.1)",
+    borderColor: border,
     padding: 24,
     alignItems: "center",
   },
@@ -1727,11 +1718,11 @@ const styles = StyleSheet.create({
   editGoalTitle: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: ink,
   },
   editGoalSubtitle: {
     fontSize: 13,
-    color: "#F2F2F7",
+    color: muted,
     marginBottom: 24,
     alignSelf: "flex-start",
   },
@@ -1746,7 +1737,9 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
+    borderWidth: 1,
+    borderColor: border,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1769,7 +1762,7 @@ const styles = StyleSheet.create({
   stepperUnitText: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#F2F2F7",
+    color: muted,
   },
   presetPillsRow: {
     flexDirection: "row",
@@ -1777,19 +1770,19 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   presetPill: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     paddingHorizontal: 16,
     paddingVertical: 7,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
   },
   presetPillActive: {
     borderColor: "#E91E63",
     backgroundColor: "rgba(233, 30, 99, 0.15)",
   },
   presetPillText: {
-    color: "#F2F2F7",
+    color: muted,
     fontSize: 12.5,
     fontWeight: "600",
   },
@@ -1814,4 +1807,5 @@ const styles = StyleSheet.create({
     opacity: 0.82,
   },
 });
+};
 

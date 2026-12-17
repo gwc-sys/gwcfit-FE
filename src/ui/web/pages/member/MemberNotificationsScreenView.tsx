@@ -1,6 +1,7 @@
 import { getMemberC, darkThemeColors } from "../../../../theme/colors";
+import { useAppTheme } from "../../../../theme/AppThemeProvider";
 import * as React from "react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -13,11 +14,12 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import { useAuthStore } from "../../../../store/useAuthStore";
+import { resolveMemberNotificationTarget } from "../../../../utils/notificationRouting";
 import type { useMemberNotificationsScreenPresentation } from "../../../../screens/member/MemberFeatureScreens";
 import type { MemberNotification } from "../../../../types/member";
 
-// ─── Design Tokens ───────────────────────────────────────────────────────────
-const C = getMemberC(darkThemeColors);
+type MemberPalette = ReturnType<typeof getMemberC>;
+type NotificationStyles = ReturnType<typeof createStyles>;
 
 // ─── Local UI Notification Type ───────────────────────────────────────────────
 type UiNotification = {
@@ -41,7 +43,7 @@ const CATEGORIES = ["All", "Workouts", "Payments", "Announcements", "System"] as
 type Category = (typeof CATEGORIES)[number];
 
 // ─── Bold-text renderer ───────────────────────────────────────────────────────
-function BoldText({ text, boldParts }: { text: string; boldParts?: string[] }) {
+function BoldText({ text, boldParts, s }: { text: string; boldParts?: string[]; s: NotificationStyles }) {
   if (!boldParts?.length) return <Text style={s.notifBody}>{text}</Text>;
   const parts: Array<{ text: string; bold: boolean }> = [];
   let remaining = text;
@@ -72,9 +74,11 @@ function BoldText({ text, boldParts }: { text: string; boldParts?: string[] }) {
 function SquircleIcon({
   name,
   bg,
+  s,
 }: {
   name: keyof typeof Ionicons.glyphMap;
   bg: string;
+  s: NotificationStyles;
 }) {
   return (
     <View
@@ -91,18 +95,63 @@ function SquircleIcon({
 // ─── Notification Card ────────────────────────────────────────────────────────
 function NotifCard({
   item,
+  targetLabel,
+  selectionMode,
+  isSelected,
+  onToggleSelect,
+  onOpen,
   onMarkRead,
-  onDismiss,
+  onDelete,
+  C,
+  s,
 }: {
   item: UiNotification;
+  targetLabel: string;
+  selectionMode: boolean;
+  isSelected: boolean;
+  onToggleSelect: () => void;
+  onOpen: () => void;
   onMarkRead?: () => void;
-  onDismiss: () => void;
+  onDelete: () => void;
+  C: MemberPalette;
+  s: NotificationStyles;
 }) {
   const isUnread = item.status === "unread";
   return (
-    <View style={s.notifCard}>
-      <View style={s.notifRow}>
-        <SquircleIcon name={item.iconName} bg={item.iconBg} />
+    <View
+      style={[
+        s.notifCard,
+        isSelected && { borderColor: C.primary, borderWidth: 1.5 },
+      ]}
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          selectionMode
+            ? `${isSelected ? "Deselect" : "Select"} ${item.title}`
+            : `Open ${item.title} (${targetLabel})`
+        }
+        onPress={selectionMode ? onToggleSelect : onOpen}
+        style={({ pressed }) => [s.notifRow, pressed && { opacity: 0.85 }]}
+      >
+        {selectionMode ? (
+          <View
+            style={{
+              width: 22,
+              height: 22,
+              borderRadius: 6,
+              borderWidth: 1.8,
+              borderColor: isSelected ? C.primary : C.muted,
+              backgroundColor: isSelected ? C.primary : "transparent",
+              alignItems: "center",
+              justifyContent: "center",
+              marginTop: 10,
+            }}
+          >
+            {isSelected ? <Ionicons name="checkmark" size={14} color="#FFFFFF" /> : null}
+          </View>
+        ) : null}
+        <SquircleIcon name={item.iconName} bg={item.iconBg} s={s} />
         <View style={s.notifMeta}>
           <View style={s.notifTitleRow}>
             <Text style={s.notifTitle}>{item.title}</Text>
@@ -116,30 +165,65 @@ function NotifCard({
             )}
             <Text style={[s.notifTime]}>{item.timeLabel}</Text>
           </View>
-          <BoldText text={item.body} boldParts={item.bodyBold} />
+          <BoldText text={item.body} boldParts={item.bodyBold} s={s} />
+          {!selectionMode ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 }}>
+              <Ionicons name="open-outline" size={12} color={C.blue} />
+              <Text style={{ color: C.blue, fontSize: 12, fontWeight: "600" }}>
+                {`Open ${targetLabel}`}
+              </Text>
+              <Ionicons name="chevron-forward" size={12} color={C.blue} />
+            </View>
+          ) : null}
         </View>
-      </View>
+      </Pressable>
 
-      {isUnread && <View style={s.cardDivider} />}
+      <View style={s.cardDivider} />
 
       <View style={s.notifActions}>
+        {!selectionMode ? (
+          <Pressable
+            onPress={onOpen}
+            accessibilityRole="button"
+            accessibilityLabel={`Go to ${targetLabel}`}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 5,
+              paddingHorizontal: 10,
+              paddingVertical: 5,
+              borderRadius: 8,
+              backgroundColor: "rgba(0, 122, 255, 0.1)",
+            }}
+          >
+            <Text style={{ color: C.blue, fontSize: 12, fontWeight: "700" }}>{targetLabel}</Text>
+            <Ionicons name="arrow-forward" size={12} color={C.blue} />
+          </Pressable>
+        ) : null}
         <View style={{ flex: 1 }} />
-        {isUnread && onMarkRead ? (
+        {isUnread && onMarkRead && !selectionMode ? (
           <Pressable
             onPress={onMarkRead}
             accessibilityRole="button"
+            accessibilityLabel={`Mark read ${item.title}`}
             style={s.markReadBtn}
           >
             <Text style={s.markReadText}>Mark Read</Text>
           </Pressable>
         ) : null}
-        <Pressable
-          onPress={onDismiss}
-          accessibilityRole="button"
-          style={s.dismissBtn}
-        >
-          <Text style={s.dismissText}>Dismiss</Text>
-        </Pressable>
+        {!selectionMode ? (
+          <Pressable
+            onPress={onDelete}
+            accessibilityRole="button"
+            accessibilityLabel={`Delete ${item.title}`}
+            style={s.dismissBtn}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <Ionicons name="trash-outline" size={13} color={C.primary} />
+              <Text style={s.dismissText}>Delete</Text>
+            </View>
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );
@@ -149,9 +233,11 @@ function NotifCard({
 function GroupHeader({
   label,
   right,
+  s,
 }: {
   label: string;
   right: string;
+  s: NotificationStyles;
 }) {
   return (
     <View style={s.groupHeader}>
@@ -162,7 +248,7 @@ function GroupHeader({
 }
 
 // ─── Empty State ──────────────────────────────────────────────────────────────
-function EmptyState() {
+function EmptyState({ C, s }: { C: MemberPalette; s: NotificationStyles }) {
   return (
     <View style={s.emptyWrap}>
       <View style={s.emptyIconWrap}>
@@ -183,41 +269,28 @@ export function MemberNotificationsScreenView({
 }: {
   model: ReturnType<typeof useMemberNotificationsScreenPresentation>;
 }): React.ReactNode {
+  const theme = typeof useAppTheme === "function" ? useAppTheme() : null;
+  const isDark = theme?.isDark ?? true;
+  const C = useMemo(() => getMemberC(theme?.colors ?? darkThemeColors), [theme?.colors]);
+  const s = useMemo(() => createStyles(C, isDark), [C, isDark]);
+
   const navigation = useNavigation<any>();
   const user = useAuthStore((state) => state.user);
   const storageKeyPrefix = `pulsefit:member-notif:${user?.id || "guest"}`;
   const [activeCategory, setActiveCategory] = useState<Category>("All");
   const [searchText, setSearchText] = useState("");
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
-  const [clearedAll, setClearedAll] = useState<boolean>(() => {
-    try {
-      return globalThis.localStorage?.getItem(`${storageKeyPrefix}:cleared`) === "1";
-    } catch {
-      return false;
-    }
-  });
-  const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => {
-    try {
-      const raw = globalThis.localStorage?.getItem(`${storageKeyPrefix}:dismissed`);
-      return raw ? new Set(JSON.parse(raw)) : new Set();
-    } catch {
-      return new Set();
-    }
-  });
-  const [localReadIds, setLocalReadIds] = useState<Set<string>>(() => {
-    try {
-      const raw = globalThis.localStorage?.getItem(`${storageKeyPrefix}:read`);
-      return raw ? new Set(JSON.parse(raw)) : new Set();
-    } catch {
-      return new Set();
-    }
-  });
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [clearedAll, setClearedAll] = useState<boolean>(false);
+  const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => new Set());
+  const [localReadIds, setLocalReadIds] = useState<Set<string>>(() => new Set());
 
   if (model == null) return null;
   if (typeof model !== "object" || !("kind" in model)) return model;
 
   if (model.kind !== "view1") return null;
-  const { unreadOnly, setUnreadOnly, markRead, markAllRead, dismissNotification, clearAll } = model.props;
+  const { unreadOnly, setUnreadOnly, markRead, markAllRead, dismissNotification, deleteSelected, clearAll, resolveTarget, openNotification } = model.props;
 
   // Map real backend notifications
   const backendData: MemberNotification[] = model.props.query.data ?? [];
@@ -310,65 +383,94 @@ export function MemberNotificationsScreenView({
 
   const unreadCount = notifications.filter((n) => n.status === "unread").length;
 
-  const persistReadIds = (next: Set<string>) => {
-    try {
-      globalThis.localStorage?.setItem(`${storageKeyPrefix}:read`, JSON.stringify([...next]));
-    } catch {
-      // Ignore storage errors
-    }
-  };
-  const persistDismissedIds = (next: Set<string>, isCleared = clearedAll) => {
-    try {
-      globalThis.localStorage?.setItem(`${storageKeyPrefix}:dismissed`, JSON.stringify([...next]));
-      globalThis.localStorage?.setItem(`${storageKeyPrefix}:cleared`, isCleared ? "1" : "0");
-    } catch {
-      // Ignore storage errors
-    }
-  };
-
   const handleMarkRead = (id: string) => {
-    setLocalReadIds((prev) => {
-      const next = new Set([...prev, id]);
-      persistReadIds(next);
-      return next;
-    });
+    setLocalReadIds((prev) => new Set([...prev, id]));
     if (isUuid(id)) {
       markRead.mutate(id);
     }
     setActionFeedback("Notification marked as read.");
   };
-  const handleDismiss = (id: string) => {
-    setDismissedIds((prev) => {
-      const next = new Set([...prev, id]);
-      persistDismissedIds(next);
+  const handleDeleteSingle = (id: string) => {
+    setDismissedIds((prev) => new Set([...prev, id]));
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
       return next;
     });
     if (isUuid(id)) {
       dismissNotification?.mutate(id);
     }
-    setActionFeedback("Notification dismissed.");
+    setActionFeedback("Notification deleted.");
+  };
+  const handleToggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+  const handleToggleSelectAll = () => {
+    const visibleIds = filtered.map((n) => n.notification_uuid);
+    const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
+    if (allSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(visibleIds));
+    }
+  };
+  const handleDeleteSelected = () => {
+    const ids = [...selectedIds];
+    if (ids.length === 0) return;
+    setDismissedIds((prev) => new Set([...prev, ...ids]));
+    const uuidIds = ids.filter(isUuid);
+    if (uuidIds.length > 0) {
+      if (deleteSelected?.mutate) {
+        deleteSelected.mutate(uuidIds);
+      } else {
+        uuidIds.forEach((id) => dismissNotification?.mutate(id));
+      }
+    }
+    setSelectedIds(new Set());
+    setSelectionMode(false);
+    setActionFeedback(
+      `${ids.length} ${ids.length === 1 ? "notification" : "notifications"} deleted.`,
+    );
+  };
+  const handleOpenNotification = (item: UiNotification) => {
+    setLocalReadIds((prev) => new Set([...prev, item.notification_uuid]));
+    if (openNotification) {
+      openNotification(item);
+      return;
+    }
+    if (item.status === "unread" && isUuid(item.notification_uuid)) {
+      markRead.mutate(item.notification_uuid);
+    }
+    const target = resolveMemberNotificationTarget(item, "web");
+    if (target.params) {
+      navigation.navigate?.(target.route, target.params);
+    } else {
+      navigation.navigate?.(target.route);
+    }
   };
   const handleMarkAllRead = () => {
     const ids = notifications.map((n) => n.notification_uuid);
-    setLocalReadIds((prev) => {
-      const next = new Set([...prev, ...ids]);
-      persistReadIds(next);
-      return next;
-    });
+    setLocalReadIds((prev) => new Set([...prev, ...ids]));
     markAllRead?.mutate();
     setActionFeedback("All notifications marked as read.");
   };
   const handleClearAll = () => {
     const allIds = rawNotifications.map((n) => n.notification_uuid);
     setClearedAll(true);
-    setDismissedIds((prev) => {
-      const next = new Set([...prev, ...allIds]);
-      persistDismissedIds(next, true);
-      return next;
-    });
+    setDismissedIds((prev) => new Set([...prev, ...allIds]));
+    setSelectedIds(new Set());
+    setSelectionMode(false);
     clearAll?.mutate();
     setActionFeedback("All notifications cleared.");
   };
+  const visibleIds = filtered.map((n) => n.notification_uuid);
+  const allVisibleSelected =
+    visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
 
   const avatarInitial = (
     user?.full_name?.[0] ||
@@ -445,8 +547,8 @@ export function MemberNotificationsScreenView({
             <Switch
               value={unreadOnly}
               onValueChange={setUnreadOnly}
-              trackColor={{ true: C.muted, false: "#1C1C1E" }}
-              thumbColor={unreadOnly ? "#FFFFFF" : "#F2F2F7"}
+              trackColor={{ true: C.primary, false: isDark ? "#2C2C2E" : "#D1D1D6" }}
+              thumbColor={unreadOnly ? "#FFFFFF" : isDark ? "#F2F2F7" : "#FFFFFF"}
               style={{ transform: [{ scaleX: 0.85 }, { scaleY: 0.85 }] }}
             />
             <View>
@@ -455,6 +557,29 @@ export function MemberNotificationsScreenView({
             </View>
           </View>
           <View style={s.controlRight}>
+            <Pressable
+              onPress={() => {
+                setSelectionMode((prev) => {
+                  if (prev) setSelectedIds(new Set());
+                  return !prev;
+                });
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={selectionMode ? "Cancel selection" : "Select notifications"}
+              style={[
+                s.markAllBtn,
+                selectionMode && { borderColor: C.blue, backgroundColor: "rgba(0, 122, 255, 0.12)" },
+              ]}
+            >
+              <Ionicons
+                name={selectionMode ? "close-outline" : "checkbox-outline"}
+                size={13}
+                color={selectionMode ? C.blue : C.ink}
+              />
+              <Text style={[s.markAllText, { color: selectionMode ? C.blue : C.ink }]}>
+                {selectionMode ? "Cancel select" : "Select"}
+              </Text>
+            </Pressable>
             <Pressable
               onPress={handleMarkAllRead}
               accessibilityRole="button"
@@ -466,6 +591,7 @@ export function MemberNotificationsScreenView({
             <Pressable
               onPress={handleClearAll}
               accessibilityRole="button"
+              accessibilityLabel="Clear all notifications"
               style={s.clearAllBtn}
             >
               <Ionicons name="trash-outline" size={13} color={C.primary} />
@@ -473,6 +599,75 @@ export function MemberNotificationsScreenView({
             </Pressable>
           </View>
         </View>
+
+        {selectionMode ? (
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: 10,
+              backgroundColor: C.card,
+              borderWidth: 1,
+              borderColor: C.blue,
+              borderRadius: 14,
+              paddingHorizontal: 14,
+              paddingVertical: 10,
+              marginBottom: 14,
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={allVisibleSelected ? "Deselect all" : "Select all"}
+                onPress={handleToggleSelectAll}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 6,
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 8,
+                  backgroundColor: "rgba(0, 122, 255, 0.12)",
+                }}
+              >
+                <Ionicons
+                  name={allVisibleSelected ? "checkbox" : "square-outline"}
+                  size={15}
+                  color={C.blue}
+                />
+                <Text style={{ color: C.blue, fontSize: 12.5, fontWeight: "700" }}>
+                  {allVisibleSelected ? "Deselect all" : "Select all"}
+                </Text>
+              </Pressable>
+              <Text style={{ color: C.ink, fontSize: 13, fontWeight: "600" }}>
+                {`${selectedIds.size} selected`}
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Delete selected (${selectedIds.size})`}
+              disabled={selectedIds.size === 0 || deleteSelected?.isPending}
+              onPress={handleDeleteSelected}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                paddingHorizontal: 14,
+                paddingVertical: 7,
+                borderRadius: 10,
+                backgroundColor: "#FF3B30",
+                opacity: selectedIds.size === 0 ? 0.45 : 1,
+              }}
+            >
+              <Ionicons name="trash-outline" size={14} color="#FFFFFF" />
+              <Text style={{ color: "#FFFFFF", fontSize: 12.5, fontWeight: "700" }}>
+                {`Delete Selected (${selectedIds.size})`}
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
 
         {/* Category Tabs */}
         <View style={s.tabRow}>
@@ -512,58 +707,78 @@ export function MemberNotificationsScreenView({
           {/* TODAY */}
           {todayItems.length > 0 && (
             <>
-              <GroupHeader label="TODAY" right="Apple Push Sync" />
-              {todayItems.map((item) => (
-                <NotifCard
-                  key={item.notification_uuid}
-                  item={item}
-                  onMarkRead={
-                    item.status === "unread"
-                      ? () => handleMarkRead(item.notification_uuid)
-                      : undefined
-                  }
-                  onDismiss={() => handleDismiss(item.notification_uuid)}
-                />
-              ))}
+              <GroupHeader label="TODAY" right="Apple Push Sync" s={s} />
+              {todayItems.map((item) => {
+                const target = resolveTarget
+                  ? resolveTarget(item)
+                  : resolveMemberNotificationTarget(item, "web");
+                return (
+                  <NotifCard
+                    key={item.notification_uuid}
+                    item={item}
+                    targetLabel={target.label}
+                    selectionMode={selectionMode}
+                    isSelected={selectedIds.has(item.notification_uuid)}
+                    onToggleSelect={() => handleToggleSelect(item.notification_uuid)}
+                    onOpen={() => handleOpenNotification(item)}
+                    onMarkRead={
+                      item.status === "unread"
+                        ? () => handleMarkRead(item.notification_uuid)
+                        : undefined
+                    }
+                    onDelete={() => handleDeleteSingle(item.notification_uuid)}
+                    C={C}
+                    s={s}
+                  />
+                );
+              })}
             </>
           )}
 
           {/* EARLIER THIS WEEK */}
           {earlierItems.length > 0 && (
             <>
-              <GroupHeader label="EARLIER THIS WEEK" right="Archived Alerts" />
-              {earlierItems.map((item) => (
-                <NotifCard
-                  key={item.notification_uuid}
-                  item={item}
-                  onMarkRead={
-                    item.status === "unread"
-                      ? () => handleMarkRead(item.notification_uuid)
-                      : undefined
-                  }
-                  onDismiss={() => handleDismiss(item.notification_uuid)}
-                />
-              ))}
+              <GroupHeader label="EARLIER THIS WEEK" right="Archived Alerts" s={s} />
+              {earlierItems.map((item) => {
+                const target = resolveTarget
+                  ? resolveTarget(item)
+                  : resolveMemberNotificationTarget(item, "web");
+                return (
+                  <NotifCard
+                    key={item.notification_uuid}
+                    item={item}
+                    targetLabel={target.label}
+                    selectionMode={selectionMode}
+                    isSelected={selectedIds.has(item.notification_uuid)}
+                    onToggleSelect={() => handleToggleSelect(item.notification_uuid)}
+                    onOpen={() => handleOpenNotification(item)}
+                    onMarkRead={
+                      item.status === "unread"
+                        ? () => handleMarkRead(item.notification_uuid)
+                        : undefined
+                    }
+                    onDelete={() => handleDeleteSingle(item.notification_uuid)}
+                    C={C}
+                    s={s}
+                  />
+                );
+              })}
             </>
           )}
 
-          {filtered.length === 0 && <EmptyState />}
+          {filtered.length === 0 && <EmptyState C={C} s={s} />}
         </>
       </ScrollView>
 
-      {/* ── FLOATING ASK GEMINI ── */}
-      <View style={s.floatingWrap} pointerEvents="box-none">
-        <Pressable accessibilityRole="button" style={s.geminiPill}>
-          <Ionicons name="sparkles" size={14} color="#FFFFFF" />
-          <Text style={s.geminiText}>Ask Gemini</Text>
-        </Pressable>
-      </View>
     </View>
   );
 }
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
-const s = StyleSheet.create({
+function createStyles(C: MemberPalette, isDark: boolean) {
+  const insetBg = isDark ? "rgba(255, 255, 255, 0.05)" : "#F2F2F7";
+
+  return StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: C.bg,
@@ -591,7 +806,9 @@ const s = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
+    borderWidth: 1,
+    borderColor: C.cardBorder,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -632,7 +849,7 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 7,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderRadius: 20,
     paddingHorizontal: 14,
     paddingVertical: 8,
@@ -654,7 +871,7 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderRadius: 20,
     paddingHorizontal: 10,
     paddingVertical: 6,
@@ -670,7 +887,7 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderRadius: 20,
     paddingHorizontal: 10,
     paddingVertical: 6,
@@ -753,7 +970,7 @@ const s = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: "#1C1C1E",
+    borderColor: "rgba(52, 199, 89, 0.3)",
     backgroundColor: "rgba(52, 199, 89, 0.14)",
   },
   markAllText: {
@@ -769,7 +986,7 @@ const s = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: "#1C1C1E",
+    borderColor: "rgba(255, 59, 48, 0.3)",
     backgroundColor: "rgba(255, 59, 48, 0.14)",
   },
   clearAllText: {
@@ -808,7 +1025,7 @@ const s = StyleSheet.create({
     fontWeight: "500",
   },
   tabTextActive: {
-    color: "#000000",
+    color: C.bg,
     fontWeight: "700",
   },
 
@@ -910,8 +1127,8 @@ const s = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: "#1C1C1E",
-    backgroundColor: "#1C1C1E",
+    borderColor: C.cardBorder,
+    backgroundColor: insetBg,
   },
   markReadText: {
     color: C.inkSoft,
@@ -942,7 +1159,7 @@ const s = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderWidth: 1,
     borderColor: C.cardBorder,
     alignItems: "center",
@@ -961,31 +1178,5 @@ const s = StyleSheet.create({
     maxWidth: 320,
     lineHeight: 20,
   },
-
-  // Floating Gemini
-  floatingWrap: {
-    position: "absolute",
-    bottom: 20,
-    right: 20,
-  },
-  geminiPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: "rgba(0, 122, 255, 0.14)",
-    borderRadius: 20,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderWidth: 1,
-    borderColor: "rgba(0, 122, 255, 0.14)",
-    shadowColor: "#000000",
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 6,
-  },
-  geminiText: {
-    color: "#FFFFFF",
-    fontSize: 13,
-    fontWeight: "600",
-  },
 });
+}

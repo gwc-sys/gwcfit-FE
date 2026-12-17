@@ -12,31 +12,26 @@ import {
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { AdaptiveGlassSurface } from "../../components/AdaptiveGlassSurface";
 import { Pressable } from "../../components/NativePressable";
-import { getMobileViewportMetrics } from "../../theme/theme";
+import {
+  getMobileSemanticPalette,
+  getMobileViewportMetrics,
+  type MobileSemanticPalette,
+} from "../../theme/theme";
 import type { useMemberSettingsScreenPresentation } from "../../../../screens/member/MemberFeatureScreens";
 import { getApiErrorMessage } from "../../../../services/api/client";
 import { changePasswordSchema } from "../../../../validation/auth";
 import { requestLogoutConfirmation } from "../../../../utils/logoutConfirmation";
+import {
+  DEFAULT_ACTIVITY_NOTIFICATION_PREFS,
+  FITNESS_NOTIFICATION_CATEGORIES,
+} from "../../../../services/activityNotifications";
 
 type Props = { model: ReturnType<typeof useMemberSettingsScreenPresentation> };
-type SettingsTab = "preferences" | "appearance" | "security";
+type SettingsTab = "preferences" | "health" | "appearance" | "security";
 
-// Design System Constants matching Apple HIG & User Specs
-const C = {
-  bg: "#000000",
-  card: "#1C1C1E",
-  cardBorder: "#1C1C1E",
-  accentRed: "#E91E63",
-  successGreen: "#34C759",
-  mutedText: "#F2F2F7",
-  white: "#FFFFFF",
-  inputBg: "#000000",
-  tabTrack: "#000000",
-  activeTabBg: "#1C1C1E",
-};
-
-function getInitials(name?: string | null, fallback = "MR"): string {
+function getInitials(name?: string | null, fallback = "MB"): string {
   if (!name || !name.trim()) return fallback;
   const parts = name.trim().split(/\s+/);
   if (parts.length >= 2) {
@@ -50,6 +45,10 @@ export function MemberSettingsView({ model }: Props) {
   const rawInsets = typeof useSafeAreaInsets === "function" ? useSafeAreaInsets() : null;
   const vp = getMobileViewportMetrics(width, height, rawInsets);
   const p = model.props;
+  const isDark = p.isDark ?? true;
+  const palette = getMobileSemanticPalette(isDark);
+  const styles = getMemberSettingsStyles(isDark);
+  const GlassSurface = typeof AdaptiveGlassSurface === "function" ? AdaptiveGlassSurface : View;
   const [activeTab, setActiveTab] = useState<SettingsTab>("preferences");
   const [error, setError] = useState<string>();
   const [showOldPassword, setShowOldPassword] = useState(false);
@@ -58,14 +57,56 @@ export function MemberSettingsView({ model }: Props) {
     p.appleWatchSync ?? true,
   );
   const [faceIdAuth, setFaceIdAuth] = useState(p.faceIdAuth ?? true);
+  const health = (p as any).healthSettings;
+  const savedGoals = health?.goals;
+  const [stepsGoalInput, setStepsGoalInput] = useState(String(savedGoals?.steps_goal ?? 10000));
+  const [distanceGoalInput, setDistanceGoalInput] = useState(String(savedGoals?.distance_goal_km ?? 5));
+  const [caloriesGoalInput, setCaloriesGoalInput] = useState(String(savedGoals?.calories_goal ?? 300));
+  const [minutesGoalInput, setMinutesGoalInput] = useState(String(savedGoals?.active_minutes_goal ?? 30));
+  const [weeklyDaysInput, setWeeklyDaysInput] = useState(String(savedGoals?.weekly_active_days_goal ?? 5));
+  const [weeklyStepsInput, setWeeklyStepsInput] = useState(String(savedGoals?.weekly_steps_goal ?? 70000));
+  const [reminderTimeInput, setReminderTimeInput] = useState(
+    health?.notification_preferences?.reminder_time ?? "18:00",
+  );
+  const [confirmDeleteHistory, setConfirmDeleteHistory] = useState(false);
+  const [healthNotice, setHealthNotice] = useState<string | null>(null);
+  const notifCategories =
+    Array.isArray(FITNESS_NOTIFICATION_CATEGORIES) ? FITNESS_NOTIFICATION_CATEGORIES : [];
+  const notifPrefs = {
+    ...(DEFAULT_ACTIVITY_NOTIFICATION_PREFS ?? {}),
+    ...(health?.notification_preferences ?? {}),
+  };
+  const permStatuses = (p as any).permissionStatuses ?? {};
+  const dataSources: Array<{ source_id: string; connected: boolean; permission_status: string }> =
+    Array.isArray(health?.data_sources) && health.data_sources.length > 0
+      ? health.data_sources
+      : [
+          { source_id: "device_pedometer", connected: permStatuses.motion === "granted", permission_status: permStatuses.motion ?? "undetermined" },
+          { source_id: "health_kit", connected: permStatuses.health === "granted", permission_status: permStatuses.health ?? "unavailable" },
+          { source_id: "health_connect", connected: permStatuses.health === "granted", permission_status: permStatuses.health ?? "unavailable" },
+          { source_id: "gps_location", connected: permStatuses.location === "granted", permission_status: permStatuses.location ?? "unavailable" },
+        ];
+
+  const handleSaveHealthGoals = () => {
+    const payload = {
+      steps_goal: Math.max(1000, Math.min(100000, Math.round(Number(stepsGoalInput) || 10000))),
+      distance_goal_km: Math.max(0.5, Math.min(50, Number(distanceGoalInput) || 5)),
+      calories_goal: Math.max(50, Math.min(5000, Math.round(Number(caloriesGoalInput) || 300))),
+      active_minutes_goal: Math.max(10, Math.min(300, Math.round(Number(minutesGoalInput) || 30))),
+      weekly_active_days_goal: Math.max(1, Math.min(7, Math.round(Number(weeklyDaysInput) || 5))),
+      weekly_steps_goal: Math.max(5000, Math.min(500000, Math.round(Number(weeklyStepsInput) || 70000))),
+    };
+    (p as any).saveGoals?.(payload);
+    setHealthNotice("Daily & weekly goals saved and synced.");
+  };
 
   const userName =
-    p.profile?.member_name ?? p.user?.full_name ?? "Mahesh Raskar";
-  const userInitials = getInitials(userName, "MR");
+    p.profile?.member_name ?? p.user?.full_name ?? "Member";
+  const userInitials = getInitials(userName, "MB");
   const userEmail =
-    p.profile?.email ?? p.user?.email ?? "maheshzraskarvip@gmail.com";
+    p.profile?.email ?? p.user?.email ?? "";
   const gymName =
-    p.profile?.gym_name ?? p.user?.gym_name ?? "ZD Fitness";
+    p.profile?.gym_name ?? p.user?.gym_name ?? "PulseFit";
 
   const handleBack = () => {
     if (p.navigation?.canGoBack?.()) {
@@ -111,28 +152,42 @@ export function MemberSettingsView({ model }: Props) {
             2. HEADER & NAVIGATION BAR
            ======================================================== */}
         <View style={styles.navBar}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            onPress={handleBack}
-            style={styles.navActionLeft}
+          <GlassSurface
+            {...(GlassSurface !== View
+              ? { variant: "regular", shape: "capsule", interactive: true }
+              : {})}
+            style={{ borderRadius: 999 }}
           >
-            <Ionicons name="chevron-back" size={22} color={C.accentRed} />
-            <Text style={styles.navActionText}>Back</Text>
-          </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              onPress={handleBack}
+              style={styles.navActionLeft}
+            >
+              <Ionicons name="chevron-back" size={20} color={palette.accent} />
+              <Text style={styles.navActionText}>Back</Text>
+            </Pressable>
+          </GlassSurface>
 
           <Text accessibilityRole="header" style={styles.navTitle}>
             Settings
           </Text>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Done"
-            onPress={handleBack}
-            style={styles.navActionRight}
+          <GlassSurface
+            {...(GlassSurface !== View
+              ? { variant: "tinted", shape: "capsule", interactive: true }
+              : {})}
+            style={{ borderRadius: 999 }}
           >
-            <Text style={styles.navActionText}>Done</Text>
-          </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Done"
+              onPress={handleBack}
+              style={styles.navActionRight}
+            >
+              <Text style={styles.navActionText}>Done</Text>
+            </Pressable>
+          </GlassSurface>
         </View>
 
         {/* ========================================================
@@ -169,6 +224,12 @@ export function MemberSettingsView({ model }: Props) {
         {/* ========================================================
             4. SEGMENTED TAB NAVIGATION CONTROL
            ======================================================== */}
+        <GlassSurface
+          {...(GlassSurface !== View
+            ? { variant: "regular", shape: "rounded", cornerRadius: 15, interactive: true }
+            : {})}
+          style={{ borderRadius: 15, marginBottom: 20 }}
+        >
         <View style={styles.segmentedControlTrack}>
           <Pressable
             accessibilityRole="tab"
@@ -187,6 +248,27 @@ export function MemberSettingsView({ model }: Props) {
               ]}
             >
               Preferences
+            </Text>
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeTab === "health" }}
+            accessibilityLabel="Health & Activity"
+            onPress={() => setActiveTab("health")}
+            style={[
+              styles.segmentItem,
+              activeTab === "health" && styles.segmentItemActive,
+            ]}
+          >
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.segmentItemText,
+                activeTab === "health" && styles.segmentItemTextActive,
+              ]}
+            >
+              Health
             </Text>
           </Pressable>
 
@@ -230,6 +312,7 @@ export function MemberSettingsView({ model }: Props) {
             </Text>
           </Pressable>
         </View>
+        </GlassSurface>
 
         {/* ========================================================
             5. TAB CONTENT SPECIFICATIONS
@@ -246,7 +329,7 @@ export function MemberSettingsView({ model }: Props) {
                   <Ionicons
                     name="notifications-outline"
                     size={22}
-                    color={C.accentRed}
+                    color={palette.accent}
                   />
                   <View style={styles.settingTextCol}>
                     <Text style={styles.settingTitle}>Notifications</Text>
@@ -322,7 +405,7 @@ export function MemberSettingsView({ model }: Props) {
               {/* Row 3: Apple Watch Auto-Sync */}
               <View style={styles.settingRow}>
                 <View style={styles.settingRowLeft}>
-                  <Ionicons name="watch-outline" size={22} color={C.successGreen} />
+                  <Ionicons name="watch-outline" size={22} color={palette.success} />
                   <View style={styles.settingTextCol}>
                     <Text style={styles.settingTitle}>
                       Apple Watch Auto-Sync
@@ -356,6 +439,395 @@ export function MemberSettingsView({ model }: Props) {
                 </Pressable>
               </View>
             </View>
+          </View>
+        )}
+
+        {/* --- TAB A2: "HEALTH & ACTIVITY" --- */}
+        {activeTab === "health" && (
+          <View style={styles.tabSectionContainer}>
+            {/* 1. Edit Daily & Weekly Goals */}
+            <Text style={styles.sectionHeaderLabel}>DAILY &amp; WEEKLY ACTIVITY GOALS</Text>
+            <View style={styles.groupedCard}>
+              <View style={styles.healthFormGrid}>
+                <View style={styles.healthInputHalf}>
+                  <Text style={styles.fieldLabelText}>DAILY STEPS</Text>
+                  <TextInput
+                    accessibilityLabel="Daily steps goal"
+                    keyboardType="numeric"
+                    value={stepsGoalInput}
+                    onChangeText={setStepsGoalInput}
+                    style={styles.healthNumberInput}
+                  />
+                </View>
+                <View style={styles.healthInputHalf}>
+                  <Text style={styles.fieldLabelText}>DISTANCE (KM)</Text>
+                  <TextInput
+                    accessibilityLabel="Daily distance goal"
+                    keyboardType="decimal-pad"
+                    value={distanceGoalInput}
+                    onChangeText={setDistanceGoalInput}
+                    style={styles.healthNumberInput}
+                  />
+                </View>
+                <View style={styles.healthInputHalf}>
+                  <Text style={styles.fieldLabelText}>ACTIVE KCAL</Text>
+                  <TextInput
+                    accessibilityLabel="Daily active calories goal"
+                    keyboardType="numeric"
+                    value={caloriesGoalInput}
+                    onChangeText={setCaloriesGoalInput}
+                    style={styles.healthNumberInput}
+                  />
+                </View>
+                <View style={styles.healthInputHalf}>
+                  <Text style={styles.fieldLabelText}>ACTIVE MIN</Text>
+                  <TextInput
+                    accessibilityLabel="Daily active minutes goal"
+                    keyboardType="numeric"
+                    value={minutesGoalInput}
+                    onChangeText={setMinutesGoalInput}
+                    style={styles.healthNumberInput}
+                  />
+                </View>
+                <View style={styles.healthInputHalf}>
+                  <Text style={styles.fieldLabelText}>WEEKLY DAYS (1-7)</Text>
+                  <TextInput
+                    accessibilityLabel="Weekly active days goal"
+                    keyboardType="numeric"
+                    value={weeklyDaysInput}
+                    onChangeText={setWeeklyDaysInput}
+                    style={styles.healthNumberInput}
+                  />
+                </View>
+                <View style={styles.healthInputHalf}>
+                  <Text style={styles.fieldLabelText}>WEEKLY STEPS</Text>
+                  <TextInput
+                    accessibilityLabel="Weekly steps goal"
+                    keyboardType="numeric"
+                    value={weeklyStepsInput}
+                    onChangeText={setWeeklyStepsInput}
+                    style={styles.healthNumberInput}
+                  />
+                </View>
+              </View>
+              <Text style={styles.healthPrivacyHint}>
+                Suggested defaults are customizable. Updating goals never modifies previously recorded history.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Save Daily and Weekly Goals"
+                onPress={handleSaveHealthGoals}
+                style={styles.healthPrimaryBtn}
+              >
+                <Text style={styles.healthPrimaryBtnText}>Save Activity Goals</Text>
+              </Pressable>
+            </View>
+
+            {/* 2. Sensor & Location Permission Status + Connected Fitness Services */}
+            <Text style={[styles.sectionHeaderLabel, { marginTop: 18 }]}>
+              CONNECTED FITNESS SERVICES &amp; PERMISSIONS
+            </Text>
+            <View style={styles.groupedCard}>
+              {[
+                {
+                  key: "motion",
+                  label: "Motion & Step Sensor",
+                  status: permStatuses.motion ?? "undetermined",
+                  onAllow: () => void (p as any).requestMotionPermission?.(),
+                },
+                {
+                  key: "health",
+                  label: "Apple Health / Health Connect",
+                  status: permStatuses.health ?? "unavailable",
+                  onAllow: () => void (p as any).requestHealthPermission?.(),
+                },
+                {
+                  key: "location",
+                  label: "Location (Outdoor Workouts)",
+                  status: permStatuses.location ?? "unavailable",
+                  onAllow: () => void (p as any).requestLocationPermission?.(),
+                },
+                {
+                  key: "bg_location",
+                  label: "Background Location (Optional)",
+                  status: permStatuses.backgroundLocation ?? "unavailable",
+                  onAllow: () => void (p as any).requestBackgroundLocationPermission?.(),
+                },
+              ].map((perm, idx) => (
+                <View key={perm.key}>
+                  {idx > 0 ? <View style={styles.rowDivider} /> : null}
+                  <View style={styles.settingRow}>
+                    <View style={styles.settingTextCol}>
+                      <Text style={styles.settingTitle}>{perm.label}</Text>
+                      <Text style={styles.settingDescription}>{`Status: ${perm.status}`}</Text>
+                    </View>
+                    {perm.status === "granted" ? (
+                      <View style={styles.healthBadgeGreen}>
+                        <Text style={styles.healthBadgeGreenText}>Allowed</Text>
+                      </View>
+                    ) : perm.status === "denied" ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Open Settings for ${perm.label}`}
+                        onPress={() => (p as any).openDeviceSettings?.()}
+                        style={styles.healthActionPill}
+                      >
+                        <Text style={styles.healthActionPillText}>Settings</Text>
+                      </Pressable>
+                    ) : perm.status === "unavailable" ? (
+                      perm.key === "health" && (p as any).openHealthPlatformSettings ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Open ${perm.label}`}
+                          onPress={() => (p as any).openHealthPlatformSettings?.()}
+                          style={styles.healthActionPill}
+                        >
+                          <Text style={styles.healthActionPillText}>Open</Text>
+                        </Pressable>
+                      ) : (
+                        <Text style={styles.settingDescription}>Unavailable</Text>
+                      )
+                    ) : (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Allow ${perm.label}`}
+                        onPress={perm.onAllow}
+                        style={styles.healthActionPill}
+                      >
+                        <Text style={styles.healthActionPillText}>Allow</Text>
+                      </Pressable>
+                    )}
+                  </View>
+                </View>
+              ))}
+
+              <View style={styles.rowDivider} />
+
+              {/* Disconnect Fitness Services */}
+              {dataSources.map((src) => (
+                <View key={src.source_id} style={styles.settingRow}>
+                  <View style={styles.settingTextCol}>
+                    <Text style={styles.settingTitle}>
+                      {src.source_id === "health_kit"
+                        ? "Apple Health"
+                        : src.source_id === "health_connect"
+                          ? "Android Health Connect"
+                          : src.source_id === "gps_location"
+                            ? "GPS Outdoor Tracking"
+                            : "Device Step Counter"}
+                    </Text>
+                    <Text style={styles.settingDescription}>
+                      {src.connected ? "Connected" : "Disconnected"}
+                    </Text>
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Disconnect ${src.source_id}`}
+                    onPress={() => {
+                      (p as any).disconnectActivitySource?.mutate?.(src.source_id);
+                      setHealthNotice(`Disconnected ${src.source_id.replace("_", " ")}.`);
+                    }}
+                    style={styles.healthOutlineDangerPill}
+                  >
+                    <Text style={styles.healthOutlineDangerText}>Disconnect</Text>
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+
+            {/* 3. Background Synchronization & Manual Sync */}
+            <Text style={[styles.sectionHeaderLabel, { marginTop: 18 }]}>SYNCHRONIZATION</Text>
+            <View style={styles.groupedCard}>
+              <View style={styles.settingRow}>
+                <View style={styles.settingTextCol}>
+                  <Text style={styles.settingTitle}>Background Synchronization</Text>
+                  <Text style={styles.settingDescription}>
+                    Sync offline activity automatically when returning to PulseFit
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: Boolean(p.appleWatchSync) }}
+                  accessibilityLabel="Background Synchronization"
+                  onPress={() => p.setAppleWatchSync?.(!p.appleWatchSync)}
+                  style={[
+                    styles.iosToggleTrack,
+                    p.appleWatchSync ? styles.iosToggleTrackOn : styles.iosToggleTrackOff,
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.iosToggleThumb,
+                      p.appleWatchSync ? styles.iosToggleThumbOn : styles.iosToggleThumbOff,
+                    ]}
+                  />
+                </Pressable>
+              </View>
+
+              <View style={styles.rowDivider} />
+
+              <View style={styles.settingRow}>
+                <View style={styles.settingTextCol}>
+                  <Text style={styles.settingTitle}>Manual Synchronization</Text>
+                  <Text style={styles.settingDescription}>
+                    {(p as any).manualSyncNotice ??
+                      ((p as any).lastSyncedAt
+                        ? `Last synced: ${String((p as any).lastSyncedAt).slice(0, 16).replace("T", " ")}`
+                        : "Sync latest steps, distance & goals now")}
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Manual Sync Activity"
+                  onPress={() => void (p as any).triggerManualSync?.()}
+                  style={styles.healthActionPill}
+                >
+                  <Text style={styles.healthActionPillText}>Sync Now</Text>
+                </Pressable>
+              </View>
+            </View>
+
+            {/* 4. Notification Preferences (All 9 Categories + Reminder Time) */}
+            <Text style={[styles.sectionHeaderLabel, { marginTop: 18 }]}>
+              FITNESS NOTIFICATION PREFERENCES
+            </Text>
+            <View style={styles.groupedCard}>
+              <View style={styles.settingRow}>
+                <View style={styles.settingTextCol}>
+                  <Text style={styles.settingTitle}>Reminder Time (24h HH:MM)</Text>
+                  <Text style={styles.settingDescription}>
+                    Daily activity nudge time (respects quiet hours)
+                  </Text>
+                </View>
+                <TextInput
+                  accessibilityLabel="Daily reminder time"
+                  value={reminderTimeInput}
+                  onChangeText={setReminderTimeInput}
+                  onEndEditing={() => {
+                    if (/^([01]\d|2[0-3]):[0-5]\d$/.test(reminderTimeInput)) {
+                      (p as any).updateNotificationCategory?.({ reminder_time: reminderTimeInput });
+                      setHealthNotice(`Reminder time set to ${reminderTimeInput}.`);
+                    }
+                  }}
+                  style={styles.reminderTimeInput}
+                />
+              </View>
+
+              {notifCategories.map((cat) => {
+                const enabled = Boolean((notifPrefs as any)[cat.key]);
+                return (
+                  <View key={cat.key}>
+                    <View style={styles.rowDivider} />
+                    <View style={styles.settingRow}>
+                      <View style={styles.settingTextCol}>
+                        <Text style={styles.settingTitle}>{cat.title}</Text>
+                        <Text style={styles.settingDescription}>{cat.description}</Text>
+                      </View>
+                      <Pressable
+                        accessibilityRole="switch"
+                        accessibilityState={{ checked: enabled }}
+                        accessibilityLabel={cat.title}
+                        onPress={() =>
+                          (p as any).updateNotificationCategory?.({ [cat.key]: !enabled })
+                        }
+                        style={[
+                          styles.iosToggleTrack,
+                          enabled ? styles.iosToggleTrackOn : styles.iosToggleTrackOff,
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.iosToggleThumb,
+                            enabled ? styles.iosToggleThumbOn : styles.iosToggleThumbOff,
+                          ]}
+                        />
+                      </Pressable>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+
+            {/* 5. Privacy Controls & Delete Activity History */}
+            <Text style={[styles.sectionHeaderLabel, { marginTop: 18 }]}>
+              HEALTH DATA PRIVACY &amp; CONTROLS
+            </Text>
+            <View style={styles.groupedCard}>
+              <View style={styles.settingRow}>
+                <View style={styles.settingTextCol}>
+                  <Text style={styles.settingTitle}>Keep Health Data Private from Staff</Text>
+                  <Text style={styles.settingDescription}>
+                    Gym staff cannot read personal steps, distance, or health records without your consent
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: Boolean(p.privacy) }}
+                  accessibilityLabel="Keep Health Data Private"
+                  onPress={() => p.setPrivacy?.(!p.privacy)}
+                  style={[
+                    styles.iosToggleTrack,
+                    p.privacy ? styles.iosToggleTrackOn : styles.iosToggleTrackOff,
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.iosToggleThumb,
+                      p.privacy ? styles.iosToggleThumbOn : styles.iosToggleThumbOff,
+                    ]}
+                  />
+                </Pressable>
+              </View>
+
+              <View style={styles.rowDivider} />
+
+              <View style={styles.healthPrivacyBox}>
+                <Text style={styles.healthPrivacyHint}>
+                  Your personal steps, distance, workouts, and body metrics are scoped strictly to your
+                  account and gym tenant. Operating system permission state is always authoritative.
+                </Text>
+              </View>
+
+              <View style={styles.rowDivider} />
+
+              <View style={styles.settingRow}>
+                <View style={styles.settingTextCol}>
+                  <Text style={styles.settingTitle}>Delete Activity History</Text>
+                  <Text style={styles.settingDescription}>
+                    Permanently erase recorded daily activity snapshots from your account
+                  </Text>
+                </View>
+                {confirmDeleteHistory ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Confirm Delete Activity History"
+                    onPress={() => {
+                      (p as any).deleteActivityHistory?.mutate?.();
+                      setConfirmDeleteHistory(false);
+                      setHealthNotice("Activity history deleted.");
+                    }}
+                    style={styles.healthDangerSolidBtn}
+                  >
+                    <Text style={styles.healthPrimaryBtnText}>Confirm</Text>
+                  </Pressable>
+                ) : (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Delete Activity History"
+                    onPress={() => setConfirmDeleteHistory(true)}
+                    style={styles.healthOutlineDangerPill}
+                  >
+                    <Text style={styles.healthOutlineDangerText}>Delete</Text>
+                  </Pressable>
+                )}
+              </View>
+            </View>
+
+            {healthNotice ? (
+              <Text accessibilityLiveRegion="polite" style={styles.successAlertText}>
+                {healthNotice}
+              </Text>
+            ) : null}
           </View>
         )}
 
@@ -501,7 +973,7 @@ export function MemberSettingsView({ model }: Props) {
                   <TextInput
                     accessibilityLabel="Current password"
                     placeholder="Enter current password"
-                    placeholderTextColor="#1C1C1E"
+                    placeholderTextColor={palette.textTertiary}
                     autoCapitalize="none"
                     autoCorrect={false}
                     autoComplete="off"
@@ -522,7 +994,7 @@ export function MemberSettingsView({ model }: Props) {
                     <Ionicons
                       name={showOldPassword ? "eye-outline" : "eye-off-outline"}
                       size={20}
-                      color={C.mutedText}
+                      color={palette.textSecondary}
                     />
                   </Pressable>
                 </View>
@@ -535,7 +1007,7 @@ export function MemberSettingsView({ model }: Props) {
                   <TextInput
                     accessibilityLabel="New password"
                     placeholder="Enter new strong password"
-                    placeholderTextColor="#1C1C1E"
+                    placeholderTextColor={palette.textTertiary}
                     autoCapitalize="none"
                     autoCorrect={false}
                     autoComplete="new-password"
@@ -555,7 +1027,7 @@ export function MemberSettingsView({ model }: Props) {
                     <Ionicons
                       name="lock-closed-outline"
                       size={20}
-                      color={C.mutedText}
+                      color={palette.textSecondary}
                     />
                   </Pressable>
                 </View>
@@ -628,10 +1100,10 @@ export function MemberSettingsView({ model }: Props) {
                 ]}
               >
                 {p.changePassword.isPending ? (
-                  <ActivityIndicator color={C.white} />
+                  <ActivityIndicator color={palette.white} />
                 ) : (
                   <>
-                    <Ionicons name="key-outline" size={20} color={C.white} />
+                    <Ionicons name="key-outline" size={20} color={palette.white} />
                     <Text style={styles.changePasswordPrimaryBtnText}>
                       Change Password
                     </Text>
@@ -653,7 +1125,7 @@ export function MemberSettingsView({ model }: Props) {
             onPress={handleBack}
             style={styles.returnDashboardBtn}
           >
-            <Ionicons name="speedometer-outline" size={20} color="#007AFF" />
+            <Ionicons name="speedometer-outline" size={20} color={palette.link} />
             <Text style={styles.returnDashboardBtnText}>
               Return to Dashboard
             </Text>
@@ -672,10 +1144,10 @@ export function MemberSettingsView({ model }: Props) {
             style={styles.dangerLogoutBtn}
           >
             {p.logout.isPending ? (
-              <ActivityIndicator color={C.accentRed} />
+              <ActivityIndicator color={palette.error} />
             ) : (
               <>
-                <Ionicons name="log-out-outline" size={20} color={C.accentRed} />
+                <Ionicons name="log-out-outline" size={20} color={palette.error} />
                 <Text style={styles.dangerLogoutBtnText}>Log Out</Text>
               </>
             )}
@@ -686,14 +1158,24 @@ export function MemberSettingsView({ model }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const cachedSettingsStyles: Partial<Record<"light" | "dark", ReturnType<typeof createStyles>>> = {};
+function getMemberSettingsStyles(isDark: boolean) {
+  const key = isDark ? "dark" : "light";
+  if (!cachedSettingsStyles[key]) {
+    cachedSettingsStyles[key] = createStyles(getMobileSemanticPalette(isDark));
+  }
+  return cachedSettingsStyles[key]!;
+}
+
+const createStyles = (p: MobileSemanticPalette) =>
+  StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: C.bg,
+    backgroundColor: p.background,
   },
   scroll: {
     flex: 1,
-    backgroundColor: C.bg,
+    backgroundColor: p.background,
   },
   contentContainer: {
     paddingHorizontal: 16,
@@ -703,48 +1185,44 @@ const styles = StyleSheet.create({
     maxWidth: 600,
     alignSelf: "center",
   },
-
-  // 2. Navigation Bar
   navBar: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingVertical: 10,
-    marginBottom: 8,
+    paddingVertical: 8,
+    marginBottom: 12,
     minHeight: 44,
   },
   navActionLeft: {
     flexDirection: "row",
     alignItems: "center",
     gap: 2,
-    minWidth: 64,
+    paddingHorizontal: 12,
     minHeight: 44,
     justifyContent: "center",
   },
   navActionRight: {
-    alignItems: "flex-end",
+    alignItems: "center",
     justifyContent: "center",
-    minWidth: 64,
+    paddingHorizontal: 14,
     minHeight: 44,
   },
   navActionText: {
-    color: C.accentRed,
-    fontSize: 16,
+    color: p.accent,
+    fontSize: 15.5,
     fontWeight: "600",
   },
   navTitle: {
-    color: C.white,
+    color: p.textPrimary,
     fontSize: 18,
     fontWeight: "700",
     textAlign: "center",
   },
-
-  // 3. User Profile Card
   userProfileCard: {
-    backgroundColor: C.card,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: C.cardBorder,
+    backgroundColor: p.surface,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: p.border,
     padding: 16,
     flexDirection: "row",
     alignItems: "center",
@@ -759,7 +1237,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   userAvatarInitials: {
-    color: C.white,
+    color: p.white,
     fontSize: 18,
     fontWeight: "700",
   },
@@ -773,84 +1251,80 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   userNameText: {
-    color: C.white,
+    color: p.textPrimary,
     fontSize: 17,
     fontWeight: "700",
   },
   proBadgePill: {
-    backgroundColor: "rgba(233, 30, 99, 0.18)",
+    backgroundColor: p.accentSoft,
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 999,
   },
   proBadgePillText: {
-    color: C.accentRed,
+    color: p.accent,
     fontSize: 11,
     fontWeight: "700",
   },
   userEmailText: {
-    color: C.mutedText,
-    fontSize: 13,
+    color: p.textSecondary,
+    fontSize: 13.5,
   },
   userVerifiedPassText: {
-    color: C.successGreen,
+    color: p.success,
     fontSize: 12,
     fontWeight: "600",
     marginTop: 2,
   },
-
-  // 4. Segmented Control Switcher
   segmentedControlTrack: {
     flexDirection: "row",
-    backgroundColor: C.tabTrack,
-    borderRadius: 12,
     padding: 4,
-    marginBottom: 20,
-    minHeight: 44,
+    gap: 4,
+    minHeight: 48,
   },
   segmentItem: {
     flex: 1,
     paddingVertical: 9,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 10,
-    minHeight: 36,
+    borderRadius: 11,
+    minHeight: 40,
   },
   segmentItemActive: {
-    backgroundColor: C.activeTabBg,
+    backgroundColor: p.isDark ? "rgba(255,255,255,0.14)" : p.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: p.border,
   },
   segmentItemText: {
-    color: C.mutedText,
+    color: p.textSecondary,
     fontSize: 14,
     fontWeight: "600",
   },
   segmentItemTextActive: {
-    color: C.white,
+    color: p.textPrimary,
     fontWeight: "700",
   },
-
-  // 5. Tab Content Sections
   tabSectionContainer: {
     marginBottom: 16,
   },
   sectionHeaderLabel: {
-    color: C.mutedText,
+    color: p.textSecondary,
     fontSize: 12,
     fontWeight: "700",
-    letterSpacing: 0.8,
+    letterSpacing: 0.7,
     marginBottom: 10,
     marginLeft: 4,
   },
   groupedCard: {
-    backgroundColor: C.card,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: C.cardBorder,
+    backgroundColor: p.surface,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: p.border,
     padding: 16,
   },
   rowDivider: {
-    height: 1,
-    backgroundColor: C.cardBorder,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: p.hairline,
   },
   settingRow: {
     flexDirection: "row",
@@ -877,16 +1351,14 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   settingTitle: {
-    color: "#F2F2F7",
-    fontSize: 15,
+    color: p.textPrimary,
+    fontSize: 15.5,
     fontWeight: "600",
   },
   settingDescription: {
-    color: C.mutedText,
-    fontSize: 12,
+    color: p.textSecondary,
+    fontSize: 12.5,
   },
-
-  // Apple HIG iOS Toggle Switches
   iosToggleTrack: {
     width: 50,
     height: 30,
@@ -895,16 +1367,16 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   iosToggleTrackOn: {
-    backgroundColor: C.successGreen,
+    backgroundColor: p.success,
   },
   iosToggleTrackOff: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: p.track,
   },
   iosToggleThumb: {
     width: 26,
     height: 26,
     borderRadius: 13,
-    backgroundColor: C.white,
+    backgroundColor: p.white,
   },
   iosToggleThumbOn: {
     alignSelf: "flex-end",
@@ -912,30 +1384,30 @@ const styles = StyleSheet.create({
   iosToggleThumbOff: {
     alignSelf: "flex-start",
   },
-
-  // Tab B: Theme Previews
   themePreviewRow: {
     flexDirection: "row",
     gap: 12,
   },
   themePreviewCard: {
     flex: 1,
-    backgroundColor: C.card,
-    borderRadius: 16,
+    backgroundColor: p.surface,
+    borderRadius: 18,
     borderWidth: 1.5,
-    borderColor: C.cardBorder,
+    borderColor: p.border,
     padding: 12,
     alignItems: "center",
     minHeight: 120,
   },
   themePreviewCardActive: {
-    borderColor: C.accentRed,
+    borderColor: p.accent,
   },
   themeMockupBoxLight: {
     width: "100%",
     height: 74,
     backgroundColor: "#FFFFFF",
     borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(0,0,0,0.08)",
     padding: 8,
     justifyContent: "space-between",
   },
@@ -950,8 +1422,6 @@ const styles = StyleSheet.create({
     height: 22,
     borderRadius: 6,
     backgroundColor: "#F2F2F7",
-    borderWidth: 1,
-    borderColor: "#F2F2F7",
     justifyContent: "center",
     paddingLeft: 6,
   },
@@ -959,7 +1429,7 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: C.accentRed,
+    backgroundColor: p.accent,
   },
   mockupFooterRow: {
     flexDirection: "row",
@@ -977,6 +1447,8 @@ const styles = StyleSheet.create({
     height: 74,
     backgroundColor: "#000000",
     borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.12)",
     padding: 8,
     justifyContent: "space-between",
   },
@@ -991,8 +1463,6 @@ const styles = StyleSheet.create({
     height: 22,
     borderRadius: 6,
     backgroundColor: "#1C1C1E",
-    borderWidth: 1,
-    borderColor: "#1C1C1E",
     justifyContent: "center",
     paddingLeft: 6,
   },
@@ -1014,53 +1484,51 @@ const styles = StyleSheet.create({
     height: 16,
     borderRadius: 8,
     borderWidth: 1.5,
-    borderColor: C.mutedText,
+    borderColor: p.textSecondary,
     alignItems: "center",
     justifyContent: "center",
   },
   radioCircleOutlineActive: {
-    borderColor: C.accentRed,
+    borderColor: p.accent,
   },
   radioInnerDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: C.accentRed,
+    backgroundColor: p.accent,
   },
   radioLabelText: {
-    color: C.mutedText,
-    fontSize: 13,
+    color: p.textSecondary,
+    fontSize: 13.5,
     fontWeight: "500",
   },
   radioLabelTextActive: {
-    color: C.white,
+    color: p.textPrimary,
     fontWeight: "700",
   },
-
-  // Tab C: Security Form
   fieldBlock: {
     gap: 6,
   },
   fieldLabelText: {
-    color: C.mutedText,
-    fontSize: 11,
+    color: p.textSecondary,
+    fontSize: 11.5,
     fontWeight: "700",
     letterSpacing: 0.6,
   },
   inputFieldContainer: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: C.inputBg,
+    backgroundColor: p.surfaceInset,
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: C.cardBorder,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: p.border,
     paddingHorizontal: 14,
-    minHeight: 48,
+    minHeight: 50,
   },
   textInputBox: {
     flex: 1,
-    color: C.white,
-    fontSize: 15,
+    color: p.textPrimary,
+    fontSize: 15.5,
     paddingVertical: 10,
     minHeight: 44,
   },
@@ -1072,9 +1540,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   changePasswordPrimaryBtn: {
-    backgroundColor: C.accentRed,
+    backgroundColor: p.accent,
     borderRadius: 999,
-    minHeight: 48,
+    minHeight: 50,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -1082,58 +1550,161 @@ const styles = StyleSheet.create({
     marginTop: 18,
   },
   changePasswordPrimaryBtnText: {
-    color: C.white,
+    color: p.white,
     fontSize: 16,
     fontWeight: "700",
   },
   errorAlertText: {
-    color: C.accentRed,
+    color: p.error,
     fontSize: 13,
     marginTop: 10,
     textAlign: "center",
   },
   successAlertText: {
-    color: C.successGreen,
+    color: p.success,
     fontSize: 13,
     marginTop: 10,
     textAlign: "center",
   },
-
-  // 6. Shared Footer Actions
   footerActionsContainer: {
     gap: 12,
     marginTop: 12,
   },
   returnDashboardBtn: {
-    backgroundColor: C.card,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: C.cardBorder,
-    minHeight: 48,
+    backgroundColor: p.surface,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: p.border,
+    minHeight: 50,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
   },
   returnDashboardBtnText: {
-    color: C.white,
-    fontSize: 15,
+    color: p.textPrimary,
+    fontSize: 15.5,
     fontWeight: "600",
   },
   dangerLogoutBtn: {
-    backgroundColor: C.card,
-    borderRadius: 14,
+    backgroundColor: p.surface,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: "rgba(233, 30, 99, 0.4)",
-    minHeight: 48,
+    borderColor: p.errorBorder,
+    minHeight: 50,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
   },
   dangerLogoutBtnText: {
-    color: C.accentRed,
-    fontSize: 15,
+    color: p.error,
+    fontSize: 15.5,
     fontWeight: "600",
   },
-});
+  healthFormGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+    padding: 14,
+  },
+  healthInputHalf: {
+    width: "47%",
+    gap: 4,
+  },
+  healthNumberInput: {
+    backgroundColor: p.surfaceInset,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: p.border,
+    color: p.textPrimary,
+    fontSize: 14,
+    fontWeight: "600",
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    minHeight: 40,
+  },
+  healthPrimaryBtn: {
+    backgroundColor: "#E91E63",
+    borderRadius: 12,
+    minHeight: 44,
+    marginHorizontal: 14,
+    marginBottom: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  healthPrimaryBtnText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  healthPrivacyBox: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  healthPrivacyHint: {
+    color: p.textSecondary,
+    fontSize: 12,
+    lineHeight: 17,
+    paddingHorizontal: 14,
+    paddingBottom: 10,
+  },
+  healthBadgeGreen: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: "rgba(52, 199, 89, 0.14)",
+  },
+  healthBadgeGreenText: {
+    color: "#34C759",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  healthActionPill: {
+    minHeight: 34,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    backgroundColor: "rgba(0, 122, 255, 0.14)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  healthActionPillText: {
+    color: "#007AFF",
+    fontSize: 12.5,
+    fontWeight: "700",
+  },
+  healthOutlineDangerPill: {
+    minHeight: 34,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "#FF3B30",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  healthOutlineDangerText: {
+    color: "#FF3B30",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  healthDangerSolidBtn: {
+    minHeight: 34,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    backgroundColor: "#FF3B30",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  reminderTimeInput: {
+    width: 76,
+    minHeight: 38,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: p.border,
+    backgroundColor: p.surfaceInset,
+    color: p.textPrimary,
+    textAlign: "center",
+    fontSize: 13.5,
+    fontWeight: "700",
+  },
+  });

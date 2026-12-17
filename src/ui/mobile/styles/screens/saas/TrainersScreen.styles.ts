@@ -265,7 +265,7 @@ export const createReferenceTrainersStyles = (colors: ThemeColors) => adaptPageS
       gap: 4,
     },
     addPillText: {
-      color: colors.textPrimary,
+      color: "#FFFFFF",
       fontSize: 14,
       fontWeight: "800",
     },
@@ -386,7 +386,7 @@ export const createReferenceTrainersStyles = (colors: ThemeColors) => adaptPageS
       fontWeight: "600",
     },
     tabTextActive: {
-      color: colors.textPrimary,
+      color: "#FFFFFF",
       fontWeight: "800",
     },
     searchSortRow: {
@@ -454,7 +454,7 @@ export const createReferenceTrainersStyles = (colors: ThemeColors) => adaptPageS
       justifyContent: "center",
     },
     cardAvatarText: {
-      color: colors.textPrimary,
+      color: "#FFFFFF",
       fontSize: 16,
       fontWeight: "800",
     },

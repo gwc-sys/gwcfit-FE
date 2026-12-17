@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { UserCreatePayload, UserUpdatePayload } from "../types/saas";
 
 const emailSchema = z.string().trim().email("Enter a valid email");
-const roleSchema = z.enum(["member", "trainer", "receptionist", "sub_admin", "gym_owner"]);
+const roleSchema = z.enum(["member", "trainer", "receptionist", "gym_owner"]);
 const statusSchema = z.enum(["active", "inactive"]);
 
 function blankToUndefined(value: unknown) {

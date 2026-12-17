@@ -1006,7 +1006,7 @@ test("video regression: phone Staff hides the desktop column header", () => {
     usersQuery: { data: [], isLoading: false },
     countsQuery: {},
     users: [],
-    counts: { trainer: 0, receptionist: 0, sub_admin: 0 },
+    counts: { trainer: 0, receptionist: 0 },
     roleOptions: [],
     roleFilter: "all",
     deactivateUser: {},

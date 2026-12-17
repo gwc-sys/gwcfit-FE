@@ -2,8 +2,8 @@ import type * as React from "react";
 import { GymOwnerDashboardScreenView, GymOwnerDashboardContentView, OwnerProfileMenuView, ProfileMenuItemView, OwnerMetricView, DistributionRowView, SimpleChartView, StatusPanelView, PlansPanelView, RevenuePanelView, RecentMembersPanelView } from "./GymOwnerDashboardScreen.presentation";
 import { ownerProfileStyles, ownerCalendarStyles, createOwnerDashboardStyles, createStyles } from "./GymOwnerDashboardScreen.styles";
 import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect, useNavigation } from "@react-navigation/native";
-import { useCallback, useMemo, useState } from "react";
+import { useNavigation } from "@react-navigation/native";
+import { useMemo, useState } from "react";
 import {
   Modal,
   Platform,
@@ -77,6 +77,7 @@ export function useGymOwnerDashboardScreenPresentation() {
     queryKey: ["reports", "dashboard"],
     queryFn: reportsApi.dashboard,
     enabled: canManageReports,
+    staleTime: 120_000,
     retry: false,
   });
   const membersQuery = useQuery({
@@ -102,14 +103,12 @@ export function useGymOwnerDashboardScreenPresentation() {
     queryFn: () => usersApi.list({ limit: 8 }),
     enabled: canManageStaff,
     retry: false,
-    refetchOnMount: "always",
   });
   const userCountsQuery = useQuery({
     queryKey: ["users", "counts", "gym-admin-dashboard"],
     queryFn: () => usersApi.counts(),
     enabled: canManageStaff,
     retry: false,
-    refetchOnMount: "always",
   });
   const attendanceQuery = useQuery({
     queryKey: ["attendance", "dashboard"],
@@ -123,17 +122,6 @@ export function useGymOwnerDashboardScreenPresentation() {
     enabled: canManageWorkouts,
     retry: false,
   });
-  const refetchStaff = staffQuery.refetch;
-  const refetchUserCounts = userCountsQuery.refetch;
-
-  useFocusEffect(
-    useCallback(() => {
-      if (canManageStaff) {
-        void refetchStaff();
-        void refetchUserCounts();
-      }
-    }, [canManageStaff, refetchStaff, refetchUserCounts]),
-  );
 
   const paymentStats = useMemo(() => {
     const payments = paymentsQuery.data ?? [];
@@ -150,7 +138,6 @@ export function useGymOwnerDashboardScreenPresentation() {
       member: userCountsQuery.data?.member ?? 0,
       trainer: userCountsQuery.data?.trainer ?? 0,
       receptionist: userCountsQuery.data?.receptionist ?? 0,
-      sub_admin: userCountsQuery.data?.sub_admin ?? 0,
     }),
     [userCountsQuery.data],
   );
@@ -199,7 +186,6 @@ export function useGymOwnerDashboardContentPresentation({
     member: number;
     trainer: number;
     receptionist: number;
-    sub_admin: number;
   };
   plans: any[];
   payments: any[];
@@ -305,13 +291,7 @@ export function useGymOwnerDashboardContentPresentation({
   const [calendarMonth, setCalendarMonth] = useState(
     new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   );
-  const navigation = {
-    ...rootNavigation,
-    navigate: (route: string, params?: object) =>
-      route === "Profile"
-        ? setProfileMenuOpen(true)
-        : rootNavigation.navigate(route, params),
-  };
+  const navigation = rootNavigation;
   const displayName = owner?.full_name?.split(" ")[0] ?? "Gold";
   const formattedSelectedDate = selectedDate.toLocaleDateString("en-IN", { month: "short", day: "2-digit", year: "numeric" });
   const monthStartDay = new Date(
@@ -513,9 +493,6 @@ function roleTone(role: ManagedUserRole) {
   if (role === "receptionist") {
     return "warning" as const;
   }
-  if (role === "sub_admin") {
-    return "success" as const;
-  }
   return "neutral" as const;
 }
 
@@ -539,17 +516,6 @@ function getDashboardCopy(role?: string) {
       title: "Move check-ins and dues quickly",
       body: "Attendance, payments, member lookup, and daily service moments are prioritized for the desk.",
       priorities: ["Check-ins", "Payments", "Members"],
-    };
-  }
-
-  if (role === "sub_admin") {
-    return {
-      headerTitle: "Sub Admin Dashboard",
-      headerIcon: "shield-checkmark-outline" as const,
-      kicker: "Delegated administration",
-      title: "Manage gym workflows",
-      body: "Members, staff, payments, plans, and reporting stay organized around assigned permissions.",
-      priorities: ["Members", "Reports", "Workflows"],
     };
   }
 

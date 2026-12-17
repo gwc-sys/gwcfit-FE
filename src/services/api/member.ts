@@ -1,5 +1,8 @@
-import { apiClient } from "./client";
+import { apiClient, resolveAbortSignal, type AbortSignalInput } from "./client";
 import type {
+  ActivityDataSourceId,
+  ActivityGoalSettings,
+  ActivityGoalSettingsUpdate,
   MemberActivityHistory, MemberActivityDay, MemberActivitySync,
   MemberAttendance,
   MemberAttendanceSummary,
@@ -9,8 +12,18 @@ import type {
   MemberGoal,
   MemberGoalCreate,
   MemberGoalUpdate,
+  MemberHealthSettings,
+  MemberHealthSettingsUpdate,
+  DefaultMealCatalog,
+  DueRemindersCheckResponse,
+  MemberGenerateMealPlanPayload,
   MemberMealPlan,
   MemberMealPlanCreate,
+  MemberNutritionDaySummary,
+  MemberNutritionLogUpdate,
+  NutritionReminderSettings,
+  NutritionReminderSettingsUpdate,
+  ReminderSoundUploadPayload,
   MemberMembership,
   MemberNotification,
   MemberPayment,
@@ -26,7 +39,9 @@ import type {
   TrainerFeedbackPayload,
   GymFeedback,
   GymFeedbackPayload,
+  DefaultWorkoutProgramKey,
   MemberWorkout,
+  MemberWorkoutScheduleOverview,
   SupportTicket,
   SupportTicketCreate
 } from "../../types/member";
@@ -50,13 +65,35 @@ export const memberApi = {
   async syncActivity(payload: MemberActivitySync) {
     return (await apiClient.put<MemberActivityDay>("/member/activity", payload)).data;
   },
-  async getMemberDashboard() {
-    const response = await apiClient.get<MemberDashboardSummary>("/member/dashboard");
+  async getActivityGoals() {
+    return (await apiClient.get<ActivityGoalSettings>("/member/activity/goals")).data;
+  },
+  async updateActivityGoals(payload: ActivityGoalSettingsUpdate) {
+    return (await apiClient.put<ActivityGoalSettings>("/member/activity/goals", payload)).data;
+  },
+  async getHealthSettings() {
+    return (await apiClient.get<MemberHealthSettings>("/member/health-settings")).data;
+  },
+  async updateHealthSettings(payload: MemberHealthSettingsUpdate) {
+    return (await apiClient.put<MemberHealthSettings>("/member/health-settings", payload)).data;
+  },
+  async disconnectActivitySource(sourceId: ActivityDataSourceId) {
+    return (await apiClient.delete<MemberHealthSettings>(`/member/activity/sources/${sourceId}`)).data;
+  },
+  async deleteActivityHistory() {
+    return (await apiClient.delete<{ status: string; deleted_days: number }>("/member/activity/history")).data;
+  },
+  async getMemberDashboard(signal?: AbortSignalInput) {
+    const response = await apiClient.get<MemberDashboardSummary>("/member/dashboard", {
+      signal: resolveAbortSignal(signal),
+    });
     return response.data;
   },
 
-  async getMemberProfile() {
-    const response = await apiClient.get<MemberProfile>("/member/profile");
+  async getMemberProfile(signal?: AbortSignalInput) {
+    const response = await apiClient.get<MemberProfile>("/member/profile", {
+      signal: resolveAbortSignal(signal),
+    });
     return response.data;
   },
 
@@ -65,18 +102,24 @@ export const memberApi = {
     return response.data;
   },
 
-  async getMemberMembership() {
-    const response = await apiClient.get<MemberMembership>("/member/membership");
+  async getMemberMembership(signal?: AbortSignalInput) {
+    const response = await apiClient.get<MemberMembership>("/member/membership", {
+      signal: resolveAbortSignal(signal),
+    });
     return response.data;
   },
 
-  async getMemberPayments() {
-    const response = await apiClient.get<MemberPayment[]>("/member/payments");
+  async getMemberPayments(signal?: AbortSignalInput) {
+    const response = await apiClient.get<MemberPayment[]>("/member/payments", {
+      signal: resolveAbortSignal(signal),
+    });
     return response.data;
   },
 
-  async getMemberAttendance() {
-    const response = await apiClient.get<MemberAttendanceSummary>("/member/attendance");
+  async getMemberAttendance(signal?: AbortSignalInput) {
+    const response = await apiClient.get<MemberAttendanceSummary>("/member/attendance", {
+      signal: resolveAbortSignal(signal),
+    });
     return response.data;
   },
 
@@ -100,13 +143,68 @@ export const memberApi = {
     return response.data;
   },
 
-  async completeWorkout(workoutPlanUuid: string, payload: { notes?: string; exercises?: unknown[] } = {}) {
+  async getMemberWorkoutSchedule(params?: { weekOffset?: number; horizonDays?: number }) {
+    const queryParams: Record<string, number> = {};
+    if (typeof params?.weekOffset === "number" && params.weekOffset > 0) {
+      queryParams.week_offset = params.weekOffset;
+    }
+    if (typeof params?.horizonDays === "number" && params.horizonDays > 0) {
+      queryParams.horizon_days = params.horizonDays;
+    }
+    const response = await apiClient.get<MemberWorkoutScheduleOverview>("/member/workouts/schedule", {
+      params: Object.keys(queryParams).length > 0 ? queryParams : undefined,
+    });
+    return response.data;
+  },
+
+  async selectDefaultWorkoutProgram(programKey: DefaultWorkoutProgramKey | null) {
+    const response = await apiClient.put<MemberWorkoutScheduleOverview>("/member/workouts/default-program", {
+      program_key: programKey,
+    });
+    return response.data;
+  },
+
+  async completeWorkout(
+    workoutPlanUuid: string,
+    payload: {
+      notes?: string;
+      exercises?: unknown[];
+      duration_minutes?: number;
+      calories_burned?: number;
+    } = {},
+  ) {
     const response = await apiClient.post<MemberWorkout>(`/member/workouts/${workoutPlanUuid}/complete`, payload);
     return response.data;
   },
 
-  async getMemberMeals() {
-    const response = await apiClient.get<MemberMealPlan[]>("/member/meals");
+  async getMemberMeals(targetDate?: string) {
+    const response = await apiClient.get<MemberMealPlan[]>("/member/meals", {
+      params: targetDate ? { target_date: targetDate } : undefined,
+    });
+    return response.data;
+  },
+
+  async getMemberNutritionDay(targetDate?: string) {
+    const response = await apiClient.get<MemberNutritionDaySummary>("/member/nutrition/day", {
+      params: targetDate ? { target_date: targetDate } : undefined,
+    });
+    return response.data;
+  },
+
+  async getMemberDefaultMealCatalog(targetDate?: string) {
+    const response = await apiClient.get<DefaultMealCatalog>("/member/nutrition/default-catalog", {
+      params: targetDate ? { target_date: targetDate } : undefined,
+    });
+    return response.data;
+  },
+
+  async generateMemberMealPlanFromWorkout(payload: MemberGenerateMealPlanPayload) {
+    const response = await apiClient.post<MemberMealPlan>("/member/nutrition/generate-from-workout", payload);
+    return response.data;
+  },
+
+  async logMemberNutrition(payload: MemberNutritionLogUpdate) {
+    const response = await apiClient.post<MemberNutritionDaySummary>("/member/nutrition/log", payload);
     return response.data;
   },
 
@@ -115,8 +213,68 @@ export const memberApi = {
     return response.data;
   },
 
-  async completeMeal(mealPlanUuid: string, payload: { notes?: string; water_ml?: number; extra_meal?: unknown } = {}) {
+  async completeMeal(
+    mealPlanUuid: string,
+    payload: { notes?: string; water_ml?: number; extra_meal?: unknown; target_date?: string } = {},
+  ) {
     const response = await apiClient.post<MemberMealPlan>(`/member/meals/${mealPlanUuid}/complete`, payload);
+    return response.data;
+  },
+
+  async deleteMemberMealPlan(mealPlanUuid: string, targetDate?: string) {
+    const response = await apiClient.delete<MemberNutritionDaySummary>(`/member/meals/${mealPlanUuid}`, {
+      params: targetDate ? { target_date: targetDate } : undefined,
+    });
+    return response.data;
+  },
+
+  async deleteCompletedMemberMeal(mealPlanUuid: string, targetDate?: string) {
+    const response = await apiClient.delete<MemberNutritionDaySummary>(`/member/meals/${mealPlanUuid}/completed`, {
+      params: targetDate ? { target_date: targetDate } : undefined,
+    });
+    return response.data;
+  },
+
+  async restoreDefaultMealPlan(targetDate?: string) {
+    const response = await apiClient.post<MemberNutritionDaySummary>("/member/meals/default/restore", undefined, {
+      params: targetDate ? { target_date: targetDate } : undefined,
+    });
+    return response.data;
+  },
+
+  async getNutritionReminderSettings() {
+    const response = await apiClient.get<NutritionReminderSettings>("/member/nutrition/reminder-settings");
+    return response.data;
+  },
+
+  async updateNutritionReminderSettings(payload: NutritionReminderSettingsUpdate) {
+    const response = await apiClient.put<NutritionReminderSettings>("/member/nutrition/reminder-settings", payload);
+    return response.data;
+  },
+
+  async uploadNutritionReminderSound(payload: ReminderSoundUploadPayload) {
+    const response = await apiClient.post<NutritionReminderSettings>("/member/nutrition/reminder-sound", payload);
+    return response.data;
+  },
+
+  async deleteNutritionReminderSound() {
+    const response = await apiClient.delete<NutritionReminderSettings>("/member/nutrition/reminder-sound");
+    return response.data;
+  },
+
+  async fetchNutritionReminderSoundBlob(soundId: string): Promise<Blob> {
+    const response = await apiClient.get<Blob>(`/member/nutrition/reminder-sound/${soundId}`, {
+      responseType: "blob",
+    });
+    return response.data;
+  },
+
+  async checkDueNutritionReminders(targetDate?: string) {
+    const response = await apiClient.post<DueRemindersCheckResponse>(
+      "/member/nutrition/reminders/check-due",
+      undefined,
+      { params: targetDate ? { target_date: targetDate } : undefined },
+    );
     return response.data;
   },
 
@@ -189,6 +347,17 @@ export const memberApi = {
 
   async dismissNotification(notificationUuid: string) {
     const response = await apiClient.delete<{ status: string; notification_uuid: string }>(`/member/notifications/${notificationUuid}`);
+    return response.data;
+  },
+
+  async deleteSelectedNotifications(notificationIds: string[]) {
+    const response = await apiClient.post<{
+      status: string;
+      deleted_count: number;
+      deleted_ids: string[];
+    }>("/member/notifications/delete-selected", {
+      notification_ids: notificationIds,
+    });
     return response.data;
   },
 

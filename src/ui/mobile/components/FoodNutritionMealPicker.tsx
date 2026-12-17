@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { createBasketStyles } from "../styles/components/FoodNutritionMealPicker.styles";
+import { useAppTheme } from "../../../theme/AppThemeProvider";
 import { FoodIcon } from "../../../components/FoodIcon";
 import { foodDisplayName } from "../../../utils/foodNames";
 import { Ionicons } from "@expo/vector-icons";
@@ -29,7 +30,7 @@ export function FoodNutritionMealPickerView({ model }: { model: ReturnType<typeo
           </Text>
         </View>
         {!simpleFoods ? <Pressable accessibilityRole="button" onPress={buildDay} style={styles.generateButton}>
-          <Ionicons name="sparkles" size={17} color="#FFFFFF" />
+          <Ionicons name="flash-outline" size={17} color="#FFFFFF" />
           <Text style={styles.generateText}>
             Auto-build day
           </Text>
@@ -143,6 +144,7 @@ export function FoodNutritionMealPickerView({ model }: { model: ReturnType<typeo
 }
 
 export function MacroView({ model }: { model: ReturnType<typeof useMacroPresentation> }): React.ReactNode {
+  const { colors } = useAppTheme();
   if (model == null) return null;
   if (typeof model !== "object" || !("kind" in model)) return model;
   switch (model.kind) {
@@ -152,7 +154,7 @@ export function MacroView({ model }: { model: ReturnType<typeof useMacroPresenta
     <View style={stylesShared.macro}>
       <View style={[stylesShared.dot, { backgroundColor: color }]} />
       <View>
-        <Text style={stylesShared.macroLabel}>{label}</Text>
+        <Text style={[stylesShared.macroLabel, { color: colors.muted }]}>{label}</Text>
         <Text style={[stylesShared.macroValue, { color }]}>{value}</Text>
       </View>
     </View>

@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useMemo, useState } from "react";
-import { ImageBackground, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { AppHeader } from "../../components/AppHeader";
 import { PrimaryButton } from "../../components/PrimaryButton";
 import { Screen } from "../../components/Screen";
@@ -44,11 +44,12 @@ export function ExerciseDetailScreen({ route, navigation }: Props) {
 
   return (
     <Screen scroll noPadding>
-      <ImageBackground source={exercise.image} resizeMode="cover" style={styles.hero}>
+      <View style={styles.hero}>
+        <Image source={exercise.image} resizeMode="cover" style={StyleSheet.absoluteFill} />
         <LinearGradient colors={["rgba(0,0,0,0.08)", "rgba(0,0,0,0.7)"]} style={styles.heroOverlay}>
           <AppHeader title="" onBack={() => navigation.goBack()} rightIcon="ellipsis-vertical" light />
         </LinearGradient>
-      </ImageBackground>
+      </View>
 
       <View style={styles.content}>
         <Text style={styles.title}>{exercise.title}</Text>

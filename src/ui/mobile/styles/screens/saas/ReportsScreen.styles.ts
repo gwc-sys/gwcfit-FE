@@ -29,7 +29,7 @@ export const createStyles = (colors: ThemeColors) =>
         alignItems: "flex-start",
         gap: 12,
       },
-      headerSparkleIcon: {
+      headerAccentIcon: {
         width: 44,
         height: 44,
         borderRadius: 14,
@@ -99,26 +99,6 @@ export const createStyles = (colors: ThemeColors) =>
       exportBtnText: {
         fontSize: 13,
         fontWeight: "700",
-        color: colors.white,
-      },
-      quickActionBtn: {
-        flex: 1,
-        height: 44,
-        borderRadius: 12,
-        backgroundColor: "#E91E63",
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 8,
-        shadowColor: "#E91E63",
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.45,
-        shadowRadius: 8,
-        elevation: 6,
-      },
-      quickActionText: {
-        fontSize: 13,
-        fontWeight: "800",
         color: colors.ink,
       },
 
@@ -490,70 +470,6 @@ export const createStyles = (colors: ThemeColors) =>
         fontSize: 12,
         fontWeight: "600",
         color: "#E91E63",
-      },
-
-      // Quick action sheet modal
-      sheetBackdrop: {
-        flex: 1,
-        backgroundColor: "rgba(0, 0, 0, 0.75)",
-        justifyContent: "flex-end",
-      },
-      sheetContainer: {
-        backgroundColor: colors.surfaceElevated,
-        borderTopLeftRadius: 24,
-        borderTopRightRadius: 24,
-        paddingHorizontal: 20,
-        paddingTop: 12,
-        paddingBottom: 36,
-        borderWidth: 1,
-        borderColor: colors.border,
-        gap: 14,
-      },
-      sheetHandle: {
-        width: 44,
-        height: 5,
-        borderRadius: 3,
-        backgroundColor: "#007AFF",
-        alignSelf: "center",
-        marginBottom: 8,
-      },
-      sheetTitle: {
-        fontSize: 18,
-        fontWeight: "800",
-        color: colors.ink,
-      },
-      sheetSubtitle: {
-        fontSize: 12,
-        color: colors.textSecondary,
-      },
-      sheetActionItem: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 14,
-        paddingVertical: 12,
-        paddingHorizontal: 14,
-        borderRadius: 12,
-        backgroundColor: "#007AFF",
-        borderWidth: 1,
-        borderColor: colors.border,
-      },
-      sheetActionItemText: {
-        fontSize: 14,
-        fontWeight: "700",
-        color: colors.ink,
-      },
-      sheetCancelBtn: {
-        height: 46,
-        borderRadius: 12,
-        backgroundColor: colors.surfaceElevated,
-        alignItems: "center",
-        justifyContent: "center",
-        marginTop: 6,
-      },
-      sheetCancelBtnText: {
-        fontSize: 14,
-        fontWeight: "700",
-        color: colors.ink,
       },
 
       // Legacy and compatibility styles

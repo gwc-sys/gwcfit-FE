@@ -268,7 +268,7 @@ export const attendanceCreateSchema: z.ZodType<AttendanceCreatePayload> =
       z.string().datetime("Use ISO datetime format").optional(),
     ),
     source: z
-      .enum(["qr_code", "barcode", "manual", "offline_sync"])
+      .enum(["nfc", "qr_code", "barcode", "manual", "offline_sync"])
       .default("manual"),
     notes: optionalText(600, "Notes"),
     device_payload: jsonObject(),
@@ -282,7 +282,7 @@ export const attendanceUpdateSchema: z.ZodType<AttendanceUpdatePayload> =
       z.string().datetime("Use ISO datetime format").nullable().optional(),
     ),
     source: z
-      .enum(["qr_code", "barcode", "manual", "offline_sync"])
+      .enum(["nfc", "qr_code", "barcode", "manual", "offline_sync"])
       .nullable()
       .optional(),
     notes: nullableText(600, "Notes"),

@@ -27,7 +27,7 @@ const stats = [
 ];
 
 export function LoginScreenView({ model }: { model: ReturnType<typeof useLoginScreenPresentation> }) {
-  const { navigation, canGoBack, control, errors, passwordVisible, setPasswordVisible, loginMutation, submit, isDark, toggleColorScheme } = model.props;
+  const { navigation, canGoBack, control, errors, passwordVisible, setPasswordVisible, loginMutation, submit, isDark, toggleColorScheme, sessionNotice } = model.props;
   return (
     <div className={`pulse-auth ${isDark ? "pulse-auth--dark" : "pulse-auth--light"}`}>
       <header className="pulse-auth-topbar">
@@ -39,10 +39,6 @@ export function LoginScreenView({ model }: { model: ReturnType<typeof useLoginSc
           </span>
         </div>
         <div className="pulse-auth-topbar-actions">
-          <span className="pulse-auth-pill pulse-auth-status">
-            <span className="pulse-auth-status-icon" aria-hidden="true"><Icon size={10} strokeWidth={3.5}><path d="m5 12.5 4.5 4.5L19 7.5" /></Icon></span>
-            All Gym Nodes Active
-          </span>
           <button type="button" className="pulse-auth-pill pulse-auth-theme-toggle" onClick={toggleColorScheme} aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}>
             {isDark
               ? <Icon size={14}><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></Icon>
@@ -119,7 +115,11 @@ export function LoginScreenView({ model }: { model: ReturnType<typeof useLoginSc
                 </div>
               )} />
 
-              {loginMutation.error ? <div className="pulse-auth-error pulse-auth-error-banner" role="alert">{getApiErrorMessage(loginMutation.error)}</div> : null}
+              {loginMutation.error ? (
+                <div className="pulse-auth-error pulse-auth-error-banner" role="alert">{getApiErrorMessage(loginMutation.error)}</div>
+              ) : sessionNotice ? (
+                <div className="pulse-auth-error pulse-auth-error-banner" role="status">{sessionNotice}</div>
+              ) : null}
 
               <button type="submit" className="pulse-auth-submit" disabled={loginMutation.isPending} aria-busy={loginMutation.isPending}>{loginMutation.isPending ? "Signing in…" : "Sign In"}</button>
             </form>

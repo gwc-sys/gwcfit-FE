@@ -2,7 +2,6 @@ import { useState } from "react";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 
 import { Pressable } from "../../components/NativePressable";
 import { Screen } from "../../components/Screen";
@@ -127,7 +126,7 @@ export function OnboardingScreenView({ model }: { model: ReturnType<typeof useOn
             {/* Title Block */}
             <View style={styles.titleBlock}>
               <Text style={styles.mainTitle}>
-                Pulse<Text style={{ color: "#E91E63" }}>Fit</Text>
+                Pulse<Text style={{ color: colors.primary }}>Fit</Text>
               </Text>
               <Text style={styles.mainSubtitle}>Your gym, beautifully organized.</Text>
             </View>
@@ -135,12 +134,15 @@ export function OnboardingScreenView({ model }: { model: ReturnType<typeof useOn
             {/* Feature Pills */}
             <View style={styles.featurePillsRow}>
               <View style={styles.featurePill}>
+                <Ionicons name="pulse-outline" size={16} color={colors.primary} />
                 <Text style={styles.featurePillText}>Activity</Text>
               </View>
               <View style={styles.featurePill}>
+                <Ionicons name="barbell-outline" size={16} color={colors.link} />
                 <Text style={styles.featurePillText}>Workouts</Text>
               </View>
               <View style={styles.featurePill}>
+                <Ionicons name="nutrition-outline" size={16} color={colors.success} />
                 <Text style={styles.featurePillText}>Nutrition</Text>
               </View>
             </View>
@@ -152,7 +154,8 @@ export function OnboardingScreenView({ model }: { model: ReturnType<typeof useOn
               onPress={onNextStep}
               style={({ pressed }) => [styles.primaryCtaButton, pressed && { opacity: 0.85 }]}
             >
-              <Text style={styles.primaryCtaText}>Get Started →</Text>
+              <Text style={styles.primaryCtaText}>Get Started</Text>
+              <Ionicons name="arrow-forward" size={18} color={colors.textOnPrimary} />
             </Pressable>
           </View>
         )}
@@ -323,10 +326,12 @@ const createStyles = (colors: any, isDark: boolean) =>
       flexDirection: "row",
       alignItems: "center",
       gap: 6,
-      paddingVertical: 5,
-      paddingHorizontal: 10,
-      borderRadius: 16,
-      backgroundColor: isDark ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.06)",
+      paddingVertical: 6,
+      paddingHorizontal: 12,
+      borderRadius: 18,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
     },
     themeBadgeText: {
       fontSize: 13,
@@ -398,13 +403,18 @@ const createStyles = (colors: any, isDark: boolean) =>
     featurePillsRow: {
       flexDirection: "row",
       gap: 8,
-      marginTop: 2,
-      marginBottom: 8,
+      width: "100%",
     },
     featurePill: {
-      backgroundColor: colors.surfaceElevated,
-      borderRadius: 999,
-      paddingHorizontal: 16,
+      flex: 1,
+      minHeight: 48,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 5,
+      backgroundColor: colors.surface,
+      borderRadius: 12,
+      paddingHorizontal: 8,
       paddingVertical: 8,
       borderWidth: 1,
       borderColor: colors.border,
@@ -416,22 +426,17 @@ const createStyles = (colors: any, isDark: boolean) =>
     },
     primaryCtaButton: {
       width: "100%",
-      backgroundColor: "#E91E63",
+      backgroundColor: colors.primary,
       height: 50,
       borderRadius: 16,
       alignItems: "center",
       justifyContent: "center",
-      shadowColor: "#E91E63",
-      shadowOffset: { width: 0, height: 6 },
-      shadowOpacity: 0.45,
-      shadowRadius: 14,
-      elevation: 6,
       marginTop: 8,
     },
     primaryCtaText: {
       fontSize: 15,
       fontWeight: "800",
-      color: "#FFFFFF",
+      color: colors.textOnPrimary,
     },
     targetIconContainer: {
       width: 56,
@@ -439,14 +444,9 @@ const createStyles = (colors: any, isDark: boolean) =>
       borderRadius: 28,
       backgroundColor: colors.surfaceElevated,
       borderWidth: 1,
-      borderColor: "rgba(0, 122, 255, 0.35)",
+      borderColor: colors.link,
       alignItems: "center",
       justifyContent: "center",
-      shadowColor: "#007AFF",
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.3,
-      shadowRadius: 10,
-      elevation: 4,
     },
     goalsGrid: {
       width: "100%",
@@ -490,14 +490,9 @@ const createStyles = (colors: any, isDark: boolean) =>
       borderRadius: 28,
       backgroundColor: colors.surfaceElevated,
       borderWidth: 1,
-      borderColor: "rgba(52, 199, 89, 0.35)",
+      borderColor: colors.success,
       alignItems: "center",
       justifyContent: "center",
-      shadowColor: "#34C759",
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.3,
-      shadowRadius: 10,
-      elevation: 4,
     },
     hardwareCardContainer: {
       width: "100%",
@@ -566,6 +561,6 @@ const createStyles = (colors: any, isDark: boolean) =>
     inactiveDotCircle: {
       width: 5,
       height: 4,
-      backgroundColor: isDark ? "#2C2C2E" : "#D1D1D6",
+      backgroundColor: isDark ? "rgba(255,255,255,0.22)" : "rgba(0,0,0,0.18)",
     },
   });

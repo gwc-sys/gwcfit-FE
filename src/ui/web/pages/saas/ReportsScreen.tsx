@@ -10,23 +10,24 @@ import { StatusBadge } from "../../components/StatusBadge";
 import { SurfacePanel } from "../../components/SurfacePanel";
 import { getApiErrorMessage } from "../../../../services/api/client";
 import { formatCurrency } from "../../../../utils/formatters";
-import type { Payment, PlatformReport } from "../../../../types/saas";
+import type { Payment } from "../../../../types/saas";
 import { AccessDeniedScreen } from "../../../../screens/saas/AccessDeniedScreen";
 import type * as React from "react";
 import type {
   useReportsScreenPresentation,
   useOwnerRevenueViewPresentation,
   useRevenueVolumeChartPresentation,
-  usePlatformReportViewPresentation,
   useReportBarPresentation,
 } from "../../../../screens/saas/ReportsScreen";
 
 // --- Vector SVGs precisely matching reference images ---
 
-function SparkleIcon({ size = 18, color = "#E91E63" }: { size?: number; color?: string }) {
+function AnalyticsHeaderIcon({ size = 18, color = "#E91E63" }: { size?: number; color?: string }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
-      <Path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z" />
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Line x1="18" y1="20" x2="18" y2="10" stroke={color} strokeWidth={2.2} strokeLinecap="round" />
+      <Line x1="12" y1="20" x2="12" y2="4" stroke={color} strokeWidth={2.2} strokeLinecap="round" />
+      <Line x1="6" y1="20" x2="6" y2="14" stroke={color} strokeWidth={2.2} strokeLinecap="round" />
     </Svg>
   );
 }
@@ -53,15 +54,6 @@ function ExportPdfIcon({ size = 15, color = "#E91E63" }: { size?: number; color?
       <Path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
       <Polyline points="7 10 12 15 17 10" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
       <Line x1="12" y1="15" x2="12" y2="3" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-    </Svg>
-  );
-}
-
-function PlusIcon({ size = 16, color = "#FFFFFF" }: { size?: number; color?: string }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Line x1="12" y1="5" x2="12" y2="19" stroke={color} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
-      <Line x1="5" y1="12" x2="19" y2="12" stroke={color} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
 }
@@ -148,18 +140,19 @@ export function ReportsScreenView({ model }: { model: ReturnType<typeof useRepor
     case "view1": {
       return <AccessDeniedScreen />;
     }
-    case "view2": {
-      const { styles, platformQuery, PlatformReportView } = model.props;
-      return (
-        <Screen scroll maxWidth="none" contentContainerStyle={styles.screen}>
-          <ScreenHeader title="Reports" subtitle="Platform intelligence across every gym" icon="analytics-outline" />
-          <DataState loading={platformQuery.isLoading} error={platformQuery.error ? getApiErrorMessage(platformQuery.error) : null} />
-          {platformQuery.data ? <PlatformReportView report={platformQuery.data} /> : null}
-        </Screen>
-      );
-    }
     case "view3": {
-      const { styles, colors, dashboardQuery, ownerPaymentsQuery } = model.props;
+      const {
+        styles,
+        colors,
+        dashboardQuery,
+        ownerPaymentsQuery,
+        executiveReport,
+        isExportingPdf,
+        exportNotice,
+        exportError,
+        handleExportPdf,
+        toggleTheme,
+      } = model.props;
 
       // Real Data Mappings
       const activeMembers = dashboardQuery.data?.active_members ?? 0;
@@ -200,12 +193,12 @@ export function ReportsScreenView({ model }: { model: ReturnType<typeof useRepor
       const qrPct = sumMethods > 0 ? ((qrAmount / sumMethods) * 100).toFixed(1) : "0.0";
 
       return (
-        <Screen scroll maxWidth="none" contentContainerStyle={styles.screen}>
+        <Screen scroll topInset={0} horizontalInset={0} maxWidth="none" contentContainerStyle={styles.screen}>
           {/* Executive Performance Analytics Header */}
           <View style={styles.header}>
             <View style={styles.headerLeft}>
-              <View style={styles.headerSparkleIcon}>
-                <SparkleIcon size={20} color="#E91E63" />
+              <View style={styles.headerAccentIcon}>
+                <AnalyticsHeaderIcon size={20} color="#E91E63" />
               </View>
               <View>
                 <View style={styles.headerTitleRow}>
@@ -218,19 +211,70 @@ export function ReportsScreenView({ model }: { model: ReturnType<typeof useRepor
             </View>
 
             <View style={styles.headerActions}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Toggle theme" style={styles.themeToggleBtn}>
-                <SunIcon size={17} color="#F2F2F7" />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Toggle theme"
+                onPress={toggleTheme}
+                style={styles.themeToggleBtn}
+              >
+                <SunIcon size={17} color={colors.ink} />
               </Pressable>
-              <Pressable accessibilityRole="button" style={styles.exportBtn}>
-                <ExportPdfIcon size={15} color="#E91E63" />
-                <Text style={styles.exportBtnText}>Export PDF</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" style={styles.quickActionBtn}>
-                <PlusIcon size={15} color="#FFFFFF" />
-                <Text style={styles.quickActionText}>Quick Action</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Export PDF"
+                disabled={Boolean(isExportingPdf)}
+                onPress={() => void handleExportPdf?.()}
+                style={[styles.exportBtn, isExportingPdf && { opacity: 0.65 }]}
+              >
+                {isExportingPdf ? (
+                  <ActivityIndicator size="small" color="#E91E63" />
+                ) : (
+                  <ExportPdfIcon size={15} color="#E91E63" />
+                )}
+                <Text style={styles.exportBtnText}>
+                  {isExportingPdf ? "Exporting…" : "Export PDF"}
+                </Text>
               </Pressable>
             </View>
           </View>
+
+          {exportNotice ? (
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 8,
+                paddingHorizontal: 14,
+                paddingVertical: 10,
+                borderRadius: 10,
+                backgroundColor: "rgba(52, 199, 89, 0.12)",
+                borderWidth: 1,
+                borderColor: "rgba(52, 199, 89, 0.3)",
+              }}
+            >
+              <CheckmarkSmallIcon size={15} color="#34C759" />
+              <Text style={{ color: "#34C759", fontSize: 13, fontWeight: "600" }}>
+                {exportNotice}
+              </Text>
+            </View>
+          ) : null}
+
+          {exportError ? (
+            <View
+              style={{
+                paddingHorizontal: 14,
+                paddingVertical: 10,
+                borderRadius: 10,
+                backgroundColor: "rgba(255, 59, 48, 0.12)",
+                borderWidth: 1,
+                borderColor: "rgba(255, 59, 48, 0.3)",
+              }}
+            >
+              <Text style={{ color: "#FF3B30", fontSize: 13, fontWeight: "600" }}>
+                {exportError}
+              </Text>
+            </View>
+          ) : null}
 
           {/* 4 KPI Cards Grid */}
           <View style={styles.kpiGrid}>
@@ -362,31 +406,36 @@ export function ReportsScreenView({ model }: { model: ReturnType<typeof useRepor
                   <Text style={styles.cardTitle}>Monthly Revenue Breakdown</Text>
                 </View>
                 <View style={styles.quarterBadge}>
-                  <Text style={styles.quarterBadgeText}>Q4 2026</Text>
+                  <Text style={styles.quarterBadgeText}>{executiveReport?.quarterLabel ?? "Q4 2026"}</Text>
                 </View>
               </View>
 
               {/* 6 Month Columns */}
               <View style={styles.chartContainer}>
-                {["Jun", "Jul", "Aug", "Sept", "Oct", "Nov"].map((month) => {
-                  const isActive = month === "Oct";
+                {(executiveReport?.monthlyPoints ?? []).map((pt) => {
+                  const maxMonth = Math.max(
+                    ...(executiveReport?.monthlyPoints ?? []).map((item) => item.revenue_cents),
+                    1
+                  );
+                  const isActive = pt.revenue_cents > 0;
+                  const barHeight = isActive ? Math.max(28, Math.round((pt.revenue_cents / maxMonth) * 136)) : 0;
                   return (
-                    <View key={month} style={styles.chartColumn}>
+                    <View key={pt.period} style={styles.chartColumn}>
                       {isActive ? (
-                        <Text style={styles.columnValueText}>{formatCurrency(totalRevenueCents)}</Text>
+                        <Text style={styles.columnValueText}>{formatCurrency(pt.revenue_cents)}</Text>
                       ) : null}
                       {isActive ? (
                         <LinearGradient
                           colors={["#E91E63", "#E91E63"]}
                           start={{ x: 0.5, y: 0 }}
                           end={{ x: 0.5, y: 1 }}
-                          style={styles.columnBarActiveGradient}
+                          style={[styles.columnBarActiveGradient, { height: barHeight }]}
                         />
                       ) : (
                         <View style={styles.columnBarEmpty} />
                       )}
                       <Text style={isActive ? styles.columnMonthLabelActive : styles.columnMonthLabel}>
-                        {month}
+                        {pt.period}
                       </Text>
                     </View>
                   );
@@ -526,25 +575,6 @@ export function OwnerRevenueViewView({ model }: { model: ReturnType<typeof useOw
 
 export function RevenueVolumeChartView({ model }: { model: ReturnType<typeof useRevenueVolumeChartPresentation> }): React.ReactNode {
   return null;
-}
-
-export function PlatformReportViewView({ model }: { model: ReturnType<typeof usePlatformReportViewPresentation> }): React.ReactNode {
-  if (model == null) return null;
-  if (typeof model !== "object" || !("kind" in model)) return model;
-  switch (model.kind) {
-    case "view1": {
-      const { styles, report, maxRevenue, colors, ReportBar, maxGymRevenue } = model.props;
-      return (
-        <>
-          <View style={styles.metrics}>
-            <MetricCard label="All gyms" value={String(report.total_gyms)} icon="business-outline" footer={`${report.active_gyms} active`} tone="primary" />
-            <MetricCard label="Active gyms" value={String(report.active_gyms)} icon="checkmark-circle-outline" footer="Operating tenants" tone="success" />
-            <MetricCard label="Gross revenue" value={formatCurrency(report.revenue_cents_total)} icon="cash-outline" footer="Paid payments" tone="success" />
-          </View>
-        </>
-      );
-    }
-  }
 }
 
 export function ReportBarView({ model }: { model: ReturnType<typeof useReportBarPresentation> }): React.ReactNode {

@@ -21,7 +21,7 @@ export function MemberDesktopLayoutView({ model }: { model: ReturnType<typeof us
     ));
     }
     case "view2": {
-      const { styles, colors, coachMode, visibleItems, navigationGroups, activeNavLabel, setSelectedNavLabel, setProfileMenuOpen, calendarOpen, setCalendarOpen, navigation, activeNavColor, chromeIconColor, content, memberMenuVisible, setMemberMenuVisible } = model.props;
+      const { styles, colors, isDark, toggleColorScheme, coachMode, visibleItems, navigationGroups, activeNavLabel, setSelectedNavLabel, setProfileMenuOpen, calendarOpen, setCalendarOpen, navigation, activeNavColor, chromeIconColor, content, memberMenuVisible, setMemberMenuVisible } = model.props;
       return ((
     <View style={[styles.shell, { backgroundColor: colors.background }]}>
       <View style={[styles.sidebar, !memberMenuVisible && styles.sidebarCollapsed]}>
@@ -100,6 +100,29 @@ export function MemberDesktopLayoutView({ model }: { model: ReturnType<typeof us
               );
               })}
             </View>)}
+          </View>
+          <View style={{ marginTop: "auto", paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={isDark ? "Switch to light mode" : "Switch to dark mode"}
+              onPress={toggleColorScheme}
+              style={({ pressed }) => [
+                styles.navItem,
+                !memberMenuVisible && styles.navItemCollapsed,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons
+                name={isDark ? "sunny-outline" : "moon-outline"}
+                size={18}
+                color={colors.primary}
+              />
+              {memberMenuVisible ? (
+                <Text style={[styles.navText, { color: chromeIconColor }]}>
+                  {isDark ? "Light Mode" : "Dark Mode"}
+                </Text>
+              ) : null}
+            </Pressable>
           </View>
         </ScrollView>
       </View>

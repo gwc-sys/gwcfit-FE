@@ -11,7 +11,7 @@ import { getApiErrorMessage } from "../../../../services/api/client";
 import { formatCurrency } from "../../../../utils/formatters";
 import { AccessDeniedScreen } from "../../../../screens/saas/AccessDeniedScreen";
 import type * as React from "react";
-import type { useMembershipPlanScreenPresentation, usePlanCardPresentation, usePlatformPlanCrudModalPresentation, usePlanActionModalPresentation, usePlanEditModalPresentation } from "../../../../screens/saas/MembershipPlanScreen";
+import type { useMembershipPlanScreenPresentation, usePlanCardPresentation, usePlanActionModalPresentation, usePlanEditModalPresentation } from "../../../../screens/saas/MembershipPlanScreen";
 
 // --- SVG Icons precisely matching the reference images ---
 
@@ -242,7 +242,7 @@ export function MembershipPlanScreenView({ model }: { model: ReturnType<typeof u
       return isReceptionist ? <PulseDashboardLayout activeLabel="Plans" roleLabel="Reception"><AccessDeniedScreen /></PulseDashboardLayout> : <AccessDeniedScreen />;
     }
     case "view2": {
-      const { isSuperAdmin, isReceptionist, styles, query, installStarters, setPlatformPlanDraft, platformQuery, colors, plans, PlanCard, setEditingPlan, setDetailsPlan, PlanActionModal, detailsPlan, PlanEditModal, editingPlan, queryClient, PlatformPlanCrudModal, platformPlanDraft } = model.props;
+      const { isReceptionist, styles, query, installStarters, colors, plans, PlanCard, setEditingPlan, setDetailsPlan, PlanActionModal, detailsPlan, PlanEditModal, editingPlan, queryClient } = model.props;
       const [search, setSearch] = useState("");
       const filteredPlans = plans.filter((p) =>
         `${p.name} ${p.description ?? ""}`.toLowerCase().includes(search.trim().toLowerCase()),
@@ -250,29 +250,21 @@ export function MembershipPlanScreenView({ model }: { model: ReturnType<typeof u
 
       return (
         <PulseDashboardLayout
-          activeLabel={isReceptionist ? "Plans" : isSuperAdmin ? "Membership plans" : "Membership Plans"}
-          roleLabel={isSuperAdmin ? "Super Admin" : isReceptionist ? "Reception" : "Gym Owner"}
+          activeLabel={isReceptionist ? "Plans" : "Membership Plans"}
+          roleLabel={isReceptionist ? "Reception" : "Gym Owner"}
         >
           <View style={styles.screen}>
             {/* Header Card */}
             <View style={styles.header}>
               <View style={styles.headerCopy}>
-                <Text style={styles.title}>{isSuperAdmin ? "Platform Membership Plans" : "Membership Plans"}</Text>
+                <Text style={styles.title}>Membership Plans</Text>
                 <Text style={styles.subtitle}>
-                  {isSuperAdmin
-                    ? "Review every plan currently used by gym owners across the platform."
-                    : "Create and manage membership plans for your gym."}
+                  Create and manage membership plans for your gym.
                 </Text>
               </View>
               <Pressable
                 accessibilityRole="button"
-                onPress={() => {
-                  if (isSuperAdmin) {
-                    setPlatformPlanDraft("new");
-                  } else {
-                    setEditingPlan(plans[0]);
-                  }
-                }}
+                onPress={() => setEditingPlan(plans[0])}
                 style={styles.createButton}
               >
                 <PlusIcon size={16} color="#FFFFFF" />
@@ -288,14 +280,7 @@ export function MembershipPlanScreenView({ model }: { model: ReturnType<typeof u
                   plan={plan}
                   index={index}
                   styles={styles}
-                  onEdit={
-                    isSuperAdmin
-                      ? (plan) =>
-                          setPlatformPlanDraft(
-                            (platformQuery.data ?? []).find((item) => item.id === plan.id) ?? null,
-                          )
-                      : setEditingPlan
-                  }
+                  onEdit={setEditingPlan}
                   onView={setDetailsPlan}
                 />
               ))}
@@ -420,16 +405,6 @@ export function MembershipPlanScreenView({ model }: { model: ReturnType<typeof u
             onSaved={() => queryClient.invalidateQueries({ queryKey: ["operations", "membership-plans"] })}
             styles={styles}
           />
-          {isSuperAdmin ? (
-            <PlatformPlanCrudModal
-              plan={platformPlanDraft}
-              onClose={() => setPlatformPlanDraft(null)}
-              onSaved={() => {
-                setPlatformPlanDraft(null);
-                queryClient.invalidateQueries({ queryKey: ["platform-plans"] });
-              }}
-            />
-          ) : null}
         </PulseDashboardLayout>
       );
     }
@@ -499,70 +474,6 @@ export function PlanCardView({ model }: { model: ReturnType<typeof usePlanCardPr
             </Pressable>
           </View>
         </View>
-      );
-    }
-  }
-}
-
-export function PlatformPlanCrudModalView({ model }: { model: ReturnType<typeof usePlatformPlanCrudModalPresentation> }): React.ReactNode {
-  if (model == null) return null;
-  if (typeof model !== "object" || !("kind" in model)) return model;
-  switch (model.kind) {
-    case "view1": {
-      const { onClose, styles, existing, colors, slug, setSlug, name, setName, description, setDescription, price, setPrice, currency, setCurrency, billingPeriod, setBillingPeriod, displayOrder, setDisplayOrder, memberLimit, setMemberLimit, ctaLabel, setCtaLabel, trialDays, setTrialDays, features, setFeatures, isPopular, setIsPopular, isActive, setIsActive, save, remove, input } = model.props;
-      return (
-        <Modal transparent visible animationType="fade" onRequestClose={onClose}>
-          <View style={styles.backdrop}>
-            <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-              <View style={styles.modal}>
-                <View style={styles.header}>
-                  <Text style={styles.title}>{existing ? `Edit ${existing.name}` : "Create platform plan"}</Text>
-                  <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose}>
-                    <CloseIcon size={22} color={colors.textSecondary} />
-                  </Pressable>
-                </View>
-                {!existing ? input("Slug", slug, setSlug) : null}
-                {input("Plan name", name, setName)}
-                {input("Description", description, setDescription)}
-                <View style={styles.grid}>
-                  {input("Price (₹)", price, setPrice, true, true)}
-                  {input("Currency", currency, setCurrency, false, true)}
-                  {input("Billing period", billingPeriod, setBillingPeriod, false, true)}
-                  {input("Display order", displayOrder, setDisplayOrder, true, true)}
-                  {input("Member limit", memberLimit, setMemberLimit, false, true)}
-                  {input("Button label", ctaLabel, setCtaLabel, false, true)}
-                  {input("Free trial days", trialDays, setTrialDays, true, true)}
-                </View>
-                {input("Features (one per line)", features, setFeatures)}
-                <View style={styles.switchRow}>
-                  <Text style={styles.label}>Show “Most popular” badge</Text>
-                  <Switch value={isPopular} onValueChange={setIsPopular} trackColor={{ true: colors.primary, false: colors.surfaceStrong }} thumbColor={colors.white} />
-                </View>
-                <View style={styles.switchRow}>
-                  <Text style={styles.label}>Show plan in public pricing</Text>
-                  <Switch value={isActive} onValueChange={setIsActive} trackColor={{ true: colors.primary, false: colors.surfaceStrong }} thumbColor={colors.white} />
-                </View>
-                {save.error ? <Text style={styles.error}>{getApiErrorMessage(save.error)}</Text> : null}
-                <View style={styles.actions}>
-                  {existing ? (
-                    <PrimaryButton
-                      title="Delete plan"
-                      variant="danger"
-                      loading={remove.isPending}
-                      onPress={() =>
-                        showAlert("Delete plan?", "This removes the plan from public pricing.", [
-                          { text: "Cancel", style: "cancel" },
-                          { text: "Delete", style: "destructive", onPress: () => remove.mutate() },
-                        ])
-                      }
-                    />
-                  ) : null}
-                  <PrimaryButton title="Save plan" loading={save.isPending} onPress={() => save.mutate()} />
-                </View>
-              </View>
-            </ScrollView>
-          </View>
-        </Modal>
       );
     }
   }

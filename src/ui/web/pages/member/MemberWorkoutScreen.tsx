@@ -14,8 +14,21 @@ import {
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { Screen } from "../../components/Screen";
+import { useAppTheme } from "../../../../theme/AppThemeProvider";
+import type { ThemeColors } from "../../theme/theme";
+import { GenderWorkoutIllustration } from "../../../../components/GenderWorkoutIllustration";
+import { WorkoutLivePill } from "../../../../components/WorkoutLivePill";
+import { WorkoutWarmupCard } from "../../../../components/WorkoutWarmupCard";
+import type { WarmupLiveTelemetry } from "../../../../utils/workoutLiveTrack";
 import { images } from "../../../../assets/images";
-import { genderExerciseLibrary } from "../../../../data/genderExerciseLibrary";
+import {
+  normalizeWorkoutGender,
+  resolveGenderExerciseMedia,
+} from "../../../../utils/genderWorkoutMedia";
+import {
+  resolveWarmupForDaySlot,
+  resolveWarmupForWorkout,
+} from "../../../../utils/workoutWarmup";
 import {
   useMemberActivity,
   useMemberAttendance,
@@ -25,6 +38,19 @@ import {
   useMemberWorkouts,
 } from "../../../../hooks/useMember";
 import { useAuthStore } from "../../../../store/useAuthStore";
+import { computeDayWorkoutGoalData } from "../../../../utils/workoutGoalMetrics";
+import {
+  buildScrollableCalendarDays,
+  buildSubscriptionCalendarWeeks,
+  formatCalendarMonthYear,
+  formatCalendarShortDate,
+  getCalendarSourceLabel,
+  normalizeWeeklySlot,
+  resolveSelectedCalendarDay,
+  resolveWorkoutForCalendarDay,
+  type CalendarWeekGroup,
+  type ResolvedCalendarDay,
+} from "../../../../utils/calendarWorkoutSchedule";
 import type {
   useButtonPresentation,
   useMemberWorkoutScreenPresentation,
@@ -32,7 +58,12 @@ import type {
   useStatePresentation,
   useWorkoutCardPresentation,
 } from "../../../../screens/member/MemberWorkoutScreen";
-import type { MemberWorkout } from "../../../../types/member";
+import type {
+  DefaultWorkoutProgramKey,
+  MemberWorkout,
+  MemberWorkoutScheduleOverview,
+  UpcomingWorkoutDaySlot,
+} from "../../../../types/member";
 
 type FilterType = "all" | "completed" | "pending" | "not-started";
 
@@ -131,31 +162,24 @@ function extractExercisesFromWorkout(workout: MemberWorkout): Array<{
   return results;
 }
 
-function resolveWorkoutThumbnail(workout: MemberWorkout, exercises: ReturnType<typeof extractExercisesFromWorkout>) {
+function resolveWorkoutThumbnail(
+  workout: MemberWorkout,
+  exercises: ReturnType<typeof extractExercisesFromWorkout>,
+  memberGender?: string | null,
+) {
   const first = exercises[0];
-  if (first) {
-    const gender = first.gender;
-    const id = first.exerciseId.toLowerCase();
-    const name = first.name.toLowerCase();
-    const libraries =
-      gender === "Male" || gender === "Female"
-        ? [genderExerciseLibrary[gender]]
-        : [genderExerciseLibrary.Male, genderExerciseLibrary.Female];
-    for (const library of libraries) {
-      const match = library.find(
-        (item) => (id && item.slug.toLowerCase() === id) || (name && item.title.toLowerCase() === name)
-      );
-      if (match?.image) return match.image;
-    }
+  if (typeof resolveGenderExerciseMedia === "function") {
+    const media = resolveGenderExerciseMedia({
+      memberGender,
+      sessionGender: first?.gender ?? null,
+      exerciseId: first?.exerciseId ?? null,
+      name: first?.name ?? workout.workout_plan_name,
+      group: first?.group ?? workout.category ?? workout.goal,
+      category: workout.category,
+    });
+    if (media.image) return media.image;
   }
-  const goalLower = (workout.goal || workout.workout_plan_name || "").toLowerCase();
-  if (goalLower.includes("leg") || goalLower.includes("lower") || goalLower.includes("strength")) {
-    return images.strengthCategory || images.workoutFloor || images.gymDetail;
-  }
-  if (goalLower.includes("chest") || goalLower.includes("core") || goalLower.includes("hiit")) {
-    return images.gymDetail || images.workoutFloor;
-  }
-  return images.workoutFloor || images.gymDetail;
+  return null;
 }
 
 function formatDurationLabel(totalMinutes: number): string {
@@ -192,6 +216,10 @@ export function MemberWorkoutScreenView({
 }: {
   model?: any;
 }): React.JSX.Element {
+  const { colors, isDark } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+  const mutedText = isDark ? "rgba(255, 255, 255, 0.68)" : "rgba(28, 28, 30, 0.68)";
+
   const navigation = useNavigation<any>();
   const user = useAuthStore((s) => s.user);
   const { width } = useWindowDimensions();
@@ -200,6 +228,22 @@ export function MemberWorkoutScreenView({
   const hookQuery = useMemberWorkouts();
   const query = model?.props?.query ?? hookQuery;
   const rawWorkouts = (query.data as MemberWorkout[]) ?? [];
+  const workoutSchedule: MemberWorkoutScheduleOverview | null =
+    model?.props?.workoutSchedule ?? model?.props?.workoutScheduleQuery?.data ?? null;
+  const workoutScheduleQuery = model?.props?.workoutScheduleQuery;
+  const scheduleWeekOffset: number =
+    typeof model?.props?.scheduleWeekOffset === "number"
+      ? model.props.scheduleWeekOffset
+      : (workoutSchedule?.week_offset ?? 0);
+  const setScheduleWeekOffset = model?.props?.setScheduleWeekOffset;
+  const selectDefaultProgram = model?.props?.selectDefaultProgram;
+  const isDefaultWorkoutMode =
+    workoutSchedule?.source === "default" ||
+    (rawWorkouts.length > 0 &&
+      rawWorkouts.every((w) => Boolean(w.is_default_plan || w.workout_source === "default")));
+  const maxWeekOffset: number = workoutSchedule?.max_week_offset ?? 0;
+  const isSubscriptionExpired = workoutSchedule?.subscription_status === "expired";
+  const hasCalendarMode = Boolean(workoutSchedule);
 
   const activityQuery = useMemberActivity();
   const progressQuery = useMemberProgress();
@@ -207,12 +251,119 @@ export function MemberWorkoutScreenView({
   const profileQuery = useMemberProfile();
   const unreadNotificationsQuery = useMemberNotifications(true);
 
-  const profile = profileQuery.data;
+  const profile = model?.props?.profile ?? profileQuery.data;
+  const memberGenderRaw = model?.props?.memberGender ?? profile?.gender ?? null;
+  const effectiveMemberGender: "Male" | "Female" =
+    typeof normalizeWorkoutGender === "function"
+      ? normalizeWorkoutGender(memberGenderRaw)
+      : String(memberGenderRaw ?? "").trim().toLowerCase().startsWith("f")
+        ? "Female"
+        : "Male";
   const unreadNotifications = unreadNotificationsQuery.data ?? [];
 
-  // Local filter & search state
+  // Local UI state: selected calendar day, expandable calendar & split pickers
   const [filter, setFilter] = useState<FilterType>("all");
   const [search, setSearch] = useState("");
+  const [selectedCalendarKey, setSelectedCalendarKey] = useState<string | null>(null);
+  const [calendarExpanded, setCalendarExpanded] = useState(false);
+  const webLiveTrack = model?.props?.liveTrack;
+  const webOnWarmupLiveChange = model?.props?.onWarmupLiveChange as
+    | ((telemetry: WarmupLiveTelemetry) => void)
+    | undefined;
+  const webWarmupStopSignal: number =
+    typeof model?.props?.warmupStopSignal === "number" ? model.props.warmupStopSignal : 0;
+  const [splitPickerExpanded, setSplitPickerExpanded] = useState(false);
+  const [completedWarmupByPlan, setCompletedWarmupByPlan] = useState<Record<string, number>>({});
+  const [webCalendarScrollRef] = useState<{
+    current: { scrollTo?: (options: { x?: number; y?: number; animated?: boolean }) => void } | null;
+  }>(() => ({ current: null }));
+  const [webCalendarScrollX] = useState<{ current: number }>(() => ({ current: 0 }));
+
+  const formatShortIso = (iso?: string | null) =>
+    typeof formatCalendarShortDate === "function" ? formatCalendarShortDate(iso) : (iso ?? "");
+  const formatMonthIso = (iso?: string | null) =>
+    typeof formatCalendarMonthYear === "function" ? formatCalendarMonthYear(iso) : (iso ?? "");
+
+  const scrollableCalendarDays: ResolvedCalendarDay[] = useMemo(() => {
+    if (!workoutSchedule) return [];
+    if (typeof buildScrollableCalendarDays === "function") {
+      return buildScrollableCalendarDays(workoutSchedule);
+    }
+    if (!Array.isArray(workoutSchedule.weekly_schedule)) return [];
+    if (typeof normalizeWeeklySlot === "function") {
+      return workoutSchedule.weekly_schedule.map((slot) =>
+        normalizeWeeklySlot(slot, Boolean(workoutSchedule.has_trainer_workouts)),
+      );
+    }
+    return [];
+  }, [workoutSchedule]);
+
+  const calendarWeeks: CalendarWeekGroup[] = useMemo(() => {
+    if (!hasCalendarMode || typeof buildSubscriptionCalendarWeeks !== "function") return [];
+    return buildSubscriptionCalendarWeeks(workoutSchedule);
+  }, [hasCalendarMode, workoutSchedule]);
+
+  const selectedCalendarDay: ResolvedCalendarDay | null = useMemo(() => {
+    if (!hasCalendarMode) return null;
+    if (typeof resolveSelectedCalendarDay === "function") {
+      return resolveSelectedCalendarDay(workoutSchedule, selectedCalendarKey);
+    }
+    return scrollableCalendarDays.find((s) => s.isToday) ?? scrollableCalendarDays[0] ?? null;
+  }, [hasCalendarMode, workoutSchedule, selectedCalendarKey, scrollableCalendarDays]);
+
+  const nudgeWebCalendar = (direction: -1 | 1) => {
+    const step = 128 * 4;
+    const nextX = Math.max(0, webCalendarScrollX.current + direction * step);
+    const atStartEdge = direction < 0 && webCalendarScrollX.current <= 4;
+    if (atStartEdge && setScheduleWeekOffset && scheduleWeekOffset > 0) {
+      setSelectedCalendarKey(null);
+      setScheduleWeekOffset(Math.max(0, scheduleWeekOffset - 1));
+      return;
+    }
+    webCalendarScrollX.current = nextX;
+    webCalendarScrollRef.current?.scrollTo?.({ x: nextX, animated: true });
+    if (setScheduleWeekOffset && scrollableCalendarDays.length <= 7) {
+      if (direction > 0 && scheduleWeekOffset < maxWeekOffset) {
+        setScheduleWeekOffset(Math.min(maxWeekOffset, scheduleWeekOffset + 1));
+      } else if (direction < 0 && scheduleWeekOffset > 0) {
+        setScheduleWeekOffset(Math.max(0, scheduleWeekOffset - 1));
+      }
+    }
+  };
+
+  const selectedDayWorkout: MemberWorkout | null = useMemo(() => {
+    if (!hasCalendarMode) return null;
+    if (typeof resolveWorkoutForCalendarDay === "function") {
+      return resolveWorkoutForCalendarDay(rawWorkouts, selectedCalendarDay);
+    }
+    return selectedCalendarDay?.workoutPlanUuid
+      ? (rawWorkouts.find((w) => w.workout_plan_uuid === selectedCalendarDay.workoutPlanUuid) ?? null)
+      : null;
+  }, [hasCalendarMode, rawWorkouts, selectedCalendarDay]);
+
+  const subscriptionBadgeText = isSubscriptionExpired
+    ? "Subscription Expired"
+    : workoutSchedule?.subscription_end_date
+      ? `Valid until ${formatShortIso(workoutSchedule.subscription_end_date)}${
+          typeof workoutSchedule.subscription_days_remaining === "number" &&
+          workoutSchedule.subscription_days_remaining > 0
+            ? ` • ${workoutSchedule.subscription_days_remaining}d left`
+            : ""
+        }`
+      : null;
+  const calendarMonthHeading = workoutSchedule
+    ? formatMonthIso(selectedCalendarDay?.workoutDate ?? workoutSchedule.week_start) ||
+      `${formatShortIso(workoutSchedule.week_start)} – ${formatShortIso(workoutSchedule.week_end)}`
+    : "Schedule";
+  const weekRangeHeading = workoutSchedule
+    ? `${
+        scheduleWeekOffset === 0
+          ? "This Week"
+          : scheduleWeekOffset === 1
+            ? "Next Week"
+            : `Week ${scheduleWeekOffset + 1}`
+      } (${formatShortIso(workoutSchedule.week_start)} – ${formatShortIso(workoutSchedule.week_end)})`
+    : "This Week";
 
   // Formatted current date for header pill
   const formattedTodayDate = useMemo(
@@ -274,33 +425,45 @@ export function MemberWorkoutScreenView({
         w.category ||
         (w.goal ? `${w.goal} Focus` : "Full Body Focus");
 
-      const rawTrainer = (w.trainer_name || "Assigned Coach").trim();
+      const isDefaultPlan = Boolean(w.is_default_plan || w.workout_source === "default");
+      const rawTrainer = isDefaultPlan
+        ? (w.trainer_name || "PulseFit Default").trim()
+        : (w.trainer_name || "Assigned Coach").trim();
       const cleanTrainerName = rawTrainer.replace(/^trainer\s+/i, "").trim() || rawTrainer;
-      const trainerInitial = (cleanTrainerName[0] || "T").toUpperCase();
+      const trainerInitial = isDefaultPlan ? "P" : (cleanTrainerName[0] || "T").toUpperCase();
 
       const targetCategory = w.category || w.goal || "Full Body";
+      const scheduledDaysShort =
+        Array.isArray(w.scheduled_days) && w.scheduled_days.length > 0
+          ? w.scheduled_days.map((d) => d.slice(0, 3)).join(", ")
+          : null;
+      const defaultScheduleText = scheduledDaysShort
+        ? `${w.is_assigned_today ? "Today • " : ""}${scheduledDaysShort} (${w.weekly_frequency ?? w.scheduled_days?.length ?? 1}x/wk)`
+        : formatScheduleLabel(w.starts_at);
 
       return {
         id: w.workout_plan_uuid,
         title: w.workout_plan_name,
-        tag,
+        tag: w.is_assigned_today && isDefaultPlan && tType !== "completed" ? "Today's Workout" : tag,
         tagType: tType,
         tagColor: tColor,
         tagBg: tBg,
         focus: focusLabel.toLowerCase().includes("focus") ? focusLabel : `${focusLabel} Focus`,
-        subtitle: `${w.goal || "Fitness"} • ${w.level || "All Levels"}`,
+        subtitle: isDefaultPlan
+          ? `${w.goal || "Fitness"} • ${w.level || "All Levels"} • Repeats ${w.weekly_frequency ?? 1}x/week`
+          : `${w.goal || "Fitness"} • ${w.level || "All Levels"}`,
         subtitleColor:
           tType === "completed" ? "#34C759" : tType === "pending" ? "#E91E63" : "#E91E63",
         duration: `${durationMinutes} Mins`,
         durationMinutes,
-        thumbnail: resolveWorkoutThumbnail(w, extractedExercises),
+        thumbnail: resolveWorkoutThumbnail(w, extractedExercises, memberGenderRaw),
         iconBadgeBg:
           tType === "completed" ? "#34C759" : tType === "pending" ? "#007AFF" : "#E91E63",
         iconBadgeName:
           tType === "completed" ? "checkmark" : tType === "pending" ? "flash" : "barbell",
-        trainer: `Trainer: ${cleanTrainerName}`,
+        trainer: isDefaultPlan ? "PulseFit Default Plan" : `Trainer: ${cleanTrainerName}`,
         trainerInitial,
-        trainerAvatarBg: tType === "pending" ? "#007AFF" : "#E91E63",
+        trainerAvatarBg: isDefaultPlan ? "#007AFF" : tType === "pending" ? "#007AFF" : "#E91E63",
         target: `Target: ${targetCategory}`,
         exercises: exercisesLabel,
         status: tType,
@@ -308,85 +471,81 @@ export function MemberWorkoutScreenView({
         actionButtonBg: actBg,
         actionButtonTextColor: actText,
         actionButtonBorder: tType === "completed" ? "rgba(52, 199, 89, 0.4)" : undefined,
-        scheduleLabel: formatScheduleLabel(w.starts_at),
-        scheduleIconColor: tType === "pending" ? "#007AFF" : "#007AFF",
+        scheduleLabel: isDefaultPlan ? defaultScheduleText : formatScheduleLabel(w.starts_at),
+        scheduleIconColor: "#007AFF",
         rawWorkout: w,
       };
     });
-  }, [rawWorkouts]);
+  }, [rawWorkouts, memberGenderRaw]);
 
-  // Real Metrics Calculations
-  const completedCount = useMemo(() => {
-    return rawWorkouts.reduce((sum, item) => sum + (item.completed_workouts ?? 0), 0);
-  }, [rawWorkouts]);
+  const todayWarmupDoneMins = useMemo(
+    () =>
+      rawWorkouts.reduce((sum, w) => {
+        if (w.is_assigned_today === false) return sum;
+        const mins = completedWarmupByPlan[w.workout_plan_uuid] ?? 0;
+        return sum + (mins > 0 ? mins : 0);
+      }, 0),
+    [rawWorkouts, completedWarmupByPlan],
+  );
+
+  // Real Day-Based Workout & Month-Wise Consistency Calculations
+  const dayGoalData = useMemo(
+    () =>
+      computeDayWorkoutGoalData(rawWorkouts, {
+        weightKg: profile?.weight,
+        completedWarmupMinutes: todayWarmupDoneMins,
+      }),
+    [rawWorkouts, profile?.weight, todayWarmupDoneMins]
+  );
+
+  const completedCount = dayGoalData.completed;
+  const completedTarget = dayGoalData.completedTarget;
 
   const completedTrendText = useMemo(() => {
-    if (completedCount > 0) {
-      return `↗ +${completedCount} logged`;
-    }
-    return `${rawWorkouts.length} assigned`;
-  }, [completedCount, rawWorkouts.length]);
+    if (completedTarget <= 0) return "Rest day";
+    return `${completedCount}/${completedTarget} today`;
+  }, [completedCount, completedTarget]);
 
   const completedProgressPct = useMemo(() => {
-    const monthlyTarget = Math.max(4, rawWorkouts.length * 4);
-    return Math.min(100, Math.round((completedCount / monthlyTarget) * 100));
-  }, [completedCount, rawWorkouts.length]);
+    if (completedTarget <= 0) return 0;
+    return Math.min(100, Math.round((completedCount / completedTarget) * 100));
+  }, [completedCount, completedTarget]);
 
-  const consistencyPct = useMemo(() => {
-    if (rawWorkouts.length > 0) {
-      const avg =
-        rawWorkouts.reduce((sum, item) => sum + (item.weekly_consistency ?? 0), 0) /
-        rawWorkouts.length;
-      if (avg > 0) return Math.min(100, Math.round(avg));
-    }
-    if (attendanceQuery.data?.attendance_percentage) {
-      return Math.min(100, Math.round(attendanceQuery.data.attendance_percentage));
-    }
-    return 0;
-  }, [rawWorkouts, attendanceQuery.data]);
+  const consistencyPct = dayGoalData.consistency;
 
   const consistencyStatusLabel = useMemo(() => {
+    if (dayGoalData.monthlyTargetDays > 0) {
+      return `${dayGoalData.monthlyCompletedDays}/${dayGoalData.monthlyTargetDays} days`;
+    }
     if (consistencyPct >= 70) return "↗ Optimal";
     if (consistencyPct >= 40) return "↗ On Track";
     if (consistencyPct > 0) return "↗ Building";
     return "↗ Start Today";
-  }, [consistencyPct]);
+  }, [consistencyPct, dayGoalData.monthlyCompletedDays, dayGoalData.monthlyTargetDays]);
 
-  const totalCalories = useMemo(() => {
-    const workoutEstimatedCalories = completedCount * 180;
-    const activityHistory = activityQuery.data?.items ?? [];
-    const activityTotal =
-      activityHistory.length > 0
-        ? activityHistory.reduce((sum, day) => sum + (day.calories_completed ?? 0), 0)
-        : (activityQuery.data?.today?.calories_completed ?? 0);
-    const progressTotal = (progressQuery.data ?? []).reduce(
-      (sum, log) => sum + (log.calories_burned ?? 0),
-      0
-    );
-    return Math.round(Math.max(workoutEstimatedCalories, activityTotal, progressTotal));
-  }, [completedCount, activityQuery.data, progressQuery.data]);
+  const totalCalories = dayGoalData.calories;
+  const caloriesTarget = dayGoalData.caloriesTarget;
 
   const caloriesProgressPct = useMemo(() => {
-    const dailyTarget = activityQuery.data?.today?.calories_target || 500;
-    const weeklyTarget = dailyTarget * 7;
-    return Math.min(100, Math.round((totalCalories / Math.max(1, weeklyTarget)) * 100));
-  }, [totalCalories, activityQuery.data]);
+    if (caloriesTarget <= 0) return 0;
+    return Math.min(100, Math.round((totalCalories / caloriesTarget) * 100));
+  }, [totalCalories, caloriesTarget]);
 
-  const totalDurationMinutes = useMemo(() => {
-    if (displayPlans.length === 0) return 0;
-    return displayPlans.reduce((sum, plan) => {
-      const sessionsDone = Math.max(1, plan.rawWorkout.completed_workouts ?? 0);
-      return sum + plan.durationMinutes * sessionsDone;
-    }, 0);
-  }, [displayPlans]);
+  const totalDurationMinutes = dayGoalData.duration;
+  const durationTargetMinutes = dayGoalData.durationTarget;
 
   const durationProgressPct = useMemo(() => {
-    const weeklyMinutesTarget = 300; // 5 hours weekly benchmark
-    return Math.min(100, Math.round((totalDurationMinutes / weeklyMinutesTarget) * 100));
-  }, [totalDurationMinutes]);
+    if (durationTargetMinutes <= 0) return 0;
+    return Math.min(100, Math.round((totalDurationMinutes / durationTargetMinutes) * 100));
+  }, [totalDurationMinutes, durationTargetMinutes]);
 
-  // Filter & Search
+  // Filter & Search (in Calendar Mode, show ONLY the selected calendar day's single workout!)
   const filteredPlans = useMemo(() => {
+    if (hasCalendarMode) {
+      if (!selectedDayWorkout) return [];
+      const matched = displayPlans.find((item) => item.id === selectedDayWorkout.workout_plan_uuid);
+      return matched ? [matched] : [];
+    }
     return displayPlans.filter((item) => {
       if (filter !== "all" && item.status !== filter) return false;
       if (search.trim()) {
@@ -399,7 +558,7 @@ export function MemberWorkoutScreenView({
       }
       return true;
     });
-  }, [displayPlans, filter, search]);
+  }, [hasCalendarMode, selectedDayWorkout, displayPlans, filter, search]);
 
   const handleStartWorkout = (item: WorkoutDisplayItem) => {
     if (item.rawWorkout?.workout_plan_uuid) {
@@ -419,6 +578,7 @@ export function MemberWorkoutScreenView({
 
   const handleRefreshAll = () => {
     void query.refetch();
+    void workoutScheduleQuery?.refetch?.();
     void activityQuery.refetch();
     void progressQuery.refetch();
     void attendanceQuery.refetch();
@@ -460,12 +620,12 @@ export function MemberWorkoutScreenView({
         <View style={[styles.headerRight, isNarrow ? styles.headerRightNarrow : null]}>
           {/* Search Bar with ⌘K Badge */}
           <View style={styles.searchBar}>
-            <Ionicons name="search-outline" size={15} color="#F2F2F7" style={{ marginRight: 8 }} />
+            <Ionicons name="search-outline" size={15} color={mutedText} style={{ marginRight: 8 }} />
             <TextInput
               value={search}
               onChangeText={setSearch}
               placeholder="Search workouts..."
-              placeholderTextColor="#F2F2F7"
+              placeholderTextColor={mutedText}
               style={styles.searchInput}
             />
             <View style={styles.cmdKeyBadge}>
@@ -477,7 +637,7 @@ export function MemberWorkoutScreenView({
           <View style={styles.datePill}>
             <Ionicons name="calendar-outline" size={15} color="#E91E63" style={{ marginRight: 6 }} />
             <Text style={styles.dateText}>{formattedTodayDate}</Text>
-            <Ionicons name="chevron-down" size={13} color="#F2F2F7" style={{ marginLeft: 6 }} />
+            <Ionicons name="chevron-down" size={13} color={mutedText} style={{ marginLeft: 6 }} />
           </View>
 
           {/* Notification Bell Button */}
@@ -487,7 +647,7 @@ export function MemberWorkoutScreenView({
             onPress={() => navigation.navigate("MemberNotifications")}
             style={({ pressed }) => [styles.iconBtn, pressed ? styles.btnPressed : null]}
           >
-            <Ionicons name="notifications-outline" size={18} color="#F2F2F7" />
+            <Ionicons name="notifications-outline" size={18} color={colors.ink} />
             {unreadNotifications.length > 0 ? <View style={styles.notificationDot} /> : null}
           </Pressable>
 
@@ -495,7 +655,7 @@ export function MemberWorkoutScreenView({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Member Profile"
-            onPress={() => navigation.navigate("MemberProfileHome")}
+            onPress={() => navigation.navigate("AppTabs", { screen: "MemberProfileHome" })}
             style={({ pressed }) => [
               styles.avatarCircle,
               { overflow: "hidden" },
@@ -515,6 +675,23 @@ export function MemberWorkoutScreenView({
         </View>
       </View>
 
+      {/* Auto-Triggered Live Track Dynamic Pill (appears when Warm-Up or Workout starts; click to cycle Warm-Up -> Workout -> Workout Goal) */}
+      {webLiveTrack?.isLiveTracking && webLiveTrack?.snapshot && typeof WorkoutLivePill === "function" ? (
+        <View style={{ marginBottom: 14 }}>
+          <WorkoutLivePill
+            visible={webLiveTrack.isLiveTracking}
+            activeMode={webLiveTrack.activeMode ?? "warmup"}
+            pillText={webLiveTrack.snapshot.pillText}
+            pillIcon={webLiveTrack.snapshot.pillIcon}
+            accentColor={webLiveTrack.snapshot.pillAccentColor}
+            trackColor={webLiveTrack.snapshot.pillTrackColor}
+            dark={isDark}
+            onCycleMode={() => webLiveTrack.cycleLiveMode?.()}
+            onStop={() => webLiveTrack.stopLiveTrack?.()}
+          />
+        </View>
+      ) : null}
+
       {/* =================================================================== */}
       {/* 2. TOP 4 METRIC CARDS ROW                                           */}
       {/* =================================================================== */}
@@ -526,7 +703,7 @@ export function MemberWorkoutScreenView({
               <Ionicons name="checkmark-circle-outline" size={18} color="#E91E63" />
             </View>
             <View style={[styles.metricPillBadge, { backgroundColor: "rgba(233, 30, 99, 0.12)" }]}>
-              <Text style={[styles.metricPillBadgeText, { color: "#E91E63" }]}>This Month</Text>
+              <Text style={[styles.metricPillBadgeText, { color: "#E91E63" }]}>Today</Text>
             </View>
           </View>
 
@@ -557,12 +734,12 @@ export function MemberWorkoutScreenView({
               <Ionicons name="pulse" size={18} color="#34C759" />
             </View>
             <View style={[styles.metricPillBadge, { backgroundColor: "rgba(52, 199, 89, 0.12)" }]}>
-              <Text style={[styles.metricPillBadgeText, { color: "#34C759" }]}>This Week</Text>
+              <Text style={[styles.metricPillBadgeText, { color: "#34C759" }]}>{dayGoalData.monthLabel}</Text>
             </View>
           </View>
 
           <View style={styles.metricCardBody}>
-            <Text style={styles.metricLabel}>CONSISTENCY TARGET</Text>
+            <Text style={styles.metricLabel}>MONTHLY CONSISTENCY</Text>
             <View style={styles.metricValueLine}>
               <Text style={styles.metricBigNumber}>{consistencyPct}%</Text>
               <Text style={[styles.metricTrendText, { color: "#34C759" }]}>
@@ -598,7 +775,9 @@ export function MemberWorkoutScreenView({
               <Text style={styles.metricBigNumber}>
                 {totalCalories.toLocaleString("en-US")}
               </Text>
-              <Text style={styles.metricUnitText}> kcal</Text>
+              <Text style={styles.metricUnitText}>
+                {` / ${caloriesTarget.toLocaleString("en-US")} kcal`}
+              </Text>
             </View>
           </View>
 
@@ -619,7 +798,7 @@ export function MemberWorkoutScreenView({
               <Ionicons name="time-outline" size={18} color="#007AFF" />
             </View>
             <View style={[styles.metricPillBadge, { backgroundColor: "rgba(0, 122, 255, 0.12)" }]}>
-              <Text style={[styles.metricPillBadgeText, { color: "#007AFF" }]}>This Week</Text>
+              <Text style={[styles.metricPillBadgeText, { color: "#007AFF" }]}>Today</Text>
             </View>
           </View>
 
@@ -628,6 +807,9 @@ export function MemberWorkoutScreenView({
             <View style={styles.metricValueLine}>
               <Text style={styles.metricBigNumber}>
                 {formatDurationLabel(totalDurationMinutes)}
+              </Text>
+              <Text style={styles.metricUnitText}>
+                {` / ${formatDurationLabel(durationTargetMinutes)}`}
               </Text>
             </View>
           </View>
@@ -644,52 +826,415 @@ export function MemberWorkoutScreenView({
       </View>
 
       {/* =================================================================== */}
-      {/* 3. SECTION HEADER: "Your Assigned Workout Plans"                    */}
+      {/* 2B. COMPACT INTERACTIVE CALENDAR (CLICK ANY DAY TO VIEW ITS WORKOUT) */}
       {/* =================================================================== */}
-      <View style={[styles.sectionHeaderRow, isNarrow ? styles.sectionHeaderRowNarrow : null]}>
-        <View style={styles.sectionHeaderLeft}>
-          <Text style={styles.sectionTitle}>Your Assigned Workout Plans</Text>
-          <Text style={styles.sectionSubtitle}>
-            Select a workout to begin tracking reps, timer, and calories
-          </Text>
-        </View>
-
-        <View style={[styles.sectionHeaderRight, isNarrow ? styles.sectionHeaderRightNarrow : null]}>
-          {/* Filter Pills Container */}
-          <View style={styles.filterGroup}>
-            {(
-              [
-                ["all", "All"],
-                ["completed", "Completed"],
-                ["pending", "Pending"],
-                ["not-started", "Not started"],
-              ] as Array<[FilterType, string]>
-            ).map(([key, label]) => {
-              const active = filter === key;
-              return (
-                <Pressable
-                  key={key}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${label} filter`}
-                  onPress={() => setFilter(key)}
-                  style={({ pressed }) => [
-                    styles.filterTab,
-                    active ? styles.filterTabActive : null,
-                    pressed ? styles.btnPressed : null,
+      {workoutSchedule ? (
+        <View style={styles.defaultScheduleCard}>
+          <View style={[styles.defaultScheduleTop, isNarrow ? styles.defaultScheduleTopNarrow : null]}>
+            <View style={{ flex: 1, gap: 4 }}>
+              <View style={styles.defaultBadgesRow}>
+                <View style={styles.defaultPillBadge}>
+                  <Ionicons name="calendar-outline" size={13} color="#E91E63" />
+                  <Text style={[styles.defaultPillText, { color: colors.ink }]}>
+                    {calendarMonthHeading}
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.cycleBadge,
+                    workoutSchedule.week_cycle_completed ? styles.cycleBadgeDone : null,
                   ]}
                 >
                   <Text
                     style={[
-                      styles.filterTabText,
-                      active ? styles.filterTabTextActive : null,
+                      styles.cycleBadgeText,
+                      workoutSchedule.week_cycle_completed ? styles.cycleBadgeTextDone : null,
                     ]}
                   >
-                    {label}
+                    {`${workoutSchedule.completed_sessions_this_week}/${workoutSchedule.total_sessions_per_week} done this week`}
+                  </Text>
+                </View>
+                {subscriptionBadgeText ? (
+                  <View
+                    style={[
+                      styles.cycleBadge,
+                      isSubscriptionExpired ? styles.subExpiredBadge : styles.cycleBadgeDone,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.cycleBadgeText,
+                        isSubscriptionExpired ? styles.subExpiredBadgeText : styles.cycleBadgeTextDone,
+                      ]}
+                    >
+                      {subscriptionBadgeText}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+              <Text style={styles.defaultScheduleSub}>
+                {`${weekRangeHeading} • Click any date to view its Trainer or Default workout`}
+              </Text>
+            </View>
+
+            {/* Compact Calendar Controls: Left/Right Scroll + Full Calendar Grid + Weekly Split */}
+            <View style={styles.webWeekNavRow}>
+              {scrollableCalendarDays.length > 7 || maxWeekOffset > 0 || scheduleWeekOffset > 0 ? (
+                <>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Previous week schedule"
+                    onPress={() => nudgeWebCalendar(-1)}
+                    style={styles.webWeekNavBtn}
+                  >
+                    <Ionicons name="chevron-back" size={14} color={colors.ink} />
+                    <Text style={styles.webWeekNavBtnText}>Left</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Next week schedule"
+                    onPress={() => nudgeWebCalendar(1)}
+                    style={styles.webWeekNavBtn}
+                  >
+                    <Text style={styles.webWeekNavBtnText}>Right</Text>
+                    <Ionicons name="chevron-forward" size={14} color={colors.ink} />
+                  </Pressable>
+                </>
+              ) : null}
+
+              {calendarWeeks.length > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={calendarExpanded ? "Hide full calendar" : "Open full calendar"}
+                  onPress={() => {
+                    setCalendarExpanded((v) => !v);
+                    setSplitPickerExpanded(false);
+                  }}
+                  style={[
+                    styles.webWeekNavBtn,
+                    calendarExpanded ? styles.webCalendarToolActive : null,
+                  ]}
+                >
+                  <Ionicons name="grid-outline" size={13} color={calendarExpanded ? "#FFFFFF" : colors.ink} />
+                  <Text style={[styles.webWeekNavBtnText, calendarExpanded ? { color: "#FFFFFF" } : null]}>Calendar</Text>
+                </Pressable>
+              ) : null}
+
+              {workoutSchedule.available_programs.length > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    splitPickerExpanded ? "Hide weekly split options" : "Change weekly split"
+                  }
+                  onPress={() => {
+                    setSplitPickerExpanded((v) => !v);
+                    setCalendarExpanded(false);
+                  }}
+                  style={[
+                    styles.webWeekNavBtn,
+                    splitPickerExpanded ? styles.webCalendarToolActive : null,
+                  ]}
+                >
+                  <Ionicons name="repeat-outline" size={13} color={splitPickerExpanded ? "#FFFFFF" : colors.ink} />
+                  <Text style={[styles.webWeekNavBtnText, splitPickerExpanded ? { color: "#FFFFFF" } : null]}>Split</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
+
+          {/* Horizontal Scrollable Calendar Strip (Swipe/Scroll Left & Right across valid dates) */}
+          <ScrollView
+            ref={(node) => {
+              webCalendarScrollRef.current = node;
+            }}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            scrollEventThrottle={16}
+            onScroll={(event) => {
+              webCalendarScrollX.current = event.nativeEvent?.contentOffset?.x ?? 0;
+            }}
+            contentContainerStyle={styles.webCalendarScrollRow}
+          >
+            {scrollableCalendarDays.map((slot) => {
+              const isSelected = selectedCalendarDay?.key === slot.key;
+              const isExpiredSlot = !slot.isSubscriptionValid || slot.source === "expired";
+              const isTrainerSlot = slot.source === "trainer";
+              const scopeSuffix =
+                typeof getCalendarSourceLabel === "function"
+                  ? getCalendarSourceLabel(slot)
+                  : isTrainerSlot
+                    ? "Trainer"
+                    : "Default";
+              return (
+                <Pressable
+                  key={slot.key}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${slot.day}${slot.dateLabel ? ` ${slot.dateLabel}` : ""}: ${slot.workoutTitle}`}
+                  accessibilityState={{ selected: isSelected }}
+                  onPress={() => setSelectedCalendarKey(slot.key)}
+                  style={({ pressed }) => [
+                    styles.webScrollDayCard,
+                    slot.isToday && !isSelected ? styles.webDayCardTodayRing : null,
+                    isSelected ? styles.webDayCardToday : null,
+                    slot.completed && !isSelected ? styles.webDayCardDone : null,
+                    isTrainerSlot && !isSelected ? styles.webDayCardTrainer : null,
+                    (slot.isRestDay || isExpiredSlot) && !isSelected ? styles.webDayCardRest : null,
+                    pressed ? styles.btnPressed : null,
+                  ]}
+                >
+                  <View style={styles.webDayHeader}>
+                    <Text
+                      style={[
+                        styles.webDayShort,
+                        isSelected ? styles.webDayShortToday : null,
+                      ]}
+                    >
+                      {slot.dateLabel ? `${slot.shortDay} · ${slot.dateLabel}` : slot.shortDay}
+                    </Text>
+                    {isExpiredSlot ? (
+                      <Ionicons name="lock-closed-outline" size={13} color="#FF3B30" />
+                    ) : slot.completed ? (
+                      <Ionicons name="checkmark-circle" size={14} color="#34C759" />
+                    ) : slot.isToday ? (
+                      <Text style={styles.webTodayTag}>TODAY</Text>
+                    ) : null}
+                  </View>
+                  <Text style={styles.webDayTitle} numberOfLines={1}>
+                    {isExpiredSlot ? "Sub Ended" : slot.isRestDay ? "Rest Day" : slot.focus}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.webDayMeta,
+                      isTrainerSlot ? { color: "#34C759", opacity: 1 } : null,
+                      isExpiredSlot ? { color: "#FF3B30", opacity: 0.9 } : null,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {isExpiredSlot
+                      ? "Renew plan"
+                      : slot.isRestDay
+                        ? "Recovery"
+                        : scopeSuffix}
                   </Text>
                 </Pressable>
               );
             })}
+          </ScrollView>
+
+          {/* Expandable Full Valid Subscription Calendar Grid (only when "Calendar" clicked) */}
+          {calendarExpanded && calendarWeeks.length > 0 ? (
+            <View style={styles.webUpcomingSection}>
+              <Text style={styles.webProgramRowLabel}>
+                {`VALID SUBSCRIPTION CALENDAR (${workoutSchedule.upcoming_days_total ?? 0} DAYS) — CLICK ANY DATE`}
+              </Text>
+              <View style={{ gap: 10 }}>
+                {calendarWeeks.map((group) => (
+                  <View key={group.weekIndex} style={{ gap: 6 }}>
+                    <Text style={styles.webUpcomingSub}>{group.weekLabel}</Text>
+                    <View style={styles.webCalendarChipRow}>
+                      {group.days.map((day) => {
+                        const isSelected = selectedCalendarDay?.key === day.key;
+                        const isTrainerDay = day.source === "trainer";
+                        return (
+                          <Pressable
+                            key={day.key}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Calendar ${day.dateLabel} ${day.day}: ${day.workoutTitle}`}
+                            accessibilityState={{ selected: isSelected }}
+                            onPress={() => {
+                              setSelectedCalendarKey(day.key);
+                              setCalendarExpanded(false);
+                              if (setScheduleWeekOffset && group.weekIndex !== scheduleWeekOffset) {
+                                setScheduleWeekOffset(group.weekIndex);
+                              }
+                            }}
+                            style={[
+                              styles.webCalendarDateChip,
+                              isTrainerDay && !isSelected ? styles.webCalendarDateChipTrainer : null,
+                              isSelected ? styles.webCalendarDateChipSelected : null,
+                            ]}
+                          >
+                            <Text style={styles.webDayShort}>{`${day.shortDay} ${day.dateLabel}`}</Text>
+                            <Text
+                              style={[
+                                styles.webDayMeta,
+                                { color: isTrainerDay ? "#34C759" : day.isRestDay ? mutedText : "#007AFF", opacity: 1 },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {day.isRestDay ? "Rest" : day.focus}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+                ))}
+              </View>
+            </View>
+          ) : null}
+
+          {/* Collapsible Weekly Frequency / Split Selector (only when "Split" clicked) */}
+          {splitPickerExpanded && workoutSchedule.available_programs.length > 0 ? (
+            <View style={styles.webProgramRow}>
+              <Text style={styles.webProgramRowLabel}>
+                {`REPEAT FREQUENCY BY PLAN • ACTIVE: ${workoutSchedule.active_program_name ?? ""}`}
+              </Text>
+              <View style={styles.webProgramChips}>
+                {workoutSchedule.available_programs.map((prog) => (
+                  <Pressable
+                    key={prog.program_key}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Select ${prog.name}`}
+                    disabled={Boolean(selectDefaultProgram?.isPending)}
+                    onPress={() => {
+                      if (!prog.is_selected) {
+                        selectDefaultProgram?.mutate?.(
+                          prog.program_key as DefaultWorkoutProgramKey,
+                        );
+                      }
+                    }}
+                    style={({ pressed }) => [
+                      styles.webProgramChip,
+                      prog.is_selected ? styles.webProgramChipActive : null,
+                      pressed ? styles.btnPressed : null,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.webProgramChipFreq,
+                        prog.is_selected ? styles.webProgramChipFreqActive : null,
+                      ]}
+                    >
+                      {prog.repeat_frequency_label}
+                    </Text>
+                    <Text style={styles.webProgramChipTitle}>{prog.name.replace(/\s*\([^)]*\)\s*$/, "")}</Text>
+                    <Text style={styles.webProgramChipSub}>
+                      {`${prog.sessions_per_week} days/wk${prog.is_recommended ? " • Recommended" : ""}`}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
+      {/* =================================================================== */}
+      {/* 3. SECTION HEADER: SINGLE SELECTED DAY WORKOUT (TODAY BY DEFAULT)   */}
+      {/* =================================================================== */}
+      <View style={[styles.sectionHeaderRow, isNarrow ? styles.sectionHeaderRowNarrow : null]}>
+        <View style={styles.sectionHeaderLeft}>
+          <View style={styles.defaultBadgesRow}>
+            <Text style={styles.sectionTitle}>
+              {hasCalendarMode && selectedCalendarDay
+                ? selectedCalendarDay.isToday
+                  ? "Today's Workout"
+                  : `${selectedCalendarDay.day}${selectedCalendarDay.dateLabel ? `, ${selectedCalendarDay.dateLabel}` : ""} Workout`
+                : isDefaultWorkoutMode
+                  ? "Your Default Weekly Workouts"
+                  : "Your Assigned Workout Plans"}
+            </Text>
+            {hasCalendarMode && selectedCalendarDay ? (
+              <View
+                style={[
+                  styles.webUpcomingScopePill,
+                  selectedCalendarDay.source === "trainer"
+                    ? styles.webUpcomingScopeTrainer
+                    : selectedCalendarDay.source === "expired"
+                      ? styles.subExpiredBadge
+                      : selectedCalendarDay.isRestDay
+                        ? styles.webUpcomingScopeRest
+                        : styles.webUpcomingScopeDefault,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.webUpcomingScopeText,
+                    {
+                      color:
+                        selectedCalendarDay.source === "trainer"
+                          ? "#34C759"
+                          : selectedCalendarDay.source === "expired"
+                            ? "#FF3B30"
+                            : selectedCalendarDay.isRestDay
+                              ? mutedText
+                              : "#007AFF",
+                    },
+                  ]}
+                >
+                  {typeof getCalendarSourceLabel === "function"
+                    ? getCalendarSourceLabel(selectedCalendarDay)
+                    : selectedCalendarDay.source}
+                </Text>
+              </View>
+            ) : null}
           </View>
+          <Text style={styles.sectionSubtitle}>
+            {hasCalendarMode && selectedCalendarDay
+              ? selectedCalendarDay.source === "trainer"
+                ? "Assigned by your trainer for this date"
+                : selectedCalendarDay.isRestDay
+                  ? "Scheduled recovery day • Pick another calendar date to preview upcoming sessions"
+                  : "Auto-selected Default Workout because no trainer workout is assigned for this day"
+              : "Select a workout to begin tracking reps, timer, and calories"}
+          </Text>
+        </View>
+
+        <View style={[styles.sectionHeaderRight, isNarrow ? styles.sectionHeaderRightNarrow : null]}>
+          {hasCalendarMode && selectedCalendarDay && !selectedCalendarDay.isToday ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Back to Today"
+              onPress={() => {
+                setSelectedCalendarKey(null);
+                if (setScheduleWeekOffset && scheduleWeekOffset !== 0) {
+                  setScheduleWeekOffset(0);
+                }
+              }}
+              style={styles.webWeekNavBtn}
+            >
+              <Ionicons name="today-outline" size={14} color="#E91E63" />
+              <Text style={styles.webWeekNavBtnText}>Back to Today</Text>
+            </Pressable>
+          ) : null}
+
+          {!hasCalendarMode ? (
+            <View style={styles.filterGroup}>
+              {(
+                [
+                  ["all", "All"],
+                  ["completed", "Completed"],
+                  ["pending", "Pending"],
+                  ["not-started", "Not started"],
+                ] as Array<[FilterType, string]>
+              ).map(([key, label]) => {
+                const active = filter === key;
+                return (
+                  <Pressable
+                    key={key}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${label} filter`}
+                    onPress={() => setFilter(key)}
+                    style={({ pressed }) => [
+                      styles.filterTab,
+                      active ? styles.filterTabActive : null,
+                      pressed ? styles.btnPressed : null,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.filterTabText,
+                        active ? styles.filterTabTextActive : null,
+                      ]}
+                    >
+                      {label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
 
           {/* "+ New workout" Button */}
           <Pressable
@@ -708,7 +1253,7 @@ export function MemberWorkoutScreenView({
       </View>
 
       {/* =================================================================== */}
-      {/* 4. WORKOUT PLAN CARDS LIST                                          */}
+      {/* 4. SINGLE SELECTED DAY WORKOUT CARD (OR EMPTY / REST / EXPIRED)     */}
       {/* =================================================================== */}
       <View style={styles.plansList}>
         {query.isLoading && rawWorkouts.length === 0 ? (
@@ -716,9 +1261,74 @@ export function MemberWorkoutScreenView({
             <ActivityIndicator size="large" color="#E91E63" />
             <Text style={styles.emptyTitle}>Loading workout plans...</Text>
           </View>
+        ) : hasCalendarMode && selectedCalendarDay && !selectedCalendarDay.isSubscriptionValid ? (
+          <View style={styles.emptyContainer}>
+            <Ionicons name="lock-closed-outline" size={38} color="#FF3B30" />
+            <Text style={styles.emptyTitle}>Subscription Ended</Text>
+            <Text style={styles.emptySubtitle}>
+              {workoutSchedule?.subscription_end_date
+                ? `Your membership is valid until ${formatShortIso(workoutSchedule.subscription_end_date)}. Renew your plan to unlock workouts on this date.`
+                : "Renew your membership plan to unlock upcoming workouts."}
+            </Text>
+          </View>
+        ) : hasCalendarMode && selectedCalendarDay && selectedCalendarDay.isRestDay ? (
+          <View style={styles.emptyContainer}>
+            <Ionicons name="moon-outline" size={38} color="#007AFF" />
+            <Text style={styles.emptyTitle}>Rest & Recovery Day</Text>
+            <Text style={styles.emptySubtitle}>
+              {`${selectedCalendarDay.day}${
+                selectedCalendarDay.dateLabel ? ` (${selectedCalendarDay.dateLabel})` : ""
+              } is a recovery day. Click any other date on the calendar to view its workout.`}
+            </Text>
+          </View>
+        ) : hasCalendarMode && selectedCalendarDay && filteredPlans.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <Ionicons name="barbell-outline" size={38} color="#007AFF" />
+            <Text style={styles.emptyTitle}>{selectedCalendarDay.workoutTitle}</Text>
+            <Text style={styles.emptySubtitle}>
+              {`${selectedCalendarDay.durationMinutes} min • ${selectedCalendarDay.focus}`}
+            </Text>
+            {selectedCalendarDay.workoutPlanUuid ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Start ${selectedCalendarDay.workoutTitle}`}
+                onPress={() =>
+                  navigation.navigate("MemberWorkoutDetail", {
+                    workoutPlanUuid: selectedCalendarDay.workoutPlanUuid,
+                  })
+                }
+                style={[styles.startWorkoutBtn, { backgroundColor: "#E91E63", marginTop: 14 }]}
+              >
+                <Text style={styles.startWorkoutBtnText}>View Workout</Text>
+              </Pressable>
+            ) : null}
+            {typeof WorkoutWarmupCard === "function" &&
+            typeof resolveWarmupForDaySlot === "function" ? (
+              <View style={{ width: "100%", marginTop: 14 }}>
+                <WorkoutWarmupCard
+                  warmup={resolveWarmupForDaySlot(selectedCalendarDay, memberGenderRaw)}
+                  memberGender={memberGenderRaw}
+                  dark={isDark}
+                  dayContextLabel={selectedCalendarDay.shortDay}
+                  workoutName={selectedCalendarDay.workoutTitle}
+                  externalStopSignal={webWarmupStopSignal}
+                  onLiveStateChange={webOnWarmupLiveChange}
+                  workoutCompleted={Boolean(selectedCalendarDay.completed)}
+                  onStartMainWorkout={
+                    selectedCalendarDay.workoutPlanUuid
+                      ? () =>
+                          navigation.navigate("MemberWorkoutSession", {
+                            workoutPlanUuid: selectedCalendarDay.workoutPlanUuid,
+                          })
+                      : undefined
+                  }
+                />
+              </View>
+            ) : null}
+          </View>
         ) : filteredPlans.length === 0 ? (
           <View style={styles.emptyContainer}>
-            <Ionicons name="barbell-outline" size={40} color="#F2F2F7" />
+            <Ionicons name="barbell-outline" size={40} color={mutedText} />
             <Text style={styles.emptyTitle}>
               {rawWorkouts.length === 0 ? "No workout plans assigned yet" : "No workouts found"}
             </Text>
@@ -731,15 +1341,44 @@ export function MemberWorkoutScreenView({
         ) : (
           filteredPlans.map((item) => {
             const isCompleted = item.status === "completed";
-            const safeThumbnail = item.thumbnail ?? images.gymDetail;
+            const safeThumbnail = item.thumbnail;
+            const dayWarmup =
+              typeof resolveWarmupForWorkout === "function"
+                ? resolveWarmupForWorkout(item.rawWorkout, memberGenderRaw)
+                : null;
             return (
-              <View
-                key={item.id}
-                style={[
-                  styles.workoutCard,
-                  isNarrow ? styles.workoutCardNarrow : null,
-                ]}
-              >
+              <View key={item.id} style={{ gap: 12 }}>
+                {dayWarmup && typeof WorkoutWarmupCard === "function" ? (
+                  <WorkoutWarmupCard
+                    warmup={dayWarmup}
+                    memberGender={memberGenderRaw}
+                    dark={isDark}
+                    workoutName={item.title}
+                    externalStopSignal={webWarmupStopSignal}
+                    onLiveStateChange={webOnWarmupLiveChange}
+                    workoutCompleted={isCompleted}
+                    onStartMainWorkout={() => handleStartWorkout(item)}
+                    onWarmupComplete={(mins) =>
+                      setCompletedWarmupByPlan((prev) => ({
+                        ...prev,
+                        [item.id]: mins,
+                      }))
+                    }
+                    dayContextLabel={
+                      selectedCalendarDay
+                        ? selectedCalendarDay.isToday
+                          ? "Today"
+                          : `${selectedCalendarDay.shortDay}${selectedCalendarDay.dateLabel ? ` ${selectedCalendarDay.dateLabel}` : ""}`
+                        : "Today"
+                    }
+                  />
+                ) : null}
+                <View
+                  style={[
+                    styles.workoutCard,
+                    isNarrow ? styles.workoutCardNarrow : null,
+                  ]}
+                >
                 {/* Left & Middle: Thumbnail + Details (Clickable) */}
                 <Pressable
                   accessibilityRole="button"
@@ -751,16 +1390,29 @@ export function MemberWorkoutScreenView({
                     pressed ? styles.cardPressed : null,
                   ]}
                 >
-                  {/* Left Side: Thumbnail + Badge + Duration */}
+                  {/* Left Side: Gender-Matched Workout Thumbnail / SVG + Badge + Duration */}
                   <View style={styles.thumbWrapper}>
                     {safeThumbnail ? (
                       <Image
                         source={safeThumbnail}
                         style={styles.thumbImage}
                         resizeMode="cover"
+                        accessibilityLabel={`${effectiveMemberGender} ${item.title} demonstration`}
+                      />
+                    ) : typeof GenderWorkoutIllustration === "function" ? (
+                      <GenderWorkoutIllustration
+                        gender={effectiveMemberGender}
+                        category={item.focus}
+                        exerciseName={item.title}
+                        size={116}
+                        dark={isDark}
                       />
                     ) : (
-                      <View style={[styles.thumbImage, { backgroundColor: "#1C1C1E" }]} />
+                      <Image
+                        source={images.gymDetail}
+                        style={styles.thumbImage}
+                        resizeMode="cover"
+                      />
                     )}
                     {/* Top-Left Floating Squircle Badge */}
                     <View
@@ -802,6 +1454,18 @@ export function MemberWorkoutScreenView({
                       </View>
                       <Text style={styles.tagDot}>•</Text>
                       <Text style={styles.focusText}>{item.focus}</Text>
+                      <Text style={styles.tagDot}>•</Text>
+                      <Text
+                        style={[
+                          styles.focusText,
+                          {
+                            color: effectiveMemberGender === "Female" ? "#E91E63" : "#007AFF",
+                            fontWeight: "700",
+                          },
+                        ]}
+                      >
+                        {`${effectiveMemberGender} Guide`}
+                      </Text>
                     </View>
 
                     {/* Workout Title */}
@@ -913,15 +1577,12 @@ export function MemberWorkoutScreenView({
                   )}
                 </View>
               </View>
+              </View>
             );
           })
         )}
       </View>
 
-      {/* Floating Subtle "Ask Gemini" Pill in Bottom Right (Matching screenshot) */}
-      <View style={styles.floatingGeminiPill}>
-        <Text style={styles.floatingGeminiText}>Ask Gemini</Text>
-      </View>
     </Screen>
   );
 }
@@ -1049,12 +1710,21 @@ export function StateView({
 }
 
 // --------------------------------------------------------------------------
-// STYLESHEET (Apple Fitness Cyberpunk Dark Theme matching reference)
+// STYLESHEET (Universal Adaptive Light & Dark Theme)
 // --------------------------------------------------------------------------
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => {
+  const bg = colors.background;
+  const cardBg = colors.surface;
+  const insetBg = isDark ? "rgba(255, 255, 255, 0.05)" : "#F2F2F7";
+  const trackBg = isDark ? "rgba(255, 255, 255, 0.12)" : "rgba(0, 0, 0, 0.09)";
+  const border = colors.border;
+  const ink = colors.ink;
+  const muted = isDark ? "rgba(255, 255, 255, 0.68)" : "rgba(28, 28, 30, 0.68)";
+
+  return StyleSheet.create({
   screenContainer: {
     flex: 1,
-    backgroundColor: "#000000",
+    backgroundColor: bg,
   },
   scrollContent: {
     paddingHorizontal: 24,
@@ -1081,12 +1751,12 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 24,
     fontWeight: "800",
-    color: "#FFFFFF",
+    color: ink,
     letterSpacing: -0.3,
   },
   headerSubtitle: {
     fontSize: 13,
-    color: "#F2F2F7",
+    color: muted,
     marginTop: 4,
     fontWeight: "400",
   },
@@ -1103,9 +1773,9 @@ const styles = StyleSheet.create({
   searchBar: {
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     paddingLeft: 14,
     paddingRight: 6,
     flexDirection: "row",
@@ -1115,34 +1785,34 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     height: "100%",
-    color: "#FFFFFF",
+    color: ink,
     fontSize: 13,
     padding: 0,
     marginRight: 6,
   },
   cmdKeyBadge: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     paddingHorizontal: 6,
     paddingVertical: 3,
     borderRadius: 6,
   },
   cmdKeyText: {
     fontSize: 11,
-    color: "#F2F2F7",
+    color: muted,
     fontWeight: "600",
   },
   datePill: {
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     paddingHorizontal: 14,
     flexDirection: "row",
     alignItems: "center",
   },
   dateText: {
-    color: "#FFFFFF",
+    color: ink,
     fontSize: 13,
     fontWeight: "500",
   },
@@ -1150,9 +1820,9 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     alignItems: "center",
     justifyContent: "center",
     position: "relative",
@@ -1192,10 +1862,10 @@ const styles = StyleSheet.create({
   metricCard: {
     flex: 1,
     minWidth: 200,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     padding: 18,
     justifyContent: "space-between",
   },
@@ -1232,7 +1902,7 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     fontWeight: "700",
     letterSpacing: 0.8,
-    color: "#F2F2F7",
+    color: muted,
   },
   metricValueLine: {
     flexDirection: "row",
@@ -1242,12 +1912,12 @@ const styles = StyleSheet.create({
   metricBigNumber: {
     fontSize: 28,
     fontWeight: "800",
-    color: "#FFFFFF",
+    color: ink,
     fontVariant: ["tabular-nums"],
   },
   metricUnitText: {
     fontSize: 13,
-    color: "#F2F2F7",
+    color: muted,
     fontWeight: "500",
   },
   metricTrendText: {
@@ -1258,7 +1928,7 @@ const styles = StyleSheet.create({
   progressBarTrack: {
     height: 4,
     borderRadius: 2,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: trackBg,
     overflow: "hidden",
   },
   progressBarFill: {
@@ -1285,12 +1955,12 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 20,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: ink,
     letterSpacing: -0.2,
   },
   sectionSubtitle: {
     fontSize: 13,
-    color: "#F2F2F7",
+    color: muted,
     marginTop: 4,
     fontWeight: "400",
   },
@@ -1306,10 +1976,10 @@ const styles = StyleSheet.create({
   filterGroup: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     padding: 3,
   },
   filterTab: {
@@ -1318,15 +1988,15 @@ const styles = StyleSheet.create({
     borderRadius: 16,
   },
   filterTabActive: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
   },
   filterTabText: {
     fontSize: 12.5,
     fontWeight: "500",
-    color: "#F2F2F7",
+    color: muted,
   },
   filterTabTextActive: {
-    color: "#FFFFFF",
+    color: ink,
     fontWeight: "600",
   },
   newWorkoutBtn: {
@@ -1348,10 +2018,10 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   workoutCard: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     padding: 16,
     flexDirection: "row",
     alignItems: "center",
@@ -1376,7 +2046,7 @@ const styles = StyleSheet.create({
   },
   cardPressed: {
     opacity: 0.92,
-    borderColor: "rgba(255, 255, 255, 0.16)",
+    borderColor: colors.primary,
   },
 
   // Thumbnail
@@ -1386,7 +2056,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     overflow: "hidden",
     position: "relative",
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
   },
   thumbImage: {
     width: "100%",
@@ -1438,18 +2108,18 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   tagDot: {
-    color: "#F2F2F7",
+    color: muted,
     fontSize: 12,
   },
   focusText: {
-    color: "#F2F2F7",
+    color: muted,
     fontSize: 12,
     fontWeight: "500",
   },
   workoutPlanTitle: {
     fontSize: 17,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: ink,
     letterSpacing: -0.2,
   },
   workoutPlanSubtitle: {
@@ -1477,11 +2147,11 @@ const styles = StyleSheet.create({
   },
   trainerMetaText: {
     fontSize: 12,
-    color: "#F2F2F7",
+    color: muted,
     flex: 1,
   },
   trainerMetaHighlight: {
-    color: "#F2F2F7",
+    color: ink,
     fontWeight: "500",
   },
 
@@ -1511,15 +2181,15 @@ const styles = StyleSheet.create({
   schedulePillBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 20,
   },
   schedulePillText: {
-    color: "#FFFFFF",
+    color: ink,
     fontSize: 12.5,
     fontWeight: "500",
   },
@@ -1544,46 +2214,397 @@ const styles = StyleSheet.create({
     paddingVertical: 48,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
   },
   emptyTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: ink,
     marginTop: 12,
   },
   emptySubtitle: {
     fontSize: 13,
-    color: "#F2F2F7",
+    color: muted,
     marginTop: 4,
-  },
-
-  // Floating Gemini Pill
-  floatingGeminiPill: {
-    position: "absolute",
-    bottom: 16,
-    right: 24,
-    backgroundColor: "#1C1C1E",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.1)",
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-  },
-  floatingGeminiText: {
-    color: "#F2F2F7",
-    fontSize: 12,
-    fontWeight: "500",
   },
 
   btnPressed: {
     opacity: 0.82,
   },
+  defaultScheduleCard: {
+    backgroundColor: cardBg,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: border,
+    padding: 20,
+    marginBottom: 22,
+    gap: 16,
+  },
+  defaultScheduleTop: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 16,
+  },
+  defaultScheduleTopNarrow: {
+    flexDirection: "column",
+  },
+  defaultBadgesRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  defaultPillBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "rgba(0, 122, 255, 0.16)",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  defaultPillText: {
+    color: "#007AFF",
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.5,
+  },
+  cycleBadge: {
+    backgroundColor: "rgba(233, 30, 99, 0.15)",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  cycleBadgeDone: {
+    backgroundColor: "rgba(52, 199, 89, 0.16)",
+  },
+  cycleBadgeText: {
+    color: "#E91E63",
+    fontSize: 11.5,
+    fontWeight: "700",
+  },
+  cycleBadgeTextDone: {
+    color: "#34C759",
+  },
+  defaultScheduleTitle: {
+    color: ink,
+    fontSize: 18,
+    fontWeight: "800",
+  },
+  defaultScheduleSub: {
+    color: muted,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  webWeekGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  webDayCard: {
+    flex: 1,
+    minWidth: 108,
+    backgroundColor: insetBg,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: border,
+    padding: 11,
+    gap: 4,
+  },
+  webDayCardToday: {
+    borderColor: "#E91E63",
+    backgroundColor: "rgba(233, 30, 99, 0.12)",
+  },
+  webDayCardDone: {
+    borderColor: "rgba(52, 199, 89, 0.5)",
+    backgroundColor: "rgba(52, 199, 89, 0.10)",
+  },
+  webDayCardRest: {
+    opacity: 0.65,
+  },
+  webDayHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  webDayShort: {
+    color: muted,
+    fontSize: 11.5,
+    fontWeight: "700",
+  },
+  webDayShortToday: {
+    color: "#E91E63",
+  },
+  webTodayTag: {
+    color: "#E91E63",
+    fontSize: 9.5,
+    fontWeight: "800",
+  },
+  webDayTitle: {
+    color: ink,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  webDayMeta: {
+    color: muted,
+    fontSize: 11,
+  },
+  webProgramRow: {
+    gap: 8,
+  },
+  webProgramRowLabel: {
+    color: muted,
+    fontSize: 10.5,
+    fontWeight: "700",
+    letterSpacing: 0.6,
+  },
+  webProgramChips: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  webProgramChip: {
+    minWidth: 165,
+    flex: 1,
+    backgroundColor: insetBg,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: border,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 2,
+  },
+  webProgramChipActive: {
+    borderColor: "#E91E63",
+    backgroundColor: "rgba(233, 30, 99, 0.14)",
+  },
+  webProgramChipFreq: {
+    color: "#007AFF",
+    fontSize: 11,
+    fontWeight: "800",
+  },
+  webProgramChipFreqActive: {
+    color: "#E91E63",
+  },
+  webProgramChipTitle: {
+    color: ink,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  webProgramChipSub: {
+    color: muted,
+    fontSize: 11,
+  },
+  trainerPillBadge: {
+    backgroundColor: "rgba(52, 199, 89, 0.16)",
+  },
+  trainerPillText: {
+    color: "#34C759",
+  },
+  subExpiredBadge: {
+    backgroundColor: "rgba(255, 59, 48, 0.16)",
+  },
+  subExpiredBadgeText: {
+    color: "#FF3B30",
+  },
+  webWeekNavRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  webWeekNavBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: insetBg,
+    borderWidth: 1,
+    borderColor: border,
+  },
+  webWeekNavBtnDisabled: {
+    opacity: 0.38,
+  },
+  webWeekNavBtnText: {
+    color: ink,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  webWeekNavLabel: {
+    color: ink,
+    fontSize: 12.5,
+    fontWeight: "700",
+  },
+  webDayCardTrainer: {
+    borderColor: "rgba(52, 199, 89, 0.45)",
+    backgroundColor: "rgba(52, 199, 89, 0.08)",
+  },
+  webExpiredBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: "rgba(255, 59, 48, 0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 59, 48, 0.35)",
+  },
+  webExpiredBannerText: {
+    color: "#FF3B30",
+    fontSize: 13,
+    fontWeight: "600",
+    flex: 1,
+  },
+  webUpcomingSection: {
+    gap: 12,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: border,
+  },
+  webUpcomingHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  webUpcomingSub: {
+    color: muted,
+    fontSize: 12,
+  },
+  webUpcomingFilters: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  webUpcomingFilterChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: insetBg,
+    borderWidth: 1,
+    borderColor: border,
+  },
+  webUpcomingFilterChipActive: {
+    backgroundColor: "rgba(233, 30, 99, 0.16)",
+    borderColor: "#E91E63",
+  },
+  webUpcomingFilterText: {
+    color: muted,
+    fontSize: 11.5,
+    fontWeight: "700",
+  },
+  webUpcomingFilterTextActive: {
+    color: "#E91E63",
+  },
+  webUpcomingGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  webUpcomingCard: {
+    minWidth: 190,
+    flexBasis: "19%",
+    flexGrow: 1,
+    backgroundColor: insetBg,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: border,
+    padding: 12,
+    gap: 5,
+  },
+  webUpcomingCardToday: {
+    borderColor: "#E91E63",
+    backgroundColor: "rgba(233, 30, 99, 0.12)",
+  },
+  webUpcomingCardTrainer: {
+    borderColor: "rgba(52, 199, 89, 0.45)",
+    backgroundColor: "rgba(52, 199, 89, 0.08)",
+  },
+  webUpcomingScopePill: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  webUpcomingScopeTrainer: {
+    backgroundColor: "rgba(52, 199, 89, 0.16)",
+  },
+  webUpcomingScopeDefault: {
+    backgroundColor: "rgba(0, 122, 255, 0.16)",
+  },
+  webUpcomingScopeRest: {
+    backgroundColor: insetBg,
+  },
+  webUpcomingScopeText: {
+    fontSize: 9.5,
+    fontWeight: "800",
+  },
+  webUpcomingToggleBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 9,
+    borderRadius: 12,
+    backgroundColor: insetBg,
+    borderWidth: 1,
+    borderColor: "rgba(0, 122, 255, 0.30)",
+  },
+  webUpcomingToggleText: {
+    color: "#007AFF",
+    fontSize: 12.5,
+    fontWeight: "700",
+  },
+  webCalendarToolActive: {
+    backgroundColor: "#E91E63",
+    borderColor: "#E91E63",
+  },
+  webDayCardTodayRing: {
+    borderColor: "rgba(233, 30, 99, 0.45)",
+  },
+  webCalendarChipRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  webCalendarDateChip: {
+    minWidth: 96,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: insetBg,
+    borderWidth: 1,
+    borderColor: border,
+    gap: 2,
+  },
+  webCalendarDateChipTrainer: {
+    borderColor: "rgba(52, 199, 89, 0.45)",
+    backgroundColor: "rgba(52, 199, 89, 0.08)",
+  },
+  webCalendarDateChipSelected: {
+    borderColor: "#E91E63",
+    backgroundColor: "rgba(233, 30, 99, 0.14)",
+  },
+  webCalendarScrollRow: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    gap: 8,
+    paddingRight: 8,
+  },
+  webScrollDayCard: {
+    width: 120,
+    backgroundColor: insetBg,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: border,
+    padding: 11,
+    gap: 4,
+  },
 });
+};

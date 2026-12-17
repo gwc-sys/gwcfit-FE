@@ -2,8 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { getApiStatus } from "../services/api/client";
 import { membersApi, type MemberListParams } from "../services/api/members";
-import { superAdminApi } from "../services/api/superAdmin";
-import type { GymAdminCreatePayload, MemberCreatePayload, MemberUpdatePayload } from "../types/saas";
+import type { MemberCreatePayload, MemberUpdatePayload } from "../types/saas";
 
 export const rbacQueryKeys = {
   members: (params?: MemberListParams) => ["members", params ?? {}] as const,
@@ -35,13 +34,6 @@ export function useMyMemberProfile(enabled = true) {
     queryFn: membersApi.getMyProfile,
     enabled,
     retry: shouldRetryRequest
-  });
-}
-
-export function useCreateGymAdmin() {
-  return useMutation({
-    mutationFn: (payload: GymAdminCreatePayload) => superAdminApi.createGymAdmin(payload),
-    retry: false
   });
 }
 

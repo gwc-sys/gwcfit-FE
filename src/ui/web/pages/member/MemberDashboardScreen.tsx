@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Image,
   Pressable,
@@ -14,6 +14,9 @@ import {
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from "react-native-svg";
 import { Screen } from "../../components/Screen";
 import { images } from "../../../../assets/images";
+import { useAppTheme } from "../../../../theme/AppThemeProvider";
+import type { ThemeColors } from "../../theme/theme";
+import { computeMembershipExpirySummary } from "../../../../utils/membershipExpiry";
 import type {
   useDashboardStatePresentation,
   useMemberDashboardScreenPresentation,
@@ -235,6 +238,10 @@ export function MemberDashboardScreenView({
 }: {
   model: ReturnType<typeof useMemberDashboardScreenPresentation>;
 }): React.ReactNode {
+  const { colors, isDark } = useAppTheme();
+  const cStyles = useMemo(() => createCStyles(colors, isDark), [colors, isDark]);
+  const mutedText = isDark ? "rgba(255, 255, 255, 0.68)" : "rgba(28, 28, 30, 0.68)";
+
   if (model == null) return null;
   if (typeof model !== "object" || !("kind" in model)) return model as any;
 
@@ -257,6 +264,7 @@ export function MemberDashboardScreenView({
     attendance,
     rewards,
     profile,
+    membership,
     classes,
     goals,
     todayWorkout,
@@ -264,14 +272,15 @@ export function MemberDashboardScreenView({
     upcomingClass,
     workoutDone,
     activityHistory,
+    weeklySummary,
+    monthlySummary,
+    streaks,
+    activityGoals,
+    dailyGoalTargets,
+    lastSyncedAt,
     scheduleItems,
     dashboard,
-    sensorSteps = 0,
-    sensorHours,
-    sensorStatus = "checking",
-    enableSensor,
-    addSensorSteps,
-    syncStatus = "pending",
+    syncStatus = "saved",
     retrySync
   } = model.props;
 
@@ -286,6 +295,7 @@ export function MemberDashboardScreenView({
   const rawName = memberName?.trim() || dashboard?.member_name || profile?.member_name || "Member";
   const firstName = rawName.split(/\s+/)[0] || "Member";
   const avatarUrl = profile?.profile_photo || dashboard?.profile_photo;
+  const membershipExpiry = computeMembershipExpirySummary({ dashboard, membership, profile });
 
   // Dynamic Dates formatted exactly as in reference
   const now = new Date();
@@ -304,39 +314,54 @@ export function MemberDashboardScreenView({
     year: "numeric"
   }).format(now);
 
-  // Merge live device sensor steps & hourly buckets with backend dailyActivity
-  const savedSteps = dailyActivity?.steps ?? 0;
-  const steps = Math.max(sensorSteps ?? 0, savedSteps);
-  const hourlyStepsData = Array.from({ length: 24 }, (_, idx) => {
-    const savedVal = Array.isArray(dailyActivity?.hourly_steps) ? (dailyActivity.hourly_steps[idx] ?? 0) : 0;
-    const liveVal = Array.isArray(sensorHours) ? (sensorHours[idx] ?? 0) : 0;
-    return Math.max(savedVal, liveVal);
-  });
+  // Web dashboard displays synchronized backend records only — never pretends to read mobile hardware sensors
+  const steps = dailyActivity?.steps ?? 0;
+  const hourlyStepsData = Array.from({ length: 24 }, (_, idx) =>
+    Array.isArray(dailyActivity?.hourly_steps) ? (dailyActivity.hourly_steps[idx] ?? 0) : 0,
+  );
 
-  // Real Rings Calculations
-  // 1. Move (Active Energy) — combines logged calories + real sensor step calories (ACSM 0.5 kcal/kg/km)
+  // Real Rings Calculations (uses member's persisted backend goals)
   const memberWeightKg = Number(profile?.weight || dailyActivity?.calorie_estimate_weight_kg || 70) || 70;
-  const liveStepCalories = Math.round(((steps * 0.75) / 1000) * memberWeightKg * 0.5);
-  const moveCompleted = Math.max(dailyActivity?.calories_completed ?? 0, todayCalories ?? 0, liveStepCalories);
-  const moveTarget = dailyActivity?.calories_target || caloriesTarget || 250;
+  const moveCompleted = Math.max(dailyActivity?.calories_completed ?? 0, todayCalories ?? 0);
+  const moveTarget =
+    activityGoals?.calories_goal ||
+    dailyGoalTargets?.caloriesKcal ||
+    dailyActivity?.calories_target ||
+    caloriesTarget ||
+    300;
   const moveRatio = moveTarget > 0 ? moveCompleted / moveTarget : 0;
   const movePercent = Math.round(moveRatio * 100);
 
-  // 2. Exercise (Minutes) — combines today's workout completion, gym check-in duration, and active walking cadence
-  const exerciseTarget = 30;
+  // 2. Exercise (Minutes) — uses backend active minutes, workout completion, and attendance
+  const exerciseTarget =
+    activityGoals?.active_minutes_goal ||
+    dailyGoalTargets?.workoutMinutes ||
+    dailyActivity?.active_minutes_goal ||
+    30;
+  const stepsGoalTarget =
+    activityGoals?.steps_goal ||
+    dailyGoalTargets?.steps ||
+    dailyActivity?.steps_goal ||
+    10000;
+  const distanceGoalTarget =
+    activityGoals?.distance_goal_km ||
+    dailyGoalTargets?.distanceKm ||
+    dailyActivity?.distance_goal_km ||
+    5.0;
   const todayWorkoutDuration: number =
-    (todayWorkout?.today_workout as any)?.duration_minutes ?? 30;
-  const todayAttendanceMinutes = (attendance?.history ?? []).reduce((sum, rec) => {
+    (todayWorkout?.today_workout as any)?.duration_minutes ?? exerciseTarget;
+  const todayAttendanceMinutes = (attendance?.history ?? []).reduce((sum: number, rec: any) => {
     if (!rec.check_in_at || rec.check_in_at.slice(0, 10) !== todayIso) return sum;
     const inMs = new Date(rec.check_in_at).getTime();
     const outMs = rec.check_out_at ? new Date(rec.check_out_at).getTime() : Date.now();
     if (Number.isNaN(inMs) || Number.isNaN(outMs) || outMs <= inMs) return sum;
     return sum + Math.min(120, Math.round((outMs - inMs) / 60000));
   }, 0);
-  const stepExerciseMinutes = Math.round(steps / 100);
-  const exerciseCompleted =
-    (workoutDone ? todayWorkoutDuration : 0) +
-    Math.max(todayAttendanceMinutes, stepExerciseMinutes);
+  const syncedActiveMins = dailyActivity?.active_minutes ?? Math.round(steps / 100);
+  const exerciseCompleted = Math.max(
+    syncedActiveMins,
+    (workoutDone ? todayWorkoutDuration : 0) + todayAttendanceMinutes,
+  );
   const exerciseRatio = exerciseTarget > 0 ? exerciseCompleted / exerciseTarget : 0;
   const exercisePercent = Math.round(exerciseRatio * 100);
 
@@ -422,53 +447,76 @@ export function MemberDashboardScreenView({
   const stepsSparkline = buildSparkline(hourlyStepsData, 280, 38);
 
   const distanceKm =
-    dailyActivity?.distance_km != null && savedSteps >= steps && savedSteps > 0
+    dailyActivity?.distance_km != null && dailyActivity.distance_km > 0
       ? Number(dailyActivity.distance_km)
-      : Number(((steps * 0.75) / 1000).toFixed(2));
+      : 0;
+  const distanceMeasurementLabel = dailyActivity?.distance_is_measured
+    ? `Measured (${dailyActivity.distance_source || "OS Health"})`
+    : steps > 0
+      ? `Estimated stride (${(dailyActivity?.stride_length_m ?? 0.75).toFixed(2)} m)`
+      : "Synced from Mobile App";
   const avgPace =
     steps > 0
-      ? `${Math.max(1, Math.round(steps / 100))} min active • ${(steps * 0.75).toFixed(0)} m`
-      : "No pace recorded";
+      ? `${exerciseCompleted} min active • ${Math.round(distanceKm * 1000)} m`
+      : "Sync from PulseFit mobile app to view daily activity";
   const distanceSparkline = buildSparkline(
     hourlyStepsData.map((_, i) => hourlyStepsData.slice(0, i + 1).reduce((a, b) => a + b, 0)),
     280,
     38
   );
 
+  const formattedLastSync = lastSyncedAt
+    ? new Intl.DateTimeFormat("en-US", { hour: "2-digit", minute: "2-digit" }).format(new Date(lastSyncedAt))
+    : null;
   const stepSourceSubtitle =
-    sensorStatus === "tracking"
-      ? "Live from Device Motion Sensor"
-      : dailyActivity?.source === "ios_pedometer"
-        ? "Synced from iPhone Motion Sensor"
-        : dailyActivity?.source === "android_foreground"
-          ? "Synced from Android Step Sensor"
-          : "Synced from Activity Tracker";
+    dailyActivity?.source === "health_kit"
+      ? `Synced from Apple Health${formattedLastSync ? ` • ${formattedLastSync}` : ""}`
+      : dailyActivity?.source === "health_connect"
+        ? `Synced from Health Connect${formattedLastSync ? ` • ${formattedLastSync}` : ""}`
+        : dailyActivity?.source === "ios_pedometer"
+          ? `Synced from iPhone Motion Sensor${formattedLastSync ? ` • ${formattedLastSync}` : ""}`
+          : dailyActivity?.source === "android_foreground"
+            ? `Synced from Android Step Sensor${formattedLastSync ? ` • ${formattedLastSync}` : ""}`
+            : `Synced from Mobile App${formattedLastSync ? ` • ${formattedLastSync}` : ""}`;
 
-  // Real Today's Schedule & Trainer
-  const trainerName = dashboard?.assigned_trainer_name || profile?.trainer_name || "Rohit Sharma";
+  // Real Today's Schedule & Trainer (zero hardcoded mock names or workouts)
+  const trainerName = dashboard?.assigned_trainer_name || profile?.trainer_name || null;
   const displaySchedule = (scheduleItems && scheduleItems.length > 0) ? scheduleItems : [];
 
   // Real Progress Overview
   const realCompletedWorkouts = completedWorkouts ?? 0;
-  const realTargetWorkouts = workoutsTarget > 0 ? workoutsTarget : 20;
-  const workoutProgressPct = Math.min(100, Math.round((realCompletedWorkouts / realTargetWorkouts) * 100));
+  const realTargetWorkouts = workoutsTarget > 0 ? workoutsTarget : 0;
+  const workoutProgressPct = realTargetWorkouts > 0 ? Math.min(100, Math.round((realCompletedWorkouts / realTargetWorkouts) * 100)) : 0;
 
-  const targetMonthlyCalories = caloriesTarget && caloriesTarget > 0 ? caloriesTarget * 20 : 10000;
-  const currentMonthlyCalories = monthlyCalories || 0;
+  const targetMonthlyCalories = moveTarget > 0 ? moveTarget * 30 : 9000;
+  const currentMonthlyCalories = monthlySummary?.total_active_calories ?? (monthlyCalories || 0);
   const caloriesProgressPct = Math.min(100, Math.round((currentMonthlyCalories / targetMonthlyCalories) * 100));
 
-  const progressBannerText = realCompletedWorkouts >= realTargetWorkouts
-    ? `Goal reached! Outstanding consistency with ${realCompletedWorkouts} workouts this month!`
-    : (workoutProgressPct >= 50
-        ? `On track to reach your monthly ${realTargetWorkouts}-workout goal!`
-        : `${realCompletedWorkouts} of ${realTargetWorkouts} workouts completed. Keep pushing!`);
+  const progressBannerText =
+    realTargetWorkouts > 0 && realCompletedWorkouts >= realTargetWorkouts
+      ? `Goal reached! ${realCompletedWorkouts} workouts completed this month.`
+      : realTargetWorkouts > 0
+        ? `${realCompletedWorkouts} of ${realTargetWorkouts} scheduled workouts completed this month.`
+        : `${weeklySummary?.total_steps?.toLocaleString("en-US") ?? steps.toLocaleString("en-US")} steps recorded across your synced activity.`;
 
-  // Real Recommended Workout
+  // Real Recommended Workout (strictly from backend data — no fabricated titles)
   const recWorkout = todayWorkout || (workouts && workouts.length > 0 ? workouts[0] : null);
-  const recLevel = recWorkout?.level ? `Level ${recWorkout.level}` : "Level 2";
-  const recTitle = recWorkout?.workout_plan_name || "Back Workout - Hypertrophy Phase";
-  let recDesc = `Targeted routines designed to build strength and endurance by Coach ${trainerName}.`;
-  // sessions is a JsonObject[] — safely extract exercise names from first session
+  const recIsDefault = Boolean(recWorkout?.is_default_plan || recWorkout?.workout_source === "default");
+  const recLevel = recWorkout
+    ? recIsDefault
+      ? `Default Plan • ${recWorkout.weekly_frequency ?? 1}x/wk`
+      : recWorkout.level
+        ? `Level ${recWorkout.level}`
+        : "Assigned Plan"
+    : "Assigned Plan";
+  const recTitle = recWorkout?.workout_plan_name || "No Workout Plan Assigned Yet";
+  let recDesc = recWorkout
+    ? recIsDefault
+      ? recWorkout.repeat_summary || "Default weekly workout plan tailored to your gym plan."
+      : trainerName
+        ? `Assigned workout routine by Coach ${trainerName}.`
+        : "Your active gym workout plan."
+    : "Ask your gym trainer to assign a personalized workout plan.";
   if (recWorkout?.sessions && recWorkout.sessions.length > 0) {
     const sessionExercises = (recWorkout.sessions[0] as any)?.exercises;
     if (Array.isArray(sessionExercises) && sessionExercises.length > 0) {
@@ -478,54 +526,61 @@ export function MemberDashboardScreenView({
         .filter(Boolean)
         .join(", ");
       if (names) {
-        recDesc = `Targeted ${names} designed by Coach ${trainerName}.`;
+        recDesc = recIsDefault
+          ? `Includes ${names} • Default weekly plan.`
+          : trainerName
+            ? `Includes ${names} • Coach ${trainerName}.`
+            : `Includes ${names}.`;
       }
     }
   }
-  // duration_minutes may live inside today_workout JSON blob or first session
   const recDuration: number =
     (recWorkout?.today_workout as any)?.duration_minutes ??
     (recWorkout?.sessions?.[0] as any)?.duration_minutes ??
-    45;
-  const recCalories = Math.round(recDuration * 8);
+    0;
+  const recCalories = recDuration > 0 ? Math.round(((4.5 * 3.5 * memberWeightKg) / 200) * recDuration) : 0;
 
-  // Real Achievements & Badges
-  let badge1Title = "30-Day Streak";
-  let badge1Sub = "Perfect Month";
+  // Real Achievements, Streaks & Personal Records (zero hardcoded mock badges)
+  const activeStreakDays = streaks?.current_streak_days ?? 0;
+  let badge1Title = `${activeStreakDays}-Day Streak`;
+  let badge1Sub =
+    streaks?.longest_streak_days
+      ? `Longest: ${streaks.longest_streak_days}d`
+      : "Sync daily activity to build a streak";
   let badge1Icon = "flame" as const;
   let badge1Bg = "#E91E63";
 
   if (rewards && rewards.length > 0) {
     badge1Title = rewards[0].title;
     badge1Sub = `${rewards[0].points} PTS • ${rewards[0].status || "Unlocked"}`;
-  } else if (attendance) {
-    const visitCount = attendance?.monthly_attendance_count ?? 0;
-    badge1Title = `${visitCount}-Day Active`;
-    badge1Sub = visitCount >= 7 ? "Consistent Active" : "Monthly Visits";
   }
 
-  let badge2Title = "Strength Master";
-  let badge2Sub = "50 Workouts";
+  let badge2Title =
+    streaks?.best_steps_day
+      ? `${streaks.best_steps_day.toLocaleString("en-US")} Best Steps`
+      : `${realCompletedWorkouts} Workouts`;
+  let badge2Sub =
+    streaks?.best_distance_km
+      ? `PR Distance: ${streaks.best_distance_km.toFixed(2)} km`
+      : currentMonthlyCalories > 0
+        ? `${formatNumber(currentMonthlyCalories)} active kcal`
+        : "No records yet";
   let badge2Icon = "flash" as const;
   let badge2Bg = "#007AFF";
 
   if (rewards && rewards.length > 1) {
     badge2Title = rewards[1].title;
     badge2Sub = `${rewards[1].points} PTS • ${rewards[1].status || "Active"}`;
-  } else {
-    badge2Title = `${realCompletedWorkouts} Workouts`;
-    badge2Sub = currentMonthlyCalories > 0 ? `${formatNumber(currentMonthlyCalories)} kcal` : "Monthly Target";
   }
 
-  let nextAwardTitle = "7-Day Move Goal";
-  let nextAwardDetail = "(2 days remaining)";
+  let nextAwardTitle = "7-Day Active Streak";
+  let nextAwardDetail = `(${Math.max(0, 7 - activeStreakDays)} days remaining)`;
   if (rewards && rewards.length > 2) {
     nextAwardTitle = rewards[2].title;
     nextAwardDetail = `(${rewards[2].points} PTS needed)`;
   } else {
-    const streak = attendance?.monthly_attendance_count ?? 0;
-    const targetStreak = streak < 7 ? 7 : (streak < 14 ? 14 : (streak < 30 ? 30 : streak + 10));
-    const daysLeft = Math.max(1, targetStreak - streak);
+    const targetStreak = activeStreakDays < 7 ? 7 : activeStreakDays < 14 ? 14 : activeStreakDays < 30 ? 30 : activeStreakDays + 10;
+    const daysLeft = Math.max(1, targetStreak - activeStreakDays);
     nextAwardTitle = `${targetStreak}-Day Streak`;
     nextAwardDetail = `(${daysLeft} ${daysLeft === 1 ? "day" : "days"} remaining)`;
   }
@@ -558,12 +613,12 @@ export function MemberDashboardScreenView({
           <View style={cStyles.headerRight}>
             {/* Search Input */}
             <View style={cStyles.searchBox}>
-              <Ionicons name="search" size={15} color="#F2F2F7" />
+              <Ionicons name="search" size={15} color={mutedText} />
               <TextInput
                 value={searchQuery}
                 onChangeText={setSearchQuery}
                 placeholder="Search metrics..."
-                placeholderTextColor="#F2F2F7"
+                placeholderTextColor={mutedText}
                 style={cStyles.searchInput}
               />
             </View>
@@ -576,7 +631,7 @@ export function MemberDashboardScreenView({
             >
               <Ionicons name="calendar-outline" size={15} color="#007AFF" />
               <Text style={cStyles.datePillText}>{formattedPillDate}</Text>
-              <Ionicons name="chevron-down" size={13} color="#F2F2F7" />
+              <Ionicons name="chevron-down" size={13} color={mutedText} />
             </Pressable>
 
             {/* Notification Bell */}
@@ -586,7 +641,7 @@ export function MemberDashboardScreenView({
               onPress={() => navigateTo("MemberNotifications")}
               style={({ pressed }) => [cStyles.iconCircleBtn, pressed && cStyles.pressedOpacity]}
             >
-              <Ionicons name="notifications-outline" size={18} color="#FFFFFF" />
+              <Ionicons name="notifications-outline" size={18} color={colors.ink} />
               {unreadNotifications && unreadNotifications.length > 0 ? <View style={cStyles.bellDot} /> : null}
             </Pressable>
 
@@ -603,8 +658,8 @@ export function MemberDashboardScreenView({
                   style={cStyles.avatarImage}
                 />
               ) : (
-                <View style={{ flex: 1, backgroundColor: "#1C1C1E", alignItems: "center", justifyContent: "center" }}>
-                  <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 14 }}>
+                <View style={{ flex: 1, backgroundColor: isDark ? "#2C2C2E" : "#E5E5EA", alignItems: "center", justifyContent: "center" }}>
+                  <Text style={{ color: colors.ink, fontWeight: "700", fontSize: 14 }}>
                     {firstName[0]?.toUpperCase() || "M"}
                   </Text>
                 </View>
@@ -756,27 +811,23 @@ export function MemberDashboardScreenView({
                     <Text style={cStyles.stepCardSubtitle}>{stepSourceSubtitle}</Text>
                   </View>
                 </View>
-                {sensorStatus === "permission" || sensorStatus === "denied" || sensorStatus === "error" ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Enable motion sensor"
-                    onPress={() => enableSensor?.()}
-                    style={[cStyles.badgePill, { backgroundColor: "rgba(0, 122, 255, 0.28)" }]}
-                  >
-                    <Text style={[cStyles.badgeText, { color: "#007AFF" }]}>Enable Sensor</Text>
-                  </Pressable>
-                ) : (
-                  <View style={[cStyles.badgePill, { backgroundColor: "rgba(0, 122, 255, 0.2)" }]}>
-                    <Text style={[cStyles.badgeText, { color: "#007AFF" }]}>{stepTrendBadge}</Text>
-                  </View>
-                )}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit Goals"
+                  onPress={() => navigateTo("MemberSettings")}
+                  style={[cStyles.badgePill, { backgroundColor: "rgba(0, 122, 255, 0.2)" }]}
+                >
+                  <Text style={[cStyles.badgeText, { color: "#007AFF" }]}>Edit Goals</Text>
+                </Pressable>
               </View>
 
               <View style={cStyles.stepCardMiddle}>
                 <Text style={cStyles.stepBigValue}>
                   {steps.toLocaleString("en-US")} <Text style={cStyles.stepUnitText}>steps</Text>
                 </Text>
-                <Text style={cStyles.stepGoalText}>Goal: 10,000</Text>
+                <Text style={cStyles.stepGoalText}>
+                  {`Goal: ${stepsGoalTarget.toLocaleString("en-US")} • ${stepTrendBadge}`}
+                </Text>
               </View>
 
               {/* Smooth Purple Glowing Sparkline */}
@@ -812,11 +863,13 @@ export function MemberDashboardScreenView({
                   </View>
                   <View>
                     <Text style={cStyles.stepCardTitle}>Step Distance</Text>
-                    <Text style={cStyles.stepCardSubtitle}>Outdoor Walking & Running</Text>
+                    <Text style={cStyles.stepCardSubtitle}>{distanceMeasurementLabel}</Text>
                   </View>
                 </View>
                 <View style={[cStyles.badgePill, { backgroundColor: "rgba(0, 122, 255, 0.2)" }]}>
-                  <Text style={[cStyles.badgeText, { color: "#007AFF" }]}>{steps > 0 ? "Active" : "Idle"}</Text>
+                  <Text style={[cStyles.badgeText, { color: "#007AFF" }]}>
+                    {`Goal: ${distanceGoalTarget} km`}
+                  </Text>
                 </View>
               </View>
 
@@ -858,7 +911,7 @@ export function MemberDashboardScreenView({
         {/* ================================================================= */}
         <View style={cStyles.quickSection}>
           <View style={cStyles.quickHeader}>
-            <Ionicons name="sparkles" size={15} color="#E91E63" />
+            <Ionicons name="flash-outline" size={15} color="#E91E63" />
             <Text style={cStyles.quickSectionTitle}>QUICK ACTIONS</Text>
           </View>
 
@@ -1008,6 +1061,73 @@ export function MemberDashboardScreenView({
                 <Text style={cStyles.cyanActionLink}>Message Coach</Text>
               </Pressable>
             </View>
+
+            {/* Bottom side of Today's Schedule: Membership Plan Expiry */}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open Membership Plan Details"
+              onPress={() => navigateTo("MemberMembership")}
+              style={({ pressed }) => [
+                cStyles.membershipExpiryBox,
+                { borderColor: membershipExpiry.borderColor },
+                pressed && cStyles.pressedOpacity
+              ]}
+            >
+              <View style={cStyles.membershipExpiryTop}>
+                <View style={cStyles.headerWithIcon}>
+                  <View
+                    style={[
+                      cStyles.scheduleSquircle,
+                      { backgroundColor: membershipExpiry.softBgColor }
+                    ]}
+                  >
+                    <Ionicons
+                      name={
+                        membershipExpiry.isReminderWindow || membershipExpiry.status === "expired"
+                          ? "alert-circle-outline"
+                          : "card-outline"
+                      }
+                      size={18}
+                      color={membershipExpiry.accentColor}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={cStyles.membershipExpiryKicker}>MEMBERSHIP PLAN EXPIRY</Text>
+                    <Text numberOfLines={1} style={cStyles.scheduleItemTitle}>
+                      {membershipExpiry.planName}
+                    </Text>
+                    <Text numberOfLines={1} style={cStyles.scheduleItemDetails}>
+                      {membershipExpiry.expiryLineText} • {membershipExpiry.countdownText}
+                    </Text>
+                  </View>
+                </View>
+                <View
+                  style={[
+                    cStyles.scheduleBadge,
+                    {
+                      backgroundColor: membershipExpiry.softBgColor,
+                      borderColor: membershipExpiry.borderColor
+                    }
+                  ]}
+                >
+                  <Text style={[cStyles.scheduleBadgeText, { color: membershipExpiry.accentColor }]}>
+                    {membershipExpiry.badgeLabel}
+                  </Text>
+                </View>
+              </View>
+              {membershipExpiry.reminderText ? (
+                <View style={cStyles.membershipReminderRow}>
+                  <Ionicons
+                    name="notifications-outline"
+                    size={13}
+                    color={membershipExpiry.accentColor}
+                  />
+                  <Text style={[cStyles.membershipReminderCopy, { color: membershipExpiry.accentColor }]}>
+                    {membershipExpiry.reminderText}
+                  </Text>
+                </View>
+              ) : null}
+            </Pressable>
           </View>
 
           {/* Card: Progress Overview */}
@@ -1097,7 +1217,7 @@ export function MemberDashboardScreenView({
 
               <View style={cStyles.recommendedBottomBar}>
                 <View style={cStyles.durationRow}>
-                  <Ionicons name="time-outline" size={14} color="#F2F2F7" />
+                  <Ionicons name="time-outline" size={14} color={mutedText} />
                   <Text style={cStyles.durationText}>{recDuration} Mins • {recCalories} kcal</Text>
                 </View>
 
@@ -1171,17 +1291,27 @@ export function MemberDashboardScreenView({
 }
 
 // --------------------------------------------------------------------------
-// EXACT STYLES (Cyberpunk dark, Apple Fitness luxury aesthetics)
+// ADAPTIVE STYLES (Universal Light & Dark Theme)
 // --------------------------------------------------------------------------
 
-const cStyles = StyleSheet.create({
+const createCStyles = (colors: ThemeColors, isDark: boolean) => {
+  const bg = colors.background;
+  const cardBg = colors.surface;
+  const insetBg = isDark ? "rgba(255, 255, 255, 0.05)" : "#F2F2F7";
+  const trackBg = isDark ? "rgba(255, 255, 255, 0.12)" : "rgba(0, 0, 0, 0.09)";
+  const border = colors.border;
+  const subtleBorder = isDark ? "rgba(255, 255, 255, 0.07)" : "rgba(0, 0, 0, 0.07)";
+  const ink = colors.ink;
+  const muted = isDark ? "rgba(255, 255, 255, 0.68)" : "rgba(28, 28, 30, 0.68)";
+
+  return StyleSheet.create({
   screen: {
-    backgroundColor: "#000000",
+    backgroundColor: bg,
     flex: 1
   },
   scrollContent: {
     minHeight: "100%",
-    backgroundColor: "#000000",
+    backgroundColor: bg,
     paddingBottom: 40
   },
   container: {
@@ -1194,10 +1324,10 @@ const cStyles = StyleSheet.create({
 
   // 1. Header Bar
   headerBar: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     paddingHorizontal: 24,
     paddingVertical: 18,
     flexDirection: "row",
@@ -1214,17 +1344,17 @@ const cStyles = StyleSheet.create({
   headerTitle: {
     fontSize: 20,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: ink,
     letterSpacing: -0.2
   },
   headerSubtitle: {
     fontSize: 14,
     fontWeight: "400",
-    color: "#F2F2F7"
+    color: muted
   },
   headerMotivation: {
     fontSize: 13,
-    color: "#F2F2F7",
+    color: muted,
     marginTop: 4
   },
   headerRight: {
@@ -1235,9 +1365,9 @@ const cStyles = StyleSheet.create({
   searchBox: {
     height: 38,
     borderRadius: 20,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     paddingHorizontal: 14,
     flexDirection: "row",
     alignItems: "center",
@@ -1246,16 +1376,16 @@ const cStyles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    color: "#FFFFFF",
+    color: ink,
     fontSize: 13,
     padding: 0
   },
   datePill: {
     height: 38,
     borderRadius: 20,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     paddingHorizontal: 14,
     flexDirection: "row",
     alignItems: "center",
@@ -1264,15 +1394,15 @@ const cStyles = StyleSheet.create({
   datePillText: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#FFFFFF"
+    color: ink
   },
   iconCircleBtn: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     alignItems: "center",
     justifyContent: "center",
     position: "relative"
@@ -1291,9 +1421,9 @@ const cStyles = StyleSheet.create({
     height: 38,
     borderRadius: 19,
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.15)",
+    borderColor: border,
     overflow: "hidden",
-    backgroundColor: "#1C1C1E"
+    backgroundColor: insetBg
   },
   avatarImage: {
     width: "100%",
@@ -1302,10 +1432,10 @@ const cStyles = StyleSheet.create({
 
   // Generic Card
   card: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     padding: 22
   },
   cardHeaderRow: {
@@ -1318,7 +1448,7 @@ const cStyles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "700",
     letterSpacing: 1.2,
-    color: "#F2F2F7"
+    color: muted
   },
   reanimateLink: {
     fontSize: 13,
@@ -1333,11 +1463,11 @@ const cStyles = StyleSheet.create({
   cardMainTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#FFFFFF"
+    color: ink
   },
   cardSubtitleMuted: {
     fontSize: 12,
-    color: "#F2F2F7",
+    color: muted,
     marginTop: 2
   },
   cyanActionLink: {
@@ -1384,22 +1514,24 @@ const cStyles = StyleSheet.create({
   ringCenterPercent: {
     fontSize: 24,
     fontWeight: "800",
-    color: "#FFFFFF",
+    color: ink,
     fontVariant: ["tabular-nums"]
   },
   ringCenterClosed: {
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 1.2,
-    color: "#F2F2F7"
+    color: muted
   },
   ringsStatsCol: {
     flex: 1,
     gap: 10
   },
   ringStatPill: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderRadius: 14,
+    borderWidth: 1,
+    borderColor: subtleBorder,
     paddingVertical: 11,
     paddingHorizontal: 14,
     flexDirection: "row",
@@ -1421,18 +1553,18 @@ const cStyles = StyleSheet.create({
   statPillTitle: {
     fontSize: 12,
     fontWeight: "500",
-    color: "#F2F2F7"
+    color: muted
   },
   statPillValue: {
     fontSize: 15,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: ink,
     marginTop: 2
   },
   statPillUnit: {
     fontSize: 12,
     fontWeight: "400",
-    color: "#F2F2F7"
+    color: muted
   },
   statPillPercent: {
     fontSize: 14,
@@ -1468,11 +1600,11 @@ const cStyles = StyleSheet.create({
   stepCardTitle: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#FFFFFF"
+    color: ink
   },
   stepCardSubtitle: {
     fontSize: 11,
-    color: "#F2F2F7",
+    color: muted,
     marginTop: 2
   },
   badgePill: {
@@ -1493,17 +1625,17 @@ const cStyles = StyleSheet.create({
   stepBigValue: {
     fontSize: 26,
     fontWeight: "800",
-    color: "#FFFFFF",
+    color: ink,
     fontVariant: ["tabular-nums"]
   },
   stepUnitText: {
     fontSize: 13,
     fontWeight: "400",
-    color: "#F2F2F7"
+    color: muted
   },
   stepGoalText: {
     fontSize: 12,
-    color: "#F2F2F7",
+    color: muted,
     fontWeight: "500"
   },
   sparklineBox: {
@@ -1526,7 +1658,7 @@ const cStyles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "700",
     letterSpacing: 1.2,
-    color: "#F2F2F7"
+    color: muted
   },
   quickActionsGrid: {
     flexDirection: "row",
@@ -1538,10 +1670,10 @@ const cStyles = StyleSheet.create({
   quickActionCard: {
     flex: 1,
     minWidth: 140,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: cardBg,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     padding: 18
   },
   quickActionPressed: {
@@ -1559,11 +1691,11 @@ const cStyles = StyleSheet.create({
   quickCardTitle: {
     fontSize: 15,
     fontWeight: "700",
-    color: "#FFFFFF"
+    color: ink
   },
   quickCardSubtitle: {
     fontSize: 12,
-    color: "#F2F2F7",
+    color: muted,
     marginTop: 4
   },
 
@@ -1578,8 +1710,10 @@ const cStyles = StyleSheet.create({
     justifyContent: "space-between"
   },
   scheduleItemBox: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderRadius: 14,
+    borderWidth: 1,
+    borderColor: subtleBorder,
     paddingVertical: 12,
     paddingHorizontal: 14,
     flexDirection: "row",
@@ -1601,11 +1735,11 @@ const cStyles = StyleSheet.create({
   scheduleItemTitle: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#FFFFFF"
+    color: ink
   },
   scheduleItemDetails: {
     fontSize: 12,
-    color: "#F2F2F7",
+    color: muted,
     marginTop: 2
   },
   scheduleBadge: {
@@ -1625,26 +1759,57 @@ const cStyles = StyleSheet.create({
     marginTop: 18,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: "rgba(255, 255, 255, 0.05)"
+    borderTopColor: subtleBorder
   },
   trainerLabel: {
     fontSize: 13,
-    color: "#F2F2F7"
+    color: muted
   },
   trainerName: {
-    color: "#FFFFFF",
+    color: ink,
+    fontWeight: "600"
+  },
+  membershipExpiryBox: {
+    marginTop: 14,
+    backgroundColor: insetBg,
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 13,
+    gap: 8
+  },
+  membershipExpiryTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10
+  },
+  membershipExpiryKicker: {
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 0.7,
+    color: muted,
+    marginBottom: 2
+  },
+  membershipReminderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingTop: 2
+  },
+  membershipReminderCopy: {
+    fontSize: 11.5,
     fontWeight: "600"
   },
   monthBadge: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: border,
     paddingHorizontal: 12,
     paddingVertical: 4
   },
   monthBadgeText: {
-    color: "#FFFFFF",
+    color: ink,
     fontSize: 12,
     fontWeight: "500"
   },
@@ -1660,7 +1825,7 @@ const cStyles = StyleSheet.create({
   progressColLabel: {
     fontSize: 12,
     fontWeight: "500",
-    color: "#F2F2F7"
+    color: muted
   },
   progressValueRow: {
     flexDirection: "row",
@@ -1672,13 +1837,13 @@ const cStyles = StyleSheet.create({
   progressBigNum: {
     fontSize: 24,
     fontWeight: "800",
-    color: "#FFFFFF",
+    color: ink,
     fontVariant: ["tabular-nums"]
   },
   progressSlashNum: {
     fontSize: 14,
     fontWeight: "400",
-    color: "#F2F2F7"
+    color: muted
   },
   progressPercentVal: {
     fontSize: 14,
@@ -1687,7 +1852,7 @@ const cStyles = StyleSheet.create({
   barTrack: {
     height: 8,
     borderRadius: 4,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: trackBg,
     overflow: "hidden"
   },
   barFill: {
@@ -1765,13 +1930,13 @@ const cStyles = StyleSheet.create({
   recommendedTitle: {
     fontSize: 17,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: ink,
     marginTop: 4
   },
   recommendedDesc: {
     fontSize: 12,
     lineHeight: 18,
-    color: "#F2F2F7",
+    color: muted,
     marginTop: 4
   },
   recommendedBottomBar: {
@@ -1786,7 +1951,7 @@ const cStyles = StyleSheet.create({
   },
   durationText: {
     fontSize: 12,
-    color: "#F2F2F7",
+    color: muted,
     fontWeight: "500"
   },
   startWorkoutBtn: {
@@ -1814,10 +1979,10 @@ const cStyles = StyleSheet.create({
   },
   badgeItemCard: {
     flex: 1,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.06)",
+    borderColor: subtleBorder,
     padding: 12,
     flexDirection: "row",
     alignItems: "center",
@@ -1833,29 +1998,29 @@ const cStyles = StyleSheet.create({
   badgeItemTitle: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#FFFFFF"
+    color: ink
   },
   badgeItemSub: {
     fontSize: 11,
-    color: "#F2F2F7",
+    color: muted,
     marginTop: 2
   },
   nextAwardBanner: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.06)",
+    borderColor: subtleBorder,
     paddingVertical: 10,
     paddingHorizontal: 14,
     flexDirection: "row",
     alignItems: "center"
   },
   nextAwardText: {
-    color: "#F2F2F7",
+    color: muted,
     fontSize: 11.5
   },
   nextAwardHighlight: {
-    color: "#FFFFFF",
+    color: ink,
     fontWeight: "600"
   },
 
@@ -1864,3 +2029,4 @@ const cStyles = StyleSheet.create({
     opacity: 0.72
   }
 });
+};

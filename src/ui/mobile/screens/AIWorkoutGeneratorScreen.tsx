@@ -1,26 +1,30 @@
+import { useMemo } from "react";
 import { Pressable } from "../components/NativePressable";
 import { Text, View } from "react-native";
-import { Bot, Check, Clock, Dumbbell, Sparkles, Target } from "../components/icons";
+import { Bot, Check, Clock, Dumbbell, Target } from "../components/icons";
 import { AppScreen } from "../components/AppScreen";
 import { Header } from "../components/Header";
 import { PrimaryButton } from "../components/PrimaryButton";
 import { SegmentedControl } from "../components/SegmentedControl";
-import { palette } from "../theme/theme";
+import { useAppTheme } from "../../../theme/AppThemeProvider";
+import { createStyles } from "../styles/screens/AIWorkoutGeneratorScreen.styles";
 import type * as React from "react";
 import type { useAIWorkoutGeneratorScreenPresentation } from "../../../screens/AIWorkoutGeneratorScreen";
 
 export function AIWorkoutGeneratorScreenView({ model }: { model: ReturnType<typeof useAIWorkoutGeneratorScreenPresentation> }): React.ReactNode {
+  const { colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   if (model == null) return null;
   if (typeof model !== "object" || !("kind" in model)) return model;
   switch (model.kind) {
     case "view1": {
-      const { styles, goals, setGoal, goal, levels, level, setLevel, genders, gender, setGender, setDays, days, setMinutes, minutes, equipmentOptions, equipment, toggleEquipment, isGenerating, handleGenerate } = model.props;
+      const { goals, setGoal, goal, levels, level, setLevel, genders, gender, setGender, setDays, days, setMinutes, minutes, equipmentOptions, equipment, toggleEquipment, isGenerating, handleGenerate } = model.props;
       return ((
     <AppScreen>
-      <Header title="AI Workout" right={<Bot size={30} color={palette.green} />} />
+      <Header title="AI Workout" right={<Bot size={30} color={colors.primary} />} />
       <View style={styles.heroCard}>
         <View style={styles.heroIcon}>
-          <Sparkles size={30} color={palette.white} />
+          <Dumbbell size={30} color="#FFFFFF" />
         </View>
         <Text style={styles.heroTitle}>Personalized plan generator</Text>
         <Text style={styles.heroBody}>
@@ -36,9 +40,9 @@ export function AIWorkoutGeneratorScreenView({ model }: { model: ReturnType<type
             onPress={() => setGoal(item)}
             style={[styles.choice, goal === item && styles.choiceActive]}
           >
-            <Target size={18} color={goal === item ? palette.green : palette.muted} />
+            <Target size={18} color={goal === item ? colors.primary : colors.muted} />
             <Text style={[styles.choiceText, goal === item && styles.choiceTextActive]}>{item}</Text>
-            {goal === item ? <Check size={18} color={palette.green} /> : null}
+            {goal === item ? <Check size={18} color={colors.primary} /> : null}
           </Pressable>
         ))}
       </View>
@@ -71,7 +75,7 @@ export function AIWorkoutGeneratorScreenView({ model }: { model: ReturnType<type
             onPress={() => setMinutes(item)}
             style={[styles.numberCard, minutes === item && styles.numberCardActive]}
           >
-            <Clock size={20} color={minutes === item ? palette.green : palette.muted} />
+            <Clock size={20} color={minutes === item ? colors.primary : colors.muted} />
             <Text style={[styles.number, minutes === item && styles.numberActive]}>{item}</Text>
           </Pressable>
         ))}
@@ -87,7 +91,7 @@ export function AIWorkoutGeneratorScreenView({ model }: { model: ReturnType<type
               onPress={() => toggleEquipment(item)}
               style={[styles.equipment, selected && styles.choiceActive]}
             >
-              <Dumbbell size={18} color={selected ? palette.green : palette.muted} />
+              <Dumbbell size={18} color={selected ? colors.primary : colors.muted} />
               <Text style={[styles.choiceText, selected && styles.choiceTextActive]}>{item}</Text>
             </Pressable>
           );

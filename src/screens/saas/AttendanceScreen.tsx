@@ -16,8 +16,10 @@ import { DailyAttendancePanel } from "../../components/dashboard/DailyAttendance
 import { ResourceCrudPanel } from "../../features/operations/ResourceCrudPanel";
 import { attendanceConfig } from "../../features/operations/resourceConfigs";
 import { membersApi } from "../../services/api/members";
+import { attendanceVerificationApi } from "../../services/api/attendance";
 import { attendanceApi } from "../../services/api/operations";
 import { getApiErrorMessage } from "../../services/api/client";
+import { useAttendanceReadersAndPolicy, useStaffAttendanceTerminal } from "../../hooks/useAttendanceNfc";
 import { useAuthStore } from "../../store/useAuthStore";
 import { useAppTheme } from "../../theme/AppThemeProvider";
 import { radius, spacing, typography } from "../../theme/theme";
@@ -32,6 +34,26 @@ export function useAttendanceScreenPresentation() {
   const hasPermission = useAuthStore((state) => state.hasPermission);
   const currentUser = useAuthStore((state) => state.user);
   const isTrainer = currentUser?.role === "trainer";
+  const canManageAttendance = hasPermission("manage_attendance");
+  const canScanAttendance = hasPermission("scan_attendance");
+  const canConfigureGym = hasPermission("configure_gym");
+  const canManageReports = hasPermission("manage_reports");
+  const readersAndPolicy = useAttendanceReadersAndPolicy({
+    enabled: canManageAttendance || canConfigureGym,
+    canConfigureGym,
+  });
+  const nfcTerminal = useStaffAttendanceTerminal({
+    enabled: canManageAttendance,
+    canScanAttendance,
+    readerDevice: readersAndPolicy.currentReader,
+  });
+  const methodBreakdownQuery = useQuery({
+    queryKey: ["reports", "attendance-methods", 30],
+    queryFn: () => attendanceVerificationApi.getMethodBreakdown(30),
+    enabled: canManageReports && canManageAttendance,
+    staleTime: 60_000,
+    retry: false,
+  });
   const ptMembersQuery = useInfiniteQuery({
     queryKey: ["members", "trainer-qr", currentUser?.id],
     initialPageParam: 0,
@@ -52,7 +74,9 @@ export function useAttendanceScreenPresentation() {
   const statsQuery = useQuery({
     queryKey: ["attendance", "today"],
     queryFn: attendanceApi.today,
-    refetchInterval: 10_000,
+    enabled: hasPermission("manage_attendance"),
+    refetchInterval: 60_000,
+    retry: false,
   });
   const membersQuery = useQuery({
     queryKey: ["members", "attendance-picker"],
@@ -96,6 +120,19 @@ export function useAttendanceScreenPresentation() {
     retry: false,
   });
 
+  const checkOutMutation = useMutation({
+    mutationFn: (id: string) =>
+      attendanceApi.update(id, {
+        check_out_at: new Date().toISOString(),
+      }),
+    onSuccess: () => {
+      setNotice("Member checked out.");
+      queryClient.invalidateQueries({ queryKey: ["operations", "attendance"] });
+      queryClient.invalidateQueries({ queryKey: ["attendance"] });
+      queryClient.invalidateQueries({ queryKey: ["reports"] });
+    },
+  });
+
   const deleteAttendanceMutation = useMutation({
     mutationFn: (id: string) => attendanceApi.remove(id),
     onSuccess: () => {
@@ -109,7 +146,7 @@ export function useAttendanceScreenPresentation() {
     return { kind: "view1" as const, props: {  } };
   }
 
-  return { kind: "view2" as const, props: { styles, ReceptionStatCard, statsQuery, queryClient, ActivityItem, colors, memberSearch, setMemberSearch, memberOptions, selectedMemberId, setSelectedMemberId, checkInMutation, membersQuery, setNotes, notes, notice, isTrainer, ptMembersQuery, attendanceListQuery, deleteAttendanceMutation } };
+  return { kind: "view2" as const, props: { styles, ReceptionStatCard, statsQuery, queryClient, ActivityItem, colors, memberSearch, setMemberSearch, memberOptions, selectedMemberId, setSelectedMemberId, checkInMutation, checkOutMutation, membersQuery, setNotes, notes, notice, isTrainer, ptMembersQuery, attendanceListQuery, deleteAttendanceMutation, canScanAttendance, canConfigureGym, nfcTerminal, readersAndPolicy, methodBreakdownQuery } };
 }
 
 export function AttendanceScreen(...args: Parameters<typeof useAttendanceScreenPresentation>): React.JSX.Element {

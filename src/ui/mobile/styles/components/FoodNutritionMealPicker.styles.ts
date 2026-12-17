@@ -11,9 +11,8 @@ export const stylesShared = StyleSheet.create({
     gap: 9,
   },
   dot: { width: 9, height: 9, borderRadius: 5 },
-  macroLabel: { color: "#F2F2F7", fontSize: 13, fontWeight: "700" },
+  macroLabel: { fontSize: 13, fontWeight: "700" },
   macroValue: {
-      color: "#FFFFFF",
       fontSize: 15,
       fontWeight: "700",
       marginTop: 2

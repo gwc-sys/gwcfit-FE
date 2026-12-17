@@ -23,22 +23,29 @@ import Svg, { Circle } from "react-native-svg";
 import { images } from "../../assets/images";
 import { Screen } from "../../components/Screen";
 import {
+  useCreateGoal,
   useMemberActivity,
   useMemberAttendance,
   useMemberClasses,
   useMemberDashboard,
   useMemberGoals,
+  useMemberHealthSettings,
+  useMemberMembership,
   useMemberNotifications,
   useMemberProfile,
   useMemberProgress,
   useMemberRewards,
   useMemberTrainer,
   useMemberMeals,
-  useMemberWorkouts
+  useMemberWorkouts,
+  useUpdateGoal,
+  useUpdateMemberActivityGoals,
 } from "../../hooks/useMember";
 import { memberApi } from "../../services/api/member";
 import { useDailySteps } from "../../hooks/useDailySteps";
 import { useActivitySync } from "../../hooks/useActivitySync";
+import { useMemberDailyGoal } from "../../hooks/useMemberDailyGoal";
+import { useMobilePermissions } from "../../hooks/useMobilePermissions";
 import { getApiErrorMessage } from "../../services/api/client";
 import { useAuthStore } from "../../store/useAuthStore";
 import { useAppTheme } from "../../theme/AppThemeProvider";
@@ -404,6 +411,7 @@ export function useMemberDashboardScreenPresentation() {
   const workoutsQuery = useMemberWorkouts();
   const progressQuery = useMemberProgress();
   const profileQuery = useMemberProfile();
+  const membershipQuery = useMemberMembership();
   const classesQuery = useMemberClasses();
   const rewardsQuery = useMemberRewards();
   const goalsQuery = useMemberGoals();
@@ -440,14 +448,87 @@ export function useMemberDashboardScreenPresentation() {
   const todayCalories = activityQuery.data?.today.calories_completed ?? 0;
   const activityLoading = activityQuery.isLoading;
   const activityUnavailable = Boolean(activityQuery.error);
-  const { steps: sensorSteps, hours: sensorHours, date: sensorDate, status: sensorStatus, enable: enableSensor, addSteps: addSensorSteps } = useDailySteps();
-  const activitySync = useActivitySync({ date: sensorDate, hours: sensorHours, status: sensorStatus, calories: todayCalories, target: caloriesTarget || 250 });
-  useEffect(() => {
-    if (Platform.OS !== "web" || !activityQuery.isSuccess || !user?.id) return;
-    const now = new Date();
-    const activity_date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-    void memberApi.syncActivity({ activity_date, utc_offset_minutes: -now.getTimezoneOffset(), device_id: "web-dashboard", source: "dashboard" }).catch(() => {});
-  }, [todayCalories, caloriesTarget, activityQuery.isSuccess, user?.id, activityQuery.data?.today.activity_date]);
+  const healthSettingsQuery = typeof useMemberHealthSettings === "function" ? useMemberHealthSettings() : { data: undefined, refetch: () => {} };
+  const updateActivityGoalsMutation = typeof useUpdateMemberActivityGoals === "function" ? useUpdateMemberActivityGoals() : { mutate: () => {} };
+  const permissions = useMobilePermissions();
+  const {
+    steps: sensorSteps,
+    hours: sensorHours,
+    date: sensorDate,
+    status: sensorStatus,
+    measuredDistanceKm: sensorMeasuredDistanceKm,
+    distanceSource: sensorDistanceSource,
+    dataSource: sensorDataSource,
+    isMeasured: sensorIsMeasured,
+    enable: enableSensor,
+    addSteps: addSensorSteps,
+  } = useDailySteps({
+    autoRequest: false,
+    externalPermissionGranted: permissions.motionPermissionGranted,
+    healthPlatformGranted: permissions.healthPermissionGranted,
+  });
+  const {
+    dailyGoalMetric,
+    dailyGoalTargets,
+    setDailyGoalMetric,
+    setDailyGoalTarget,
+    setDailyCaloriesGoal: setLocalDailyCaloriesGoal,
+  } = useMemberDailyGoal({
+    backendCaloriesTarget: caloriesTarget > 0 ? caloriesTarget : null,
+    backendActivityGoals: activityQuery.data?.goals ?? healthSettingsQuery.data?.goals ?? null,
+    onSyncGoalsToBackend: (update) => {
+      updateActivityGoalsMutation.mutate(update);
+    },
+  });
+  const createGoalMutation = useCreateGoal();
+  const updateGoalMutation = useUpdateGoal();
+
+  const setDailyCaloriesGoal = (nextKcal: number) => {
+    setLocalDailyCaloriesGoal(nextKcal);
+    const safeKcal = Math.max(50, Math.min(5000, Math.round(nextKcal)));
+    const activeGoal = goals.find((goal) => goal.status === "active");
+    if (activeGoal?.goal_uuid) {
+      updateGoalMutation.mutate({
+        goalUuid: activeGoal.goal_uuid,
+        payload: { calories_goal: safeKcal },
+      });
+    } else {
+      createGoalMutation.mutate({
+        goal_name: "Daily Calorie Burn",
+        progress_percentage: 0,
+        calories_goal: safeKcal,
+      });
+    }
+  };
+
+  const handleRequestMotionPermission = async () => {
+    const result = await permissions.requestMotionPermission();
+    if (result === "granted") {
+      enableSensor();
+    }
+    return result;
+  };
+
+  const handleRequestAllPermissions = async () => {
+    await permissions.requestAllPermissions();
+    enableSensor();
+  };
+
+  const effectiveCaloriesTarget =
+    dailyGoalTargets.caloriesKcal > 0
+      ? dailyGoalTargets.caloriesKcal
+      : caloriesTarget || 300;
+  const activitySync = useActivitySync({
+    date: sensorDate,
+    hours: sensorHours,
+    status: sensorStatus,
+    calories: todayCalories,
+    target: effectiveCaloriesTarget,
+    measuredDistanceKm: sensorMeasuredDistanceKm,
+    distanceSource: sensorDistanceSource,
+    dataSource: sensorDataSource,
+    backgroundSyncEnabled: healthSettingsQuery.data?.background_sync_enabled ?? true,
+  });
 
   const caloriesProgress = caloriesTarget > 0 ? clamp(Math.round((monthlyCalories / caloriesTarget) * 100)) : 0;
   const achievements = buildAchievementPreviews(rewards, ui);
@@ -461,6 +542,7 @@ export function useMemberDashboardScreenPresentation() {
     workoutsQuery.isRefetching ||
     progressQuery.isRefetching ||
     profileQuery.isRefetching ||
+    membershipQuery.isRefetching ||
     classesQuery.isRefetching ||
     rewardsQuery.isRefetching ||
     goalsQuery.isRefetching ||
@@ -473,6 +555,7 @@ export function useMemberDashboardScreenPresentation() {
     workoutsQuery.refetch();
     progressQuery.refetch();
     profileQuery.refetch();
+    membershipQuery.refetch();
     classesQuery.refetch();
     rewardsQuery.refetch();
     goalsQuery.refetch();
@@ -594,6 +677,7 @@ export function useMemberDashboardScreenPresentation() {
       attendance,
       rewards,
       profile: profileQuery.data,
+      membership: membershipQuery.data,
       classes,
       goals,
       trainer,
@@ -609,9 +693,56 @@ export function useMemberDashboardScreenPresentation() {
       sensorSteps,
       sensorHours,
       sensorStatus,
+      sensorMeasuredDistanceKm,
+      sensorDistanceSource,
+      sensorDataSource,
+      sensorIsMeasured,
       enableSensor,
       addSensorSteps,
+      dailyGoalMetric,
+      dailyGoalTargets,
+      setDailyGoalMetric,
+      setDailyGoalTarget,
+      setDailyCaloriesGoal,
+      memberWeightKg:
+        profileQuery.data?.weight ??
+        activityQuery.data?.today?.calorie_estimate_weight_kg ??
+        null,
+      memberHeightCm: profileQuery.data?.height ?? null,
+      memberGender: profileQuery.data?.gender ?? null,
+      weeklySummary: activityQuery.data?.weekly_summary ?? null,
+      monthlySummary: activityQuery.data?.monthly_summary ?? null,
+      streaks: activityQuery.data?.streaks ?? null,
+      activityGoals: activityQuery.data?.goals ?? healthSettingsQuery.data?.goals ?? null,
+      permissionStatuses: permissions.permissionStatuses,
+      sensorCapabilities: permissions.sensorCapabilities ?? null,
+      healthPlatformLabel: permissions.healthPlatformLabel,
+      revokedPermissions: permissions.revokedPermissions ?? [],
+      showPermissionsPrompt: permissions.showPermissionsPrompt,
+      isRequestingPermissions: permissions.isRequestingPermissions,
+      motionPermissionGranted: permissions.motionPermissionGranted,
+      healthPermissionGranted: permissions.healthPermissionGranted ?? false,
+      locationPermissionGranted: permissions.locationPermissionGranted ?? false,
+      notificationsPermissionGranted: permissions.notificationsPermissionGranted,
+      cameraPermissionGranted: permissions.cameraPermissionGranted,
+      needsMotionSetup: permissions.needsMotionSetup,
+      requestMotionPermission: handleRequestMotionPermission,
+      requestHealthPermission: permissions.requestHealthPermission,
+      requestLocationPermission: permissions.requestLocationPermission,
+      requestNotificationPermission: permissions.requestNotificationPermission,
+      requestCameraPermission: permissions.requestCameraPermission,
+      requestAllPermissions: handleRequestAllPermissions,
+      dismissPermissionsPrompt: permissions.dismissPermissionsPrompt,
+      openPermissionsPrompt: permissions.openPermissionsPrompt,
+      openDeviceSettings: permissions.openDeviceSettings,
+      openHealthPlatformSettings: permissions.openHealthPlatformSettings,
       syncStatus: activitySync.status,
+      lastSyncedAt:
+        activitySync.lastSyncedAt ??
+        activityQuery.data?.today?.updated_at ??
+        healthSettingsQuery.data?.last_synced_at ??
+        null,
+      pendingSyncCount: activitySync.pendingCount ?? 0,
       syncError: activitySync.error,
       retrySync: activitySync.retry
     }

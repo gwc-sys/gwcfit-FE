@@ -1,4 +1,4 @@
-import { apiClient } from "./client";
+import { apiClient, resolveAbortSignal, type AbortSignalInput } from "./client";
 import type { Member, MemberCreatePayload, MemberUpdatePayload, MessageResponse } from "../../types/saas";
 
 export type MemberListParams = {
@@ -53,25 +53,28 @@ function cleanUpdatePayload(payload: MemberUpdatePayload): MemberUpdatePayload {
 }
 
 export const membersApi = {
-  async list(params?: MemberListParams) {
-    const response = await apiClient.get<Member[]>("/members", { params });
+  async list(params?: MemberListParams, signal?: AbortSignal) {
+    const response = await apiClient.get<Member[]>("/members", { params, signal });
     return response.data;
   },
 
-  async search(q: string, params?: Omit<MemberListParams, "q">) {
+  async search(q: string, params?: Omit<MemberListParams, "q">, signal?: AbortSignal) {
     const response = await apiClient.get<Member[]>("/members", {
-      params: { ...params, q }
+      params: { ...params, q },
+      signal,
     });
     return response.data;
   },
 
-  async get(memberId: string) {
-    const response = await apiClient.get<Member>(`/members/${memberId}`);
+  async get(memberId: string, signal?: AbortSignal) {
+    const response = await apiClient.get<Member>(`/members/${memberId}`, { signal });
     return response.data;
   },
 
-  async getMyProfile() {
-    const response = await apiClient.get<Member>("/members/me");
+  async getMyProfile(signal?: AbortSignalInput) {
+    const response = await apiClient.get<Member>("/members/me", {
+      signal: resolveAbortSignal(signal),
+    });
     return response.data;
   },
 

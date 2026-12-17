@@ -1,36 +1,41 @@
+import { useMemo } from "react";
 import { Pressable } from "../components/NativePressable";
-import { ImageBackground, Text, View } from "react-native";
+import { Image, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Check, Clock, Flame, MoreVertical, Pause, Play, RotateCcw } from "../components/icons";
 import { Header } from "../components/Header";
 import { PrimaryButton } from "../components/PrimaryButton";
-import { palette } from "../theme/theme";
+import { useAppTheme } from "../../../theme/AppThemeProvider";
+import { createStyles } from "../styles/screens/ExerciseDetailScreen.styles";
 import type * as React from "react";
 import type { useExerciseDetailScreenPresentation } from "../../../screens/ExerciseDetailScreen";
 
 export function ExerciseDetailScreenView({ model }: { model: ReturnType<typeof useExerciseDetailScreenPresentation> }): React.ReactNode {
+  const { colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   if (model == null) return null;
   if (typeof model !== "object" || !("kind" in model)) return model;
   switch (model.kind) {
     case "view1": {
-      const { styles, exercise, formatTime, seconds, setSeconds, setRunning, running } = model.props;
+      const { exercise, formatTime, seconds, setSeconds, setRunning, running } = model.props;
       return ((
     <View style={styles.root}>
-      <ImageBackground source={exercise.image} style={styles.hero} resizeMode="cover">
+      <View style={styles.hero}>
+        <Image source={exercise.image} style={StyleSheet.absoluteFill} resizeMode="cover" />
         <LinearGradient colors={["rgba(0, 0, 0,0.15)", "rgba(0, 0, 0,0.82)"]} style={styles.heroOverlay}>
-          <Header transparent right={<MoreVertical color={palette.white} size={30} />} />
+          <Header transparent right={<MoreVertical color="#FFFFFF" size={30} />} />
           <View style={styles.heroCopy}>
             <Text style={styles.kicker}>{exercise.focus}</Text>
             <Text style={styles.title}>{exercise.title}</Text>
             <View style={styles.metaRow}>
-              <Clock color={palette.white} size={18} />
+              <Clock color="#FFFFFF" size={18} />
               <Text style={styles.meta}>{exercise.duration}</Text>
-              <Flame color={palette.white} size={18} />
+              <Flame color="#FFFFFF" size={18} />
               <Text style={styles.meta}>{exercise.calories} kcal</Text>
             </View>
           </View>
         </LinearGradient>
-      </ImageBackground>
+      </View>
 
       <View style={styles.sheet}>
         <View style={styles.timerCard}>
@@ -38,13 +43,13 @@ export function ExerciseDetailScreenView({ model }: { model: ReturnType<typeof u
           <Text style={styles.timer}>{formatTime(seconds)}</Text>
           <View style={styles.controls}>
             <Pressable accessibilityRole="button" style={styles.iconButton} onPress={() => setSeconds(45 * 60)} accessibilityLabel={"Reset workout timer"}>
-              <RotateCcw color={palette.text} size={24} />
+              <RotateCcw color={colors.ink} size={24} />
             </Pressable>
             <Pressable accessibilityRole="button" style={styles.playButton} onPress={() => setRunning((value) => !value)} accessibilityLabel={running ? "Pause workout timer" : "Start workout timer"}>
               {running ? (
-                <Pause color={palette.white} size={30} fill={palette.white} />
+                <Pause color="#FFFFFF" size={30} fill="#FFFFFF" />
               ) : (
-                <Play color={palette.white} size={30} fill={palette.white} />
+                <Play color="#FFFFFF" size={30} fill="#FFFFFF" />
               )}
             </Pressable>
           </View>
@@ -56,7 +61,7 @@ export function ExerciseDetailScreenView({ model }: { model: ReturnType<typeof u
           {exercise.steps.map((step, index) => (
             <View key={step} style={styles.step}>
               <View style={styles.stepIcon}>
-                <Check color={palette.white} size={16} strokeWidth={3} />
+                <Check color="#FFFFFF" size={16} strokeWidth={3} />
               </View>
               <View style={styles.stepCopy}>
                 <Text style={styles.stepTitle}>Step {index + 1}</Text>

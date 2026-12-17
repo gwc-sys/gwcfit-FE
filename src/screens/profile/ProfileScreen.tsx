@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
-import { ImageBackground, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 
 import { InfoRow } from "../../components/InfoRow";
@@ -30,7 +30,8 @@ export function ProfileScreen() {
 
   return (
     <Screen scroll noPadding>
-      <ImageBackground source={images.trainerEmma} resizeMode="cover" style={styles.hero}>
+      <View style={styles.hero}>
+        <Image source={images.trainerEmma} resizeMode="cover" style={StyleSheet.absoluteFill} />
         <LinearGradient colors={["rgba(0,0,0,0.04)", "rgba(0,0,0,0.78)"]} style={styles.heroOverlay}>
           <View style={styles.heroTop}>
             <Pressable accessibilityRole="button" onPress={() => navigation.navigate("Settings")} style={styles.iconButton}>
@@ -43,7 +44,7 @@ export function ProfileScreen() {
             <Text style={styles.goal}>{profile.goal}</Text>
           </View>
         </LinearGradient>
-      </ImageBackground>
+      </View>
 
       <View style={styles.content}>
         <View style={styles.statRow}>

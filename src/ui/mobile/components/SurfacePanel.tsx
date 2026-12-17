@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { useMemo } from "react";
 import { StyleProp, StyleSheet, Text, useWindowDimensions, View, ViewStyle } from "react-native";
 import { useAppTheme } from "../../../theme/AppThemeProvider";
-import { radius, shadows, spacing, typography } from "../theme/theme";
+import { getMobileGlassTokens, radius, shadows, spacing, typography } from "../theme/theme";
 import type { ThemeColors } from "../theme/theme";
 
 type SurfacePanelProps = {
@@ -29,9 +29,9 @@ export function SurfacePanel({
   children,
   style
 }: SurfacePanelProps) {
-  const { colors } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
   const { width } = useWindowDimensions();
-  const styles = useMemo(() => createStyles(colors, width), [colors, width]);
+  const styles = useMemo(() => createStyles(colors, width, isDark), [colors, width, isDark]);
 
   return (
     <View style={[styles.panel, style]}>
@@ -63,15 +63,16 @@ export function SurfacePanel({
   );
 }
 
-const createStyles = (colors: ThemeColors, width: number) => {
+const createStyles = (colors: ThemeColors, width: number, isDark: boolean) => {
   const compact = width < 420;
+  const glass = getMobileGlassTokens(isDark);
 
   return StyleSheet.create({
     panel: {
       gap: compact ? spacing.sm : spacing.md,
-      borderRadius: radius.card,
-      borderWidth: 0,
-      borderColor: colors.border,
+      borderRadius: radius.lg,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: glass.hairline,
       backgroundColor: colors.card,
       padding: compact ? spacing.md : spacing.xl,
       ...shadows.none
@@ -89,13 +90,14 @@ const createStyles = (colors: ThemeColors, width: number) => {
     },
     kicker: {
       ...typography.small,
-      color: colors.textSecondary,
+      color: glass.textSecondary,
       marginBottom: 2
     },
     title: {
       ...typography.h2,
       color: colors.ink,
-      fontSize: 20
+      fontSize: 20,
+      letterSpacing: -0.3
     },
     iconWrap: {
       width: 44,

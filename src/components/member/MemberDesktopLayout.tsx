@@ -132,7 +132,7 @@ export function useMemberDesktopLayoutPresentation({
   useLiveNotifications(user?.id);
   const unreadNotifications = useMemberNotifications(true).data ?? [];
   const logout = useLogout();
-  const { colors, isDark } = useAppTheme();
+  const { colors, isDark, toggleColorScheme } = useAppTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const chromeIconColor = isDark ? colors.textSecondary : colors.inkSoft;
   const activeNavColor = isDark ? colors.ink : colors.primaryDark;
@@ -431,7 +431,7 @@ export function useMemberDesktopLayoutPresentation({
     </View>
   );
 
-  return { kind: "view2" as const, props: { styles, colors, coachMode, visibleItems, navigationGroups, activeNavLabel, setSelectedNavLabel, setProfileMenuOpen, calendarOpen, setCalendarOpen, navigation, activeNavColor, chromeIconColor, user, logout, content, memberMenuVisible, setMemberMenuVisible } };
+  return { kind: "view2" as const, props: { styles, colors, isDark, toggleColorScheme, coachMode, visibleItems, navigationGroups, activeNavLabel, setSelectedNavLabel, setProfileMenuOpen, calendarOpen, setCalendarOpen, navigation, activeNavColor, chromeIconColor, user, logout, content, memberMenuVisible, setMemberMenuVisible } };
 }
 
 export function MemberDesktopLayout(...args: Parameters<typeof useMemberDesktopLayoutPresentation>): React.JSX.Element {

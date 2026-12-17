@@ -1,8 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { NavigationContainer } from "@react-navigation/native";
 import { BottomTabBar } from "@react-navigation/bottom-tabs";
-import { useState } from "react";
-import { View } from "react-native";
+import { useEffect, useState } from "react";
+import { ActivityIndicator, View } from "react-native";
 import { SplashScreen } from "../../../screens/auth/SplashScreen";
 import { OnboardingScreen } from "../../../screens/auth/OnboardingScreen";
 import { LoginScreen } from "../../../screens/auth/LoginScreen";
@@ -32,7 +32,7 @@ export function MainTabsView({ model }: { model: ReturnType<typeof useMainTabsPr
   if (typeof model !== "object" || !("kind" in model)) return model;
   switch (model.kind) {
     case "view1": {
-      const { Tabs, colors, styles, usesDesktopSidebar, getTabIcon, isPlatformAdmin, isMember, user, SuperAdminManageGymsScreen, canManageMembers, OwnerMembersScreen, SuperAdminCreateGymAdminScreen, canViewReports, OwnerReportsScreen, OwnerProfileScreen } = model.props;
+      const { Tabs, colors, styles, usesDesktopSidebar, getTabIcon, isMember, isTrainer, user, canManageMembers, OwnerMembersScreen, OwnerWorkoutPlansScreen, RoleDietPlansScreen, canViewReports, OwnerReportsScreen, OwnerProfileScreen } = model.props;
       return ((
     <Tabs.Navigator
       screenOptions={({ route }) => ({
@@ -52,7 +52,19 @@ export function MainTabsView({ model }: { model: ReturnType<typeof useMainTabsPr
             );
           }
 
-          return <Ionicons name={getTabIcon(route.name, focused, isPlatformAdmin, isMember)} size={size + 2} color={color} />;
+          if (isTrainer) {
+            if (route.name === "Directory") {
+              return <Ionicons name={focused ? "people" : "people-outline"} size={size + 2} color={color} />;
+            }
+            if (route.name === "Workflows") {
+              return <Ionicons name={focused ? "barbell" : "barbell-outline"} size={size + 2} color={color} />;
+            }
+            if (route.name === "Reports") {
+              return <Ionicons name={focused ? "nutrition" : "nutrition-outline"} size={size + 2} color={color} />;
+            }
+          }
+
+          return <Ionicons name={getTabIcon(route.name, focused, isMember)} size={size + 2} color={color} />;
         }
       })}
     >
@@ -61,25 +73,29 @@ export function MainTabsView({ model }: { model: ReturnType<typeof useMainTabsPr
         component={RoleDashboardScreen}
         options={user?.role === "receptionist" ? { tabBarStyle: { display: "none" } } : undefined}
       />
-      {isPlatformAdmin ? (
-        <Tabs.Screen name="Directory" component={SuperAdminManageGymsScreen} options={{ title: "Gyms" }} />
-      ) : isMember ? (
+      {isMember ? (
         <Tabs.Screen name="Directory" component={AdminMemberProfileScreen} options={{ title: "Card" }} />
+      ) : isTrainer ? (
+        <Tabs.Screen name="Directory" component={OwnerMembersScreen} options={{ title: "Clients" }} />
       ) : canManageMembers ? (
         <Tabs.Screen name="Directory" component={OwnerMembersScreen} options={{ title: "Members" }} />
       ) : (
         <Tabs.Screen name="Directory" component={OperationsHubScreen} options={{ title: "Tools" }} />
       )}
 
-      {isPlatformAdmin ? (
-        <Tabs.Screen name="Workflows" component={SuperAdminCreateGymAdminScreen} options={{ title: "Admins" }} />
-      ) : isMember ? (
+      {isMember ? (
         <Tabs.Screen name="Workflows" component={NotificationsScreen} options={{ title: "Alerts" }} />
+      ) : isTrainer ? (
+        <Tabs.Screen name="Workflows" component={OwnerWorkoutPlansScreen} options={{ title: "Workouts" }} />
       ) : (
         <Tabs.Screen name="Workflows" component={OperationsHubScreen} options={{ title: "Tools" }} />
       )}
 
-      {canViewReports ? <Tabs.Screen name="Reports" component={OwnerReportsScreen} /> : null}
+      {isTrainer ? (
+        <Tabs.Screen name="Reports" component={RoleDietPlansScreen} options={{ title: "Diets" }} />
+      ) : canViewReports ? (
+        <Tabs.Screen name="Reports" component={OwnerReportsScreen} />
+      ) : null}
       <Tabs.Screen name="Profile" component={OwnerProfileScreen} options={{ title: "Account" }} />
     </Tabs.Navigator>
   ));
@@ -168,8 +184,8 @@ export function OwnerSettingsScreenView({ model }: { model: ReturnType<typeof us
       return (<AccessDeniedScreen />);
     }
     case "view2": {
-      const { role, props, SuperAdminSettingsScreen } = model.props;
-      return (role === "gym_owner" || role === "sub_admin" ? <GymOwnerSettingsScreen {...props} /> : <SuperAdminSettingsScreen {...props} />);
+      const { role, props } = model.props;
+      return (role === "gym_owner" ? <GymOwnerSettingsScreen {...props} /> : <AccessDeniedScreen {...props} />);
     }
   }
 }
@@ -190,20 +206,63 @@ export function RoleFeaturePlaceholderScreenView({ model }: { model: ReturnType<
 }
 
 export function RootNavigatorView({ model }: { model: ReturnType<typeof useRootNavigatorPresentation> }): React.ReactNode {
-  const [splashSkipped, setSplashSkipped] = useState(false);
+  const currentNavState =
+    model && typeof model === "object" && "kind" in model && model.kind === "view1"
+      ? model.props.navigationState
+      : null;
+  const hasSessionNotice = Boolean(
+    model && typeof model === "object" && "kind" in model && model.kind === "view1"
+      ? model.props.sessionNotice
+      : null
+  );
+  const [splashSkipped, setSplashSkipped] = useState(
+    () => currentNavState === "app" || hasSessionNotice
+  );
+
+  useEffect(() => {
+    if ((currentNavState === "app" || hasSessionNotice) && !splashSkipped) {
+      setSplashSkipped(true);
+    }
+  }, [currentNavState, hasSessionNotice, splashSkipped]);
+
   if (model == null) return null;
   if (typeof model !== "object" || !("kind" in model)) return model;
   switch (model.kind) {
     case "view1": {
-      const { navTheme, Stack, navigationState, user, isMember, MemberAppTabsScreen, MemberMembershipLayoutScreen, MemberWorkoutLayoutScreen, MemberWorkoutDetailLayoutScreen, MemberExerciseDetailLayoutScreen, MemberWorkoutSessionLayoutScreen, MemberMealPlanLayoutScreen, MemberTrainerLayoutScreen, MemberClassesLayoutScreen, MemberNotificationsLayoutScreen, MemberGoalsLayoutScreen, MemberRewardsLayoutScreen, MemberSupportLayoutScreen, MemberSettingsLayoutScreen, MainTabs, SuperAdminManageGymsScreen, SuperAdminCreateGymAdminScreen, RoleInvitationsScreen, OwnerStaffScreen, OwnerMembersScreen, OwnerMemberClaimsScreen, OwnerMemberFormScreen, OwnerMemberProfileScreen, OwnerAttendanceScreen, OwnerPaymentsScreen, OwnerTrainersScreen, OwnerWorkoutPlansScreen, RoleDietPlansScreen, OwnerReportsScreen, OwnerRatingsFeedbackScreen, RoleNotificationsScreen, OwnerSettingsScreen, OwnerProfileScreen, RoleAIWorkoutGeneratorScreen, RoleWorkoutPlanScreen, RoleExerciseDetailScreen, RoleFeaturePlaceholderScreen } = model.props;
-      const displayedNavigationState = splashSkipped ? navigationState : "loading";
+      const { navTheme, Stack, navigationState, user, isMember, planAccess, MemberPlanActivationScreen, OwnerPlanActivationScreen, MemberAppTabsScreen, MemberMembershipLayoutScreen, MemberWorkoutLayoutScreen, MemberWorkoutDetailLayoutScreen, MemberExerciseDetailLayoutScreen, MemberWorkoutSessionLayoutScreen, MemberMealPlanLayoutScreen, MemberTrainerLayoutScreen, MemberClassesLayoutScreen, MemberNotificationsLayoutScreen, MemberGoalsLayoutScreen, MemberRewardsLayoutScreen, MemberSupportLayoutScreen, MemberSettingsLayoutScreen, MainTabs, RoleInvitationsScreen, OwnerInquiriesScreen, OwnerStaffScreen, OwnerMembersScreen, OwnerMemberClaimsScreen, OwnerMemberFormScreen, OwnerMemberProfileScreen, OwnerAttendanceScreen, OwnerPaymentsScreen, OwnerTrainersScreen, OwnerWorkoutPlansScreen, RoleDietPlansScreen, OwnerReportsScreen, OwnerRatingsFeedbackScreen, RoleNotificationsScreen, OwnerSettingsScreen, OwnerProfileScreen, RoleAIWorkoutGeneratorScreen, RoleWorkoutPlanScreen, RoleExerciseDetailScreen, RoleFeaturePlaceholderScreen } = model.props;
+      if (navigationState === "loading") {
+        return (
+          <View
+            accessibilityLabel="Restoring session"
+            style={{
+              flex: 1,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: navTheme.colors.background,
+            }}
+          >
+            <ActivityIndicator size="large" color={navTheme.colors.primary} />
+          </View>
+        );
+      }
+      const displayedNavigationState =
+        navigationState === "auth" && !splashSkipped ? "splash" : navigationState;
+      const planLockMode = planAccess?.mode ?? "none";
       return ((
     <NavigationContainer theme={navTheme}>
-      <Stack.Navigator key={`${displayedNavigationState}:${user?.id ?? "guest"}:${user?.role ?? "none"}`} screenOptions={{ headerShown: false }}>
-        {displayedNavigationState === "loading" ? (
+      <Stack.Navigator key={`${displayedNavigationState}:${user?.id ?? "guest"}:${user?.role ?? "none"}:${planLockMode}`} screenOptions={{ headerShown: false }}>
+        {displayedNavigationState === "splash" ? (
           <Stack.Screen name="Splash">{() => <SplashScreen onSkip={() => setSplashSkipped(true)} />}</Stack.Screen>
         ) : displayedNavigationState === "app" ? (
-          isMember ? (
+          planLockMode === "member_activation_only" ? (
+          <>
+            <Stack.Screen name="MemberPlanActivation" component={MemberPlanActivationScreen} />
+          </>
+          ) : planLockMode === "owner_activation_only" ? (
+          <>
+            <Stack.Screen name="OwnerPlanActivation" component={OwnerPlanActivationScreen} />
+          </>
+          ) : isMember ? (
           <>
             <Stack.Screen name="AppTabs" component={MemberAppTabsScreen} />
             <Stack.Screen name="MemberMembership" component={MemberMembershipLayoutScreen} />
@@ -225,9 +284,8 @@ export function RootNavigatorView({ model }: { model: ReturnType<typeof useRootN
           ) : (
           <>
             <Stack.Screen name="AppTabs" component={MainTabs} />
-            <Stack.Screen name="ManageGyms" component={SuperAdminManageGymsScreen} />
-            <Stack.Screen name="CreateGymAdmin" component={SuperAdminCreateGymAdminScreen} />
             <Stack.Screen name="Invitations" component={RoleInvitationsScreen} />
+            <Stack.Screen name="Inquiries" component={OwnerInquiriesScreen} />
             <Stack.Screen name="Staff" component={OwnerStaffScreen} />
             <Stack.Screen name="MemberList" component={OwnerMembersScreen} />
             <Stack.Screen name="MemberClaims" component={OwnerMemberClaimsScreen} />

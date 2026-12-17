@@ -19,6 +19,8 @@ import {
   useMemberProgress,
   useMemberRewards,
   useMemberTrainer,
+  useMemberWorkouts,
+  useMemberWorkoutSchedule,
   useTrainerFeedback,
   useUpdateMemberProfile
 } from "../../hooks/useMember";
@@ -31,8 +33,11 @@ import type { ThemeColors } from "../../theme/theme";
 import type { JsonObject } from "../../types/saas";
 import { formatDate, initials, memberStatusTone } from "../../utils/formatters";
 
+import { parseExplicitWorkoutGender } from "../../utils/genderWorkoutMedia";
+
 type ProfileForm = {
   phone: string;
+  gender: "Male" | "Female" | "";
   address: string;
   emergencyName: string;
   emergencyPhone: string;
@@ -44,6 +49,7 @@ type ProfileForm = {
 
 const blankForm: ProfileForm = {
   phone: "",
+  gender: "",
   address: "",
   emergencyName: "",
   emergencyPhone: "",
@@ -78,6 +84,8 @@ export function useMemberProfileScreenPresentation() {
   const rewardsQuery = useMemberRewards();
   const trainerQuery = useMemberTrainer();
   const trainerFeedbackQuery = useTrainerFeedback();
+  const workoutsQuery = useMemberWorkouts();
+  const workoutScheduleQuery = useMemberWorkoutSchedule();
   const notificationsQuery = useMemberNotifications(true);
   const user = useAuthStore((state) => state.user);
   const updateProfile = useUpdateMemberProfile();
@@ -92,6 +100,7 @@ export function useMemberProfileScreenPresentation() {
 
     setForm({
       phone: profile.phone ?? "",
+      gender: parseExplicitWorkoutGender(profile.gender) ?? "",
       address: profile.address ?? "",
       emergencyName: emergencyValue(profile.emergency_contact, "name"),
       emergencyPhone: emergencyValue(profile.emergency_contact, "phone"),
@@ -102,9 +111,20 @@ export function useMemberProfileScreenPresentation() {
     });
   }, [profile]);
 
+  const selectGender = (nextGender: "Male" | "Female") => {
+    setForm((current) => ({ ...current, gender: nextGender }));
+    return new Promise<boolean>((resolve) =>
+      updateProfile.mutate(
+        { gender: nextGender },
+        { onSuccess: () => resolve(true), onError: () => resolve(false) },
+      ),
+    );
+  };
+
   const submit = () => {
     return new Promise<boolean>((resolve) => updateProfile.mutate({
       phone: form.phone,
+      gender: form.gender || null,
       address: form.address,
       height: numericOrNull(form.height),
       weight: numericOrNull(form.weight),
@@ -117,8 +137,8 @@ export function useMemberProfileScreenPresentation() {
     }, { onSuccess: () => resolve(true), onError: () => resolve(false) }));
   };
 
-  const refreshProfile = () => Promise.all([profileQuery.refetch(), membershipQuery.refetch(), progressQuery.refetch(), goalsQuery.refetch(), rewardsQuery.refetch(), trainerQuery.refetch(), trainerFeedbackQuery.refetch()]);
-  return { kind: "view1" as const, props: { styles, profileQuery, membershipQuery, membership: membershipQuery.data, progressLogs: progressQuery.data ?? [], goals: goalsQuery.data ?? [], rewards: rewardsQuery.data ?? [], trainer: trainerQuery.data ?? null, trainerFeedback: trainerFeedbackQuery.data ?? null, unreadNotifications: notificationsQuery.data ?? [], user, refreshProfile, colors, profile, form, setForm, updateProfile, submit, navigation, logout } };
+  const refreshProfile = () => Promise.all([profileQuery.refetch(), membershipQuery.refetch(), progressQuery.refetch(), goalsQuery.refetch(), rewardsQuery.refetch(), trainerQuery.refetch(), trainerFeedbackQuery.refetch(), workoutsQuery.refetch(), workoutScheduleQuery.refetch()]);
+  return { kind: "view1" as const, props: { styles, profileQuery, membershipQuery, membership: membershipQuery.data, progressLogs: progressQuery.data ?? [], goals: goalsQuery.data ?? [], rewards: rewardsQuery.data ?? [], trainer: trainerQuery.data ?? null, trainerFeedback: trainerFeedbackQuery.data ?? null, workouts: workoutsQuery.data ?? [], workoutSchedule: workoutScheduleQuery.data ?? null, unreadNotifications: notificationsQuery.data ?? [], user, refreshProfile, colors, profile, form, setForm, selectGender, updateProfile, submit, navigation, logout } };
 }
 
 export function MemberProfileScreen(...args: Parameters<typeof useMemberProfileScreenPresentation>): React.JSX.Element {

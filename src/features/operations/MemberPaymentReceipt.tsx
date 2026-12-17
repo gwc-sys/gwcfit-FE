@@ -6,6 +6,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import { apiClient, getApiErrorMessage } from "../../services/api/client";
+import { useAppTheme } from "../../theme/AppThemeProvider";
 import { PrimaryButton } from "../../components/PrimaryButton";
 import { NoticeBanner } from "../../components/NoticeBanner";
 import {
@@ -29,6 +30,17 @@ export function MemberPaymentReceipt({
   durationDays?: number | null;
   children?: (open: () => void, busy: boolean) => ReactNode;
 }) {
+  const theme = typeof useAppTheme === "function" ? useAppTheme() : null;
+  const isDark = theme?.isDark ?? true;
+  const sheetBg = isDark ? "#1C1C1E" : "#FFFFFF";
+  const sheetBorder = isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(0, 0, 0, 0.08)";
+  const sheetScrim = isDark ? "rgba(0, 0, 0, 0.72)" : "rgba(0, 0, 0, 0.42)";
+  const fullBackdrop = isDark ? "rgba(0, 0, 0, 0.86)" : "rgba(242, 242, 247, 0.94)";
+  const sheetHandle = isDark ? "rgba(255, 255, 255, 0.22)" : "rgba(0, 0, 0, 0.18)";
+  const sheetInset = isDark ? "rgba(255, 255, 255, 0.08)" : "#F2F2F7";
+  const sheetTextPrimary = isDark ? "#FFFFFF" : "#000000";
+  const sheetTextSecondary = isDark ? "rgba(255, 255, 255, 0.70)" : "rgba(0, 0, 0, 0.62)";
+
   const [visible, setVisible] = useState(false);
   const [shareError, setShareError] = useState<string | null>(null);
 
@@ -110,7 +122,7 @@ export function MemberPaymentReceipt({
           <Pressable
             style={{
               flex: 1,
-              backgroundColor: "rgba(0, 0, 0, 0.72)",
+              backgroundColor: sheetScrim,
               justifyContent: "flex-end",
             }}
             onPress={() => setVisible(false)}
@@ -118,11 +130,11 @@ export function MemberPaymentReceipt({
             <Pressable
               onPress={(e) => e.stopPropagation()}
               style={{
-                backgroundColor: "#1C1C1E",
+                backgroundColor: sheetBg,
                 borderTopLeftRadius: 28,
                 borderTopRightRadius: 28,
                 borderTopWidth: 1,
-                borderColor: "rgba(255, 255, 255, 0.08)",
+                borderColor: sheetBorder,
                 paddingHorizontal: 18,
                 paddingTop: 12,
                 paddingBottom: 28,
@@ -134,7 +146,7 @@ export function MemberPaymentReceipt({
                   width: 42,
                   height: 4,
                   borderRadius: 2,
-                  backgroundColor: "rgba(255, 255, 255, 0.22)",
+                  backgroundColor: sheetHandle,
                   alignSelf: "center",
                   marginBottom: 14,
                 }}
@@ -166,7 +178,7 @@ export function MemberPaymentReceipt({
                     style={{
                       fontSize: 22,
                       fontWeight: "900",
-                      color: "#FFFFFF",
+                      color: sheetTextPrimary,
                       letterSpacing: -0.3,
                     }}
                   >
@@ -182,18 +194,20 @@ export function MemberPaymentReceipt({
                     width: 32,
                     height: 32,
                     borderRadius: 16,
-                    backgroundColor: "#1C1C1E",
+                    backgroundColor: sheetInset,
+                    borderWidth: 1,
+                    borderColor: sheetBorder,
                     alignItems: "center",
                     justifyContent: "center",
                   }}
                 >
-                  <Ionicons name="close" size={16} color="#F2F2F7" />
+                  <Ionicons name="close" size={16} color={sheetTextPrimary} />
                 </Pressable>
               </View>
 
               {generate.isPending ? (
                 <View style={{ paddingVertical: 40, alignItems: "center" }}>
-                  <Text style={{ fontSize: 14, fontWeight: "600", color: "#F2F2F7" }}>
+                  <Text style={{ fontSize: 14, fontWeight: "600", color: sheetTextSecondary }}>
                     Generating official receipt...
                   </Text>
                 </View>
@@ -209,6 +223,8 @@ export function MemberPaymentReceipt({
                     style={{
                       backgroundColor: "#FFFFFF",
                       borderRadius: 20,
+                      borderWidth: isDark ? 0 : 1,
+                      borderColor: sheetBorder,
                       padding: 18,
                       gap: 14,
                       marginBottom: 16,
@@ -472,7 +488,7 @@ export function MemberPaymentReceipt({
             </Pressable>
           </Pressable>
         ) : (
-        <View style={styles.backdrop}>
+        <View style={[styles.backdrop, { backgroundColor: fullBackdrop }]}>
           <SafeAreaView style={styles.safeArea}>
             {/* Top Action Toolbar */}
             <View style={styles.toolbar}>
@@ -480,10 +496,10 @@ export function MemberPaymentReceipt({
                 accessibilityRole="button"
                 accessibilityLabel="Close receipt"
                 onPress={() => setVisible(false)}
-                style={styles.closeBtn}
+                style={[styles.closeBtn, { backgroundColor: sheetBg, borderColor: sheetBorder }]}
               >
-                <Ionicons name="close" size={18} color="#FFFFFF" />
-                <Text style={styles.closeBtnText}>Close</Text>
+                <Ionicons name="close" size={18} color={sheetTextPrimary} />
+                <Text style={[styles.closeBtnText, { color: sheetTextPrimary }]}>Close</Text>
               </Pressable>
 
               {generate.data ? (
@@ -509,11 +525,11 @@ export function MemberPaymentReceipt({
               showsVerticalScrollIndicator={false}
             >
               {generate.isPending ? (
-                <View style={styles.statusBox}>
-                  <Text style={styles.statusText}>Generating official receipt...</Text>
+                <View style={[styles.statusBox, { backgroundColor: sheetBg, borderColor: sheetBorder }]}>
+                  <Text style={[styles.statusText, { color: sheetTextPrimary }]}>Generating official receipt...</Text>
                 </View>
               ) : generate.error ? (
-                <View style={styles.statusBox}>
+                <View style={[styles.statusBox, { backgroundColor: sheetBg, borderColor: sheetBorder }]}>
                   <NoticeBanner tone="error" message={getApiErrorMessage(generate.error)} />
                   <PrimaryButton title="Try again" onPress={() => generate.mutate()} />
                 </View>
@@ -724,13 +740,15 @@ const styles = StyleSheet.create({
     maxWidth: 520,
     width: "100%",
     backgroundColor: "#1C1C1E",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.10)",
     borderRadius: 16,
     padding: 24,
     gap: 14,
     marginTop: 40,
   },
   statusText: {
-    color: "#1C1C1E",
+    color: "#FFFFFF",
     fontSize: 14,
     textAlign: "center",
   },

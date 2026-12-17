@@ -329,7 +329,7 @@ export const createReferenceStaffStyles = (colors: ThemeColors) => adaptPageStyl
     inviteButtonText: {
       fontSize: 14,
       fontWeight: "800",
-      color: colors.textPrimary,
+      color: "#FFFFFF",
     },
     filterTabsContainer: {
       marginHorizontal: 16,
@@ -425,14 +425,6 @@ export const createReferenceStaffStyles = (colors: ThemeColors) => adaptPageStyl
       color: colors.textSecondary,
       marginTop: 2,
     },
-    roleBadgeSubAdmin: {
-      backgroundColor: colors.successSoft,
-      borderWidth: 1,
-      borderColor: colors.separator,
-      borderRadius: 12,
-      paddingHorizontal: 10,
-      paddingVertical: 4,
-    },
     roleBadgeReception: {
       backgroundColor: colors.primarySoft,
       borderWidth: 1,
@@ -456,11 +448,6 @@ export const createReferenceStaffStyles = (colors: ThemeColors) => adaptPageStyl
       borderRadius: 12,
       paddingHorizontal: 10,
       paddingVertical: 4,
-    },
-    roleTextSubAdmin: {
-      color: colors.success,
-      fontSize: 11,
-      fontWeight: "700",
     },
     roleTextReception: {
       color: colors.textPrimary,

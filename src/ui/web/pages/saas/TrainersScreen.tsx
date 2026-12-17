@@ -10,7 +10,6 @@ import {
   DumbbellSvg,
   EyeSvg,
   FilterFunnelSvg,
-  MoreVerticalSvg,
   SearchSvg,
   StarFilledSvg,
   StarOutlineSvg,
@@ -81,7 +80,7 @@ export function TrainersScreenView({ model }: { model: ReturnType<typeof useTrai
         const reviews = feedbackQuery.data?.reviews ?? [];
 
         return (
-          <Screen scroll contentContainerStyle={styles.screen}>
+          <Screen scroll topInset={0} horizontalInset={0} contentContainerStyle={styles.screen}>
             {/* Navigation Bar / Breadcrumbs */}
             <View style={styles.pageBackNav}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
@@ -312,6 +311,8 @@ export function TrainersScreenView({ model }: { model: ReturnType<typeof useTrai
       return (
         <Screen
           scroll
+          topInset={0}
+          horizontalInset={0}
           contentContainerStyle={styles.screen}
           refreshControl={
             <RefreshControl
@@ -546,7 +547,7 @@ export function TrainerRowView({ model }: { model: ReturnType<typeof useTrainerR
   if (typeof model !== "object" || !("kind" in model)) return model;
   switch (model.kind) {
     case "view1": {
-      const { trainer, onEdit, onDelete, colors } = model.props;
+      const { trainer, onEdit, colors } = model.props;
       const styles = createStyles(colors);
       const initials = trainer.full_name
         .split(" ")
@@ -616,14 +617,6 @@ export function TrainerRowView({ model }: { model: ReturnType<typeof useTrainerR
               accessibilityLabel={"View trainer details"}
             >
               <EyeSvg size={15} color={colors.iconSecondary} />
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              style={styles.actionCircleButton}
-              onPress={onDelete}
-              accessibilityLabel={"Trainer options"}
-            >
-              <MoreVerticalSvg size={15} color={colors.iconSecondary} />
             </Pressable>
           </View>
         </View>

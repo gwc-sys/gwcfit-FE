@@ -8,7 +8,7 @@ import { useMemo, useState } from "react";
 import { ActivityIndicator, Image, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
 import { Screen } from "../../components/Screen";
-import { genderExerciseLibrary } from "../../data/genderExerciseLibrary";
+import { resolveGenderExerciseMedia } from "../../utils/genderWorkoutMedia";
 import {
   useBookClass,
   useCancelClass,
@@ -19,8 +19,14 @@ import {
   useMemberProfile,
   useMemberProgress,
   useMemberTrainer,
-  useMemberWorkouts
+  useMemberWorkouts,
+  useMemberWorkoutSchedule,
+  useSelectDefaultWorkoutProgram
 } from "../../hooks/useMember";
+import { useMemberWorkoutGoal } from "../../hooks/useMemberWorkoutGoal";
+import { useWorkoutLiveTrack } from "../../hooks/useWorkoutLiveTrack";
+import { useWorkoutLiveStore } from "../../store/useWorkoutLiveStore";
+import { computeDayWorkoutGoalData } from "../../utils/workoutGoalMetrics";
 import { useAuthStore } from "../../store/useAuthStore";
 import { getApiErrorMessage } from "../../services/api/client";
 import { useAppTheme } from "../../theme/AppThemeProvider";
@@ -51,17 +57,25 @@ function statusOf(workout: MemberWorkout): Exclude<Filter, "all"> {
   return "not-started";
 }
 
-function imageOf(workout: MemberWorkout) {
+function imageOf(workout: MemberWorkout, memberGender?: string | null) {
   const session = sessionOf(workout);
-  const gender = textOf(session, ["gender"]);
-  const id = textOf(session, ["exerciseId", "exercise_id", "slug"]).toLowerCase();
-  const name = textOf(session, ["name", "title", "exercise_name"]).toLowerCase();
-  const libraries = gender === "Male" || gender === "Female" ? [genderExerciseLibrary[gender]] : [genderExerciseLibrary.Male, genderExerciseLibrary.Female];
-  for (const library of libraries) {
-    const match = library.find((item) => (id && item.slug === id) || (name && item.title.toLowerCase() === name));
-    if (match) return match.image;
-  }
-  return fallbackWorkoutImage;
+  const firstNested =
+    session && typeof session === "object" && Array.isArray((session as Record<string, unknown>).exercises)
+      ? ((session as Record<string, unknown>).exercises as unknown[])[0]
+      : null;
+  const target = firstNested && typeof firstNested === "object" ? firstNested : session;
+  const sessionGender = textOf(target, ["gender"]) || textOf(session, ["gender"]);
+  const id = textOf(target, ["exerciseId", "exercise_id", "slug"]);
+  const name = textOf(target, ["name", "title", "exercise_name"]);
+  const group = textOf(target, ["group", "category", "focus"]) || workout.category || workout.goal;
+  const resolved = resolveGenderExerciseMedia({
+    memberGender,
+    sessionGender,
+    exerciseId: id,
+    name,
+    group,
+  });
+  return resolved.image ?? fallbackWorkoutImage;
 }
 
 function durationText(minutes: number) {
@@ -70,7 +84,10 @@ function durationText(minutes: number) {
 }
 
 export function useMemberWorkoutScreenPresentation() {
+  const [scheduleWeekOffset, setScheduleWeekOffset] = useState(0);
   const query = useMemberWorkouts();
+  const workoutScheduleQuery = useMemberWorkoutSchedule(scheduleWeekOffset);
+  const selectDefaultProgram = useSelectDefaultWorkoutProgram();
   const classesQuery = useMemberClasses();
   const bookClass = useBookClass();
   const cancelClass = useCancelClass();
@@ -89,16 +106,54 @@ export function useMemberWorkoutScreenPresentation() {
   const styles = useMemo(() => makeStyles(colors, compact), [colors, compact]);
   const [filter, setFilter] = useState<Filter>("all");
   const [recent, setRecent] = useState(true);
+  const {
+    workoutGoalMetric,
+    setWorkoutGoalMetric,
+  } = useMemberWorkoutGoal();
   const workouts = query.data ?? [];
+  const workoutSchedule = workoutScheduleQuery.data ?? null;
   const classes = classesQuery.data ?? [];
   const progressLogs = progressQuery.data ?? [];
   const unreadNotifications = notificationsQuery.data ?? [];
   const trainer = trainerQuery.data ?? null;
 
-  const completed = workouts.reduce((sum, item) => sum + (item.completed_workouts ?? 0), 0);
-  const consistency = workouts.length ? Math.round(workouts.reduce((sum, item) => sum + (item.weekly_consistency ?? 0), 0) / workouts.length) : 0;
-  const calories = workouts.reduce((sum, item) => sum + (item.completed_workouts ?? 0) * 180, 0);
-  const duration = workouts.reduce((sum, item) => sum + (item.completed_workouts ?? 0) * 45, 0);
+  const dayGoalData = useMemo(
+    () => computeDayWorkoutGoalData(workouts, { weightKg: profileQuery.data?.weight }),
+    [workouts, profileQuery.data?.weight],
+  );
+  const completed = dayGoalData.completed;
+  const consistency = dayGoalData.consistency;
+  const calories = dayGoalData.calories;
+  const duration = dayGoalData.duration;
+  const workoutGoalTargets = dayGoalData.targets;
+
+  const warmupLive = useWorkoutLiveStore((state) => state.warmup);
+  const workoutSessionLive = useWorkoutLiveStore((state) => state.workout);
+  const activePillMode = useWorkoutLiveStore((state) => state.activeMode);
+  const setPillMode = useWorkoutLiveStore((state) => state.setPillMode);
+  const syncWarmupLive = useWorkoutLiveStore((state) => state.syncWarmupLive);
+  const stopAllLiveTracking = useWorkoutLiveStore((state) => state.stopAllLiveTracking);
+  const warmupStopSignal = useWorkoutLiveStore((state) => state.stopSignal);
+
+  const liveTrack = useWorkoutLiveTrack({
+    activeMetric: workoutGoalMetric,
+    onSelectMetric: setWorkoutGoalMetric,
+    targets: workoutGoalTargets,
+    completed,
+    consistency,
+    calories,
+    duration,
+    monthlyCompletedDays: dayGoalData.monthlyCompletedDays,
+    monthlyTargetDays: dayGoalData.monthlyTargetDays,
+    monthLabel: dayGoalData.monthLabel,
+    workoutName: workouts.find((item) => item.is_assigned_today !== false)?.workout_plan_name ?? workouts[0]?.workout_plan_name ?? "Live Workout",
+    warmupLive,
+    workoutSessionLive,
+    activeMode: activePillMode,
+    onSelectMode: setPillMode,
+    onStopAll: stopAllLiveTracking,
+    onOpenWorkoutScreen: () => navigation?.navigate?.("MemberWorkout"),
+  });
   const visible = useMemo(() => {
     const items = filter === "all" ? workouts : workouts.filter((item) => statusOf(item) === filter);
     return [...items].sort((a, b) => {
@@ -113,6 +168,11 @@ export function useMemberWorkoutScreenPresentation() {
     props: {
       styles,
       query,
+      workoutScheduleQuery,
+      workoutSchedule,
+      scheduleWeekOffset,
+      setScheduleWeekOffset,
+      selectDefaultProgram,
       classesQuery,
       classes,
       bookClass,
@@ -121,6 +181,7 @@ export function useMemberWorkoutScreenPresentation() {
       activity: activityQuery.data,
       progressLogs,
       profile: profileQuery.data,
+      memberGender: profileQuery.data?.gender ?? null,
       unreadNotifications,
       trainer,
       user,
@@ -144,7 +205,14 @@ export function useMemberWorkoutScreenPresentation() {
       WorkoutCard,
       compact,
       workouts,
-      Button
+      Button,
+      workoutGoalMetric,
+      workoutGoalTargets,
+      dayGoalData,
+      setWorkoutGoalMetric,
+      liveTrack,
+      onWarmupLiveChange: syncWarmupLive,
+      warmupStopSignal,
     }
   };
 }

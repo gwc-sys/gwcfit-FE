@@ -30,7 +30,7 @@ export const createStyles = (colors: ThemeColors) =>
       flex: 1,
       minWidth: 280,
     },
-    headerSparkleIcon: {
+    headerAccentIcon: {
       width: 40,
       height: 40,
       borderRadius: 12,
@@ -94,24 +94,6 @@ export const createStyles = (colors: ThemeColors) =>
     },
     exportBtnText: {
       color: colors.white,
-      fontSize: 13,
-      fontWeight: "700",
-    },
-    quickActionBtn: {
-      height: 40,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 6,
-      borderRadius: 10,
-      paddingHorizontal: 16,
-      backgroundColor: "#E91E63",
-      shadowColor: "#E91E63",
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.35,
-      shadowRadius: 10,
-    },
-    quickActionText: {
-      color: colors.ink,
       fontSize: 13,
       fontWeight: "700",
     },

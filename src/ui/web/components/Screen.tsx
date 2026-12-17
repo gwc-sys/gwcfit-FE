@@ -15,6 +15,8 @@ type ScreenProps = {
   refreshControl?: ReactElement<RefreshControlProps>;
   keyboard?: boolean;
   maxWidth?: ScreenContentWidth;
+  topInset?: number;
+  horizontalInset?: number;
 };
 
 export function Screen({
@@ -26,16 +28,18 @@ export function Screen({
   contentContainerStyle,
   refreshControl,
   keyboard = false,
-  maxWidth = "dashboard"
+  maxWidth = "dashboard",
+  topInset,
+  horizontalInset,
 }: ScreenProps) {
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const backgroundColor = dark ? colors.dark : colors.background;
-  const horizontalPadding = getResponsiveScreenPadding(width);
+  const horizontalPadding = horizontalInset ?? getResponsiveScreenPadding(width);
   const bottomPadding = 32;
   const resolvedMaxWidth = resolveContentMaxWidth(width, maxWidth);
-  const topPadding = width < breakpoints.tablet ? 20 : 32;
+  const topPadding = topInset ?? (width < breakpoints.tablet ? 20 : 32);
   const bodyStyle = [
     styles.body,
     noPadding && styles.noPadding,

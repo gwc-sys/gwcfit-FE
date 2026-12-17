@@ -1,9 +1,27 @@
-import { StyleSheet } from "react-native";
-import { radius, spacing, typography } from "../../../theme/theme";
+import { Platform, StyleSheet } from "react-native";
+import { radius, spacing } from "../../../theme/theme";
 import type { ThemeColors } from "../../../theme/theme";
 
-export const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
+function isDarkColors(colors: ThemeColors): boolean {
+  return String(colors.background).toLowerCase() === "#000000" || String(colors.surface).toLowerCase() === "#1c1c1e";
+}
+
+function webBoxShadow(shadow: string): Record<string, unknown> {
+  return Platform.OS === "web" ? { boxShadow: shadow } : {};
+}
+
+export const createStyles = (colors: ThemeColors) => {
+  const isDark = isDarkColors(colors);
+  const hairline = isDark ? "rgba(255, 255, 255, 0.11)" : "rgba(15, 23, 42, 0.08)";
+  const hairlineStrong = isDark ? "rgba(255, 255, 255, 0.16)" : "rgba(15, 23, 42, 0.13)";
+  const cardShadow = isDark
+    ? "inset 0 0 0 1px rgba(255, 255, 255, 0.11), 0 14px 36px rgba(0, 0, 0, 0.42)"
+    : "inset 0 0 0 1px rgba(15, 23, 42, 0.08), 0 10px 28px rgba(15, 23, 42, 0.06)";
+  const tileShadow = `inset 0 0 0 1px ${hairline}`;
+  const tileBg = isDark ? "rgba(255, 255, 255, 0.04)" : colors.background;
+  const subtleSurface = isDark ? "rgba(255, 255, 255, 0.035)" : "rgba(15, 23, 42, 0.025)";
+
+  return StyleSheet.create({
     screen: {
       gap: 18,
       paddingTop: 16,
@@ -48,7 +66,8 @@ export const createStyles = (colors: ThemeColors) =>
       borderColor: colors.separator,
       borderRadius: 9999,
       paddingHorizontal: 16,
-      backgroundColor: colors.background,
+      backgroundColor: isDark ? tileBg : colors.surface,
+      ...webBoxShadow(`inset 0 0 0 1px ${hairlineStrong}`),
     },
     headerButtonText: {
       fontSize: 13,
@@ -60,13 +79,11 @@ export const createStyles = (colors: ThemeColors) =>
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
+      gap: 8,
       borderRadius: 9999,
       paddingHorizontal: 20,
       backgroundColor: colors.primary,
-      shadowColor: colors.primary,
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.35,
-      shadowRadius: 12,
+      ...webBoxShadow("0 6px 18px rgba(233, 30, 99, 0.34)"),
     },
     addButtonText: {
       fontSize: 13,
@@ -74,21 +91,116 @@ export const createStyles = (colors: ThemeColors) =>
       color: colors.textOnPrimary,
     },
 
+    /* Sub-page Header & Full-Page Views */
+    subpageHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 16,
+      marginBottom: 2,
+    },
+    subpageHeaderLeft: {
+      flex: 1,
+      minWidth: 0,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 14,
+    },
+    backButton: {
+      width: 40,
+      height: 40,
+      borderRadius: 12,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: colors.surface,
+      ...webBoxShadow(`inset 0 0 0 1px ${hairlineStrong}`),
+    },
+    subpageTitleBlock: {
+      flex: 1,
+      minWidth: 0,
+      gap: 2,
+    },
+    subpageTitle: {
+      fontSize: 24,
+      lineHeight: 30,
+      fontWeight: "800",
+      color: colors.textPrimary,
+      letterSpacing: -0.4,
+    },
+    subpageSubtitle: {
+      fontSize: 13,
+      lineHeight: 18,
+      color: colors.textSecondary,
+      fontVariant: ["tabular-nums"],
+    },
+    subpageEditButton: {
+      width: 40,
+      height: 40,
+      borderRadius: 12,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: colors.primarySoft,
+      ...webBoxShadow("inset 0 0 0 1px rgba(233, 30, 99, 0.32)"),
+    },
+    pageHeroCard: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 18,
+      borderRadius: 18,
+      padding: 22,
+      backgroundColor: colors.surface,
+      ...webBoxShadow(cardShadow),
+    },
+    pageHeroIdentity: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 16,
+      flexGrow: 1,
+      flexBasis: 320,
+      minWidth: 260,
+    },
+    pageHeroActions: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "center",
+      gap: 10,
+    },
+    pageSectionCard: {
+      borderRadius: 18,
+      padding: 22,
+      backgroundColor: colors.surface,
+      gap: 16,
+      ...webBoxShadow(cardShadow),
+    },
+    pageFooterBar: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "center",
+      justifyContent: "flex-end",
+      gap: 12,
+      paddingTop: 4,
+    },
+
     /* 4 Stat Cards Row */
     metrics: {
       flexDirection: "row",
+      flexWrap: "wrap",
       gap: 14,
       width: "100%",
     },
     countCard: {
       flex: 1,
-      minHeight: 124,
+      minWidth: 180,
+      minHeight: 120,
       borderRadius: 16,
       borderWidth: 1,
       borderColor: colors.border,
       backgroundColor: colors.surface,
       padding: 18,
       justifyContent: "space-between",
+      ...webBoxShadow(cardShadow),
     },
     countIcon: {
       width: 36,
@@ -99,11 +211,12 @@ export const createStyles = (colors: ThemeColors) =>
       backgroundColor: colors.primarySoft,
     },
     countValue: {
-      fontSize: 32,
+      fontSize: 30,
       fontWeight: "800",
       color: colors.textPrimary,
       marginTop: 12,
       marginBottom: 2,
+      fontVariant: ["tabular-nums"],
     },
     countLabel: {
       fontSize: 13,
@@ -114,8 +227,9 @@ export const createStyles = (colors: ThemeColors) =>
     /* Filter Row Tabs */
     filterRow: {
       flexDirection: "row",
+      flexWrap: "wrap",
       alignItems: "center",
-      gap: 6,
+      gap: 8,
       marginTop: 4,
       marginBottom: 2,
     },
@@ -126,10 +240,12 @@ export const createStyles = (colors: ThemeColors) =>
       flexDirection: "row",
       alignItems: "center",
       gap: 8,
-      backgroundColor: "transparent",
+      backgroundColor: subtleSurface,
+      ...webBoxShadow(tileShadow),
     },
     filterPillSelected: {
       backgroundColor: colors.primary,
+      ...webBoxShadow("0 4px 14px rgba(233, 30, 99, 0.28)"),
     },
     filterText: {
       fontSize: 13,
@@ -144,7 +260,7 @@ export const createStyles = (colors: ThemeColors) =>
       paddingHorizontal: 7,
       paddingVertical: 1,
       borderRadius: 999,
-      backgroundColor: colors.link,
+      backgroundColor: "rgba(255, 255, 255, 0.22)",
     },
     filterCountText: {
       fontSize: 11,
@@ -154,7 +270,7 @@ export const createStyles = (colors: ThemeColors) =>
 
     /* Full Width Search Bar */
     searchWrap: {
-      height: 44,
+      height: 46,
       width: "100%",
       flexDirection: "row",
       alignItems: "center",
@@ -163,13 +279,15 @@ export const createStyles = (colors: ThemeColors) =>
       borderWidth: 1,
       borderColor: colors.separator,
       paddingHorizontal: 16,
-      backgroundColor: colors.inputBackground,
+      backgroundColor: isDark ? tileBg : colors.surface,
       marginVertical: 4,
+      ...webBoxShadow(`inset 0 0 0 1px ${hairlineStrong}`),
     },
     searchInput: {
       flex: 1,
       color: colors.textPrimary,
-      fontSize: 13.5,
+      fontSize: 14,
+      ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as Record<string, unknown>) : {}),
     },
 
     /* Table Container Card */
@@ -180,14 +298,15 @@ export const createStyles = (colors: ThemeColors) =>
       overflow: "hidden",
       backgroundColor: colors.surface,
       marginTop: 4,
+      ...webBoxShadow(cardShadow),
     },
     tableHeader: {
       minHeight: 46,
       flexDirection: "row",
       alignItems: "center",
       paddingHorizontal: 24,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.separator,
+      backgroundColor: subtleSurface,
+      ...webBoxShadow(`inset 0 -1px 0 0 ${hairline}`),
     },
     columnHeader: {
       fontSize: 11,
@@ -223,8 +342,6 @@ export const createStyles = (colors: ThemeColors) =>
       alignItems: "center",
       paddingHorizontal: 24,
       paddingVertical: 14,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.separator,
       backgroundColor: colors.surface,
     },
     userRowCompact: {
@@ -233,7 +350,7 @@ export const createStyles = (colors: ThemeColors) =>
     },
     separator: {
       height: 1,
-      backgroundColor: colors.separator,
+      backgroundColor: hairline,
     },
     userCell: {
       flex: 2.5,
@@ -250,11 +367,8 @@ export const createStyles = (colors: ThemeColors) =>
       justifyContent: "center",
       backgroundColor: colors.success,
     },
-    avatarSubAdmin: {
-      backgroundColor: colors.success,
-    },
     avatarReception: {
-      backgroundColor: colors.surfaceStrong,
+      backgroundColor: colors.link,
     },
     avatarTrainer: {
       backgroundColor: colors.primary,
@@ -268,7 +382,7 @@ export const createStyles = (colors: ThemeColors) =>
       fontSize: 14,
     },
     avatarReceptionText: {
-      color: colors.ink,
+      color: colors.textOnPrimary,
       fontWeight: "800",
       fontSize: 14,
     },
@@ -297,32 +411,23 @@ export const createStyles = (colors: ThemeColors) =>
     },
     roleBadge: {
       alignSelf: "flex-start",
-      paddingHorizontal: 12,
-      paddingVertical: 5,
+      paddingHorizontal: 11,
+      paddingVertical: 4,
       borderRadius: 9999,
       borderWidth: 1,
     },
-    roleBadgeSubAdmin: {
-      backgroundColor: colors.successSoft,
-      borderColor: colors.success,
-    },
-    roleTextSubAdmin: {
-      color: colors.success,
-      fontSize: 12,
-      fontWeight: "600",
-    },
     roleBadgeReception: {
-      backgroundColor: colors.primarySoft,
-      borderColor: colors.primary,
+      backgroundColor: colors.linkSoft,
+      ...webBoxShadow("inset 0 0 0 1px rgba(0, 122, 255, 0.32)"),
     },
     roleTextReception: {
-      color: colors.textPrimary,
+      color: colors.link,
       fontSize: 12,
       fontWeight: "600",
     },
     roleBadgeTrainer: {
       backgroundColor: colors.primarySoft,
-      borderColor: colors.primary,
+      ...webBoxShadow("inset 0 0 0 1px rgba(233, 30, 99, 0.32)"),
     },
     roleTextTrainer: {
       color: colors.primary,
@@ -331,7 +436,7 @@ export const createStyles = (colors: ThemeColors) =>
     },
     roleBadgeGymOwner: {
       backgroundColor: colors.linkSoft,
-      borderColor: colors.link,
+      ...webBoxShadow("inset 0 0 0 1px rgba(0, 122, 255, 0.32)"),
     },
     roleTextGymOwner: {
       color: colors.link,
@@ -340,7 +445,7 @@ export const createStyles = (colors: ThemeColors) =>
     },
     roleBadgeDefault: {
       backgroundColor: colors.linkSoft,
-      borderColor: colors.link,
+      ...webBoxShadow("inset 0 0 0 1px rgba(0, 122, 255, 0.32)"),
     },
     roleTextDefault: {
       color: colors.link,
@@ -367,12 +472,14 @@ export const createStyles = (colors: ThemeColors) =>
     },
     statusBadgeActive: {
       alignSelf: "flex-start",
-      paddingHorizontal: 12,
-      paddingVertical: 5,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: 11,
+      paddingVertical: 4,
       borderRadius: 9999,
       backgroundColor: colors.successSoft,
-      borderWidth: 1,
-      borderColor: colors.success,
+      ...webBoxShadow("inset 0 0 0 1px rgba(52, 199, 89, 0.35)"),
     },
     statusTextActive: {
       color: colors.success,
@@ -381,17 +488,31 @@ export const createStyles = (colors: ThemeColors) =>
     },
     statusBadgeInactive: {
       alignSelf: "flex-start",
-      paddingHorizontal: 12,
-      paddingVertical: 5,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: 11,
+      paddingVertical: 4,
       borderRadius: 9999,
-      backgroundColor: colors.primarySoft,
-      borderWidth: 1,
-      borderColor: colors.primary,
+      backgroundColor: colors.dangerSoft,
+      ...webBoxShadow("inset 0 0 0 1px rgba(255, 59, 48, 0.35)"),
     },
     statusTextInactive: {
-      color: colors.textPrimary,
+      color: colors.danger,
       fontSize: 12,
       fontWeight: "600",
+    },
+    statusDotActive: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+      backgroundColor: colors.success,
+    },
+    statusDotInactive: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+      backgroundColor: colors.danger,
     },
     joinCell: {
       flex: 1.5,
@@ -401,6 +522,7 @@ export const createStyles = (colors: ThemeColors) =>
       fontSize: 13,
       fontWeight: "500",
       color: colors.textPrimary,
+      fontVariant: ["tabular-nums"],
     },
     rowActions: {
       flex: 1.2,
@@ -414,33 +536,229 @@ export const createStyles = (colors: ThemeColors) =>
       justifyContent: "flex-end",
     },
     actionCircleButton: {
-      width: 32,
-      height: 32,
-      borderRadius: 16,
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.separator,
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      backgroundColor: isDark ? tileBg : colors.background,
       alignItems: "center",
       justifyContent: "center",
+      ...webBoxShadow(`inset 0 0 0 1px ${hairlineStrong}`),
     },
     iconButton: {
-      width: 32,
-      height: 32,
-      borderRadius: 16,
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.separator,
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      backgroundColor: isDark ? tileBg : colors.background,
       alignItems: "center",
       justifyContent: "center",
+      ...webBoxShadow(`inset 0 0 0 1px ${hairlineStrong}`),
     },
     disabledIcon: {
       opacity: 0.35,
     },
     pressed: {
-      opacity: 0.75,
+      opacity: 0.78,
     },
 
-    /* Form & Details Panels */
+    /* Profile & Form Identity Tokens */
+    modalAvatar: {
+      width: 68,
+      height: 68,
+      borderRadius: radius.pill,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: colors.primarySoft,
+    },
+    modalAvatarTrainer: {
+      backgroundColor: colors.primarySoft,
+      ...webBoxShadow("inset 0 0 0 1.5px rgba(233, 30, 99, 0.45)"),
+    },
+    modalAvatarReception: {
+      backgroundColor: colors.linkSoft,
+      ...webBoxShadow("inset 0 0 0 1.5px rgba(0, 122, 255, 0.42)"),
+    },
+    modalAvatarText: {
+      fontSize: 22,
+      fontWeight: "800",
+      color: colors.textPrimary,
+    },
+    modalTitleBlock: {
+      flex: 1,
+      minWidth: 0,
+      gap: 5,
+    },
+    modalKicker: {
+      fontSize: 11,
+      fontWeight: "700",
+      letterSpacing: 0.9,
+      textTransform: "uppercase",
+      color: colors.primary,
+    },
+    modalTitle: {
+      fontSize: 25,
+      lineHeight: 31,
+      fontWeight: "800",
+      color: colors.textPrimary,
+      letterSpacing: -0.4,
+    },
+    modalSubtitle: {
+      fontSize: 13,
+      lineHeight: 19,
+      color: colors.textSecondary,
+    },
+    badgeStrip: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "center",
+      gap: 8,
+      marginTop: 2,
+    },
+    codePill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 9999,
+      backgroundColor: tileBg,
+      ...webBoxShadow(tileShadow),
+    },
+    codePillText: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.textSecondary,
+      fontVariant: ["tabular-nums"],
+    },
+
+    /* Staff Profile Bento Summary */
+    profileSectionHeader: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 10,
+    },
+    profileSectionTitle: {
+      fontSize: 16,
+      fontWeight: "700",
+      color: colors.textPrimary,
+    },
+    profileSectionSubtitle: {
+      fontSize: 12.5,
+      color: colors.textSecondary,
+    },
+    profileKpiGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 14,
+    },
+    profileKpiCard: {
+      flexGrow: 1,
+      flexBasis: 210,
+      minWidth: 180,
+      borderRadius: 16,
+      padding: 18,
+      backgroundColor: colors.surface,
+      gap: 5,
+      ...webBoxShadow(cardShadow),
+    },
+    profileKpiLabel: {
+      fontSize: 11,
+      fontWeight: "700",
+      textTransform: "uppercase",
+      letterSpacing: 0.6,
+      color: colors.textSecondary,
+    },
+    profileKpiValue: {
+      fontSize: 17,
+      fontWeight: "700",
+      color: colors.textPrimary,
+      marginTop: 2,
+    },
+    profileKpiHint: {
+      fontSize: 12.5,
+      color: colors.textSecondary,
+    },
+    profileInfoGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 12,
+    },
+    profileInfoTile: {
+      flexGrow: 1,
+      flexBasis: 300,
+      minWidth: 240,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      borderRadius: 12,
+      padding: 14,
+      backgroundColor: tileBg,
+      ...webBoxShadow(tileShadow),
+    },
+    profileInfoTileInteractive: {
+      ...webBoxShadow(`inset 0 0 0 1px ${hairlineStrong}`),
+    },
+    profileInfoIconBox: {
+      width: 38,
+      height: 38,
+      borderRadius: 10,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: colors.primarySoft,
+    },
+    profileInfoBody: {
+      flex: 1,
+      minWidth: 0,
+      gap: 2,
+    },
+    profileInfoLabel: {
+      fontSize: 11.5,
+      fontWeight: "600",
+      color: colors.textSecondary,
+    },
+    profileInfoValue: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: colors.textPrimary,
+    },
+    profileInfoLink: {
+      color: colors.link,
+    },
+    profileInfoMuted: {
+      color: colors.textSecondary,
+      fontWeight: "500",
+    },
+
+    /* Action Buttons */
+    footerBtnCompact: {
+      minHeight: 42,
+      minWidth: 124,
+      paddingHorizontal: 18,
+    },
+    footerBtnPrimary: {
+      minHeight: 42,
+      minWidth: 172,
+      paddingHorizontal: 22,
+    },
+
+    /* Create / Edit Staff Form */
+    formSectionTitle: {
+      fontSize: 15,
+      fontWeight: "700",
+      color: colors.textPrimary,
+      letterSpacing: 0.1,
+    },
+    formRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 16,
+    },
+    formCol: {
+      flexGrow: 1,
+      flexBasis: 280,
+      minWidth: 240,
+    },
     formGrid: {
       gap: 16,
     },
@@ -452,13 +770,100 @@ export const createStyles = (colors: ThemeColors) =>
       fontWeight: "600",
       color: colors.textSecondary,
     },
+    roleOptionGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 12,
+    },
+    roleOptionCard: {
+      flexGrow: 1,
+      flexBasis: 190,
+      minWidth: 165,
+      borderRadius: 12,
+      padding: 14,
+      gap: 6,
+      backgroundColor: tileBg,
+      ...webBoxShadow(`inset 0 0 0 1px ${hairlineStrong}`),
+    },
+    roleOptionCardSelected: {
+      backgroundColor: colors.primary,
+      ...webBoxShadow("0 6px 18px rgba(233, 30, 99, 0.28)"),
+    },
+    roleOptionTop: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+    },
+    roleOptionTitleWrap: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    roleOptionTitle: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: colors.textPrimary,
+    },
+    roleOptionTitleSelected: {
+      color: colors.textOnPrimary,
+    },
+    roleOptionDesc: {
+      fontSize: 12,
+      lineHeight: 16,
+      color: colors.textSecondary,
+    },
+    roleOptionDescSelected: {
+      color: "rgba(255, 255, 255, 0.88)",
+    },
+    statusOptionRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 12,
+    },
+    statusPillOption: {
+      flexGrow: 1,
+      flexBasis: 220,
+      minWidth: 180,
+      minHeight: 56,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      borderRadius: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      backgroundColor: tileBg,
+      ...webBoxShadow(`inset 0 0 0 1px ${hairlineStrong}`),
+    },
+    statusPillOptionActiveSelected: {
+      backgroundColor: colors.successSoft,
+      ...webBoxShadow("inset 0 0 0 1.5px rgba(52, 199, 89, 0.65)"),
+    },
+    statusPillOptionInactiveSelected: {
+      backgroundColor: colors.dangerSoft,
+      ...webBoxShadow("inset 0 0 0 1.5px rgba(255, 59, 48, 0.65)"),
+    },
+    statusOptionBody: {
+      flex: 1,
+      minWidth: 0,
+      gap: 2,
+    },
+    statusOptionTitle: {
+      fontSize: 13.5,
+      fontWeight: "700",
+      color: colors.textPrimary,
+    },
+    statusOptionHint: {
+      fontSize: 12,
+      color: colors.textSecondary,
+    },
     optionGrid: {
       flexDirection: "row",
       flexWrap: "wrap",
       gap: 10,
     },
     optionButton: {
-      minHeight: 42,
+      minHeight: 44,
       minWidth: 130,
       flex: 1,
       flexDirection: "row",
@@ -466,14 +871,13 @@ export const createStyles = (colors: ThemeColors) =>
       justifyContent: "center",
       gap: 8,
       borderRadius: 10,
-      borderWidth: 1,
-      borderColor: colors.separator,
       backgroundColor: colors.surface,
       paddingHorizontal: 12,
+      ...webBoxShadow(`inset 0 0 0 1px ${hairlineStrong}`),
     },
     optionButtonSelected: {
-      borderColor: colors.primary,
       backgroundColor: colors.primary,
+      ...webBoxShadow("0 4px 12px rgba(233, 30, 99, 0.25)"),
     },
     optionText: {
       fontSize: 13,
@@ -481,7 +885,7 @@ export const createStyles = (colors: ThemeColors) =>
       color: colors.textSecondary,
     },
     optionTextSelected: {
-      color: colors.textPrimary,
+      color: colors.textOnPrimary,
       fontWeight: "700",
     },
     readOnlyRole: {
@@ -489,20 +893,19 @@ export const createStyles = (colors: ThemeColors) =>
       flexDirection: "row",
       alignItems: "center",
       gap: spacing.sm,
-      borderWidth: 1,
-      borderColor: colors.separator,
       borderRadius: 10,
       paddingHorizontal: 12,
       backgroundColor: colors.surface,
+      ...webBoxShadow(tileShadow),
     },
     actionRow: {
       flexDirection: "row",
       flexWrap: "wrap",
+      justifyContent: "flex-end",
       gap: 12,
-      marginTop: 8,
+      marginTop: 4,
     },
     actionButton: {
-      flex: 1,
       minWidth: 140,
     },
     detailGrid: {
@@ -516,8 +919,9 @@ export const createStyles = (colors: ThemeColors) =>
       flexWrap: "wrap",
       gap: 12,
       borderRadius: 10,
-      backgroundColor: colors.surface,
+      backgroundColor: tileBg,
       paddingHorizontal: 16,
+      ...webBoxShadow(tileShadow),
     },
     detailLabel: {
       fontSize: 13,
@@ -541,7 +945,8 @@ export const createStyles = (colors: ThemeColors) =>
       color: colors.textSecondary,
       borderRadius: 10,
       padding: 12,
-      backgroundColor: colors.surface,
+      backgroundColor: tileBg,
+      ...webBoxShadow(tileShadow),
     },
     error: {
       fontSize: 12.5,
@@ -549,3 +954,4 @@ export const createStyles = (colors: ThemeColors) =>
       fontWeight: "600",
     },
   });
+};

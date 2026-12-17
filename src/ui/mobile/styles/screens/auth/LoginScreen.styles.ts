@@ -8,7 +8,7 @@ export const createStyles = (colors: ThemeColors) =>
   adaptPageStyles(StyleSheet.create({
     page: {
       flexGrow: 1,
-      backgroundColor: "#000000"
+      backgroundColor: colors.background
     },
     pageWide: {
       flexDirection: "row"
@@ -18,7 +18,7 @@ export const createStyles = (colors: ThemeColors) =>
     },
     hero: {
       minHeight: 390,
-      backgroundColor: "#000000"
+      backgroundColor: colors.background
     },
     heroCompact: {
       minHeight: 220
@@ -31,7 +31,7 @@ export const createStyles = (colors: ThemeColors) =>
       minHeight: 720
     },
     heroImage: {
-      backgroundColor: "#000000"
+      backgroundColor: colors.background
     },
     heroOverlay: {
       flex: 1,
@@ -90,7 +90,7 @@ export const createStyles = (colors: ThemeColors) =>
     },
     heroCopy: {
       ...typography.body,
-      color: "rgba(255,255,255,0.82)",
+      color: colors.muted,
       marginTop: spacing.sm,
       maxWidth: 500,
       fontSize: 16,
@@ -114,7 +114,7 @@ export const createStyles = (colors: ThemeColors) =>
       borderRadius: radius.pill,
       borderWidth: 1,
       borderColor: "rgba(233,30,99,0.28)",
-      backgroundColor: "rgba(0, 0, 0,0.48)",
+      backgroundColor: colors.surface,
       paddingHorizontal: spacing.md
     },
     heroStatText: {
@@ -128,7 +128,7 @@ export const createStyles = (colors: ThemeColors) =>
       paddingHorizontal: spacing.lg,
       paddingTop: spacing.xxl,
       paddingBottom: spacing.xxl,
-      backgroundColor: "#000000"
+      backgroundColor: colors.background
     },
     contentCompact: {
       gap: spacing.md,
@@ -151,8 +151,8 @@ export const createStyles = (colors: ThemeColors) =>
       gap: spacing.lg,
       borderRadius: radius.container,
       borderWidth: 1,
-      borderColor: "rgba(233,30,99,0.18)",
-      backgroundColor: "#000000",
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
       padding: spacing.xxl,
       ...shadows.card
     },
@@ -206,8 +206,8 @@ export const createStyles = (colors: ThemeColors) =>
       gap: spacing.sm,
       borderRadius: radius.sm,
       borderWidth: 1,
-      borderColor: "rgba(233,30,99,0.16)",
-      backgroundColor: "#000000"
+      borderColor: colors.border,
+      backgroundColor: colors.surface
     },
     footerWide: {
       width: "100%",

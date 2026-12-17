@@ -183,6 +183,14 @@ export class ExerciseAnalysisEngine {
     return this.snapshot();
   }
 
+  undoManualRep() {
+    this.result = {
+      ...this.result,
+      repetitions: Math.max(0, this.result.repetitions - 1),
+    };
+    return this.snapshot();
+  }
+
   processFrame(frame: PoseFrame) {
     const landmarks = new Map(frame.landmarks.map((landmark) => [landmark.name, landmark]));
     const visible = frame.landmarks.filter((landmark) => landmark.confidence >= 0.5);

@@ -315,7 +315,7 @@ export function SplashScreenView({
                   ]}
                 >
                   <View style={[styles.goalIconBox, { backgroundColor: "rgba(233, 30, 99, 0.15)" }]}>
-                    <Ionicons name="sparkles" size={16} color="#E91E63" />
+                    <Ionicons name="body-outline" size={16} color="#E91E63" />
                   </View>
                   <View style={styles.goalTextCol}>
                     <Text style={[styles.goalTitle, { color: titleColor }]}>Flexibility</Text>
@@ -477,23 +477,6 @@ export function SplashScreenView({
         </View>
       </View>
 
-      {/* ── Floating Ask Gemini Pill ── */}
-      <View
-        style={[
-          styles.floatingGeminiPill,
-          {
-            backgroundColor: isDark ? "#1C1C1E" : "#FFFFFF",
-            borderColor: isDark ? "rgba(255, 255, 255, 0.12)" : "rgba(0, 0, 0, 0.08)",
-            shadowColor: isDark ? "#000000" : "#1C1C1E",
-            shadowOpacity: isDark ? 0.4 : 0.12,
-          },
-        ]}
-      >
-        <Ionicons name="sparkles" size={13} color="#007AFF" />
-        <Text style={[styles.floatingGeminiText, { color: isDark ? "#FFFFFF" : "#000000" }]}>
-          Ask Gemini
-        </Text>
-      </View>
     </LinearGradient>
   );
 }
@@ -842,30 +825,5 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     letterSpacing: 1.5,
     textTransform: "uppercase",
-  },
-
-  // ── Floating Gemini Pill
-  floatingGeminiPill: {
-    position: "absolute",
-    bottom: 24,
-    right: 28,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    backgroundColor: "#1C1C1E",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.12)",
-    borderRadius: 24,
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    shadowColor: "#000000",
-    shadowOpacity: 0.4,
-    shadowRadius: 10,
-    elevation: 10,
-  },
-  floatingGeminiText: {
-    color: "#FFFFFF",
-    fontWeight: "600",
-    fontSize: 13,
   },
 });

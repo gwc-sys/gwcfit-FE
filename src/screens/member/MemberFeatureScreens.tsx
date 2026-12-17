@@ -4,7 +4,7 @@ import { QueryRefreshView, QueryStateView, ListSectionView, DetailGridView, Sect
 import { createFeatureStyles } from "./MemberFeatureScreens.styles";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation, useRoute } from "@react-navigation/native";
-import { FlatList, RefreshControl, StyleSheet, Switch, Text, View } from "react-native";
+import { FlatList, Platform, RefreshControl, StyleSheet, Switch, Text, View } from "react-native";
 import { useEffect, useMemo, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
@@ -27,6 +27,11 @@ import {
 } from "../../components/member";
 import { Screen } from "../../components/Screen";
 import { ScreenHeader } from "../../components/ScreenHeader";
+import { useMobilePermissions } from "../../hooks/useMobilePermissions";
+import { useMemberAttendancePass } from "../../hooks/useAttendanceNfc";
+import { useMemberWorkoutGoal } from "../../hooks/useMemberWorkoutGoal";
+import { useNutritionReminders } from "../../hooks/useNutritionReminders";
+import { useWorkoutLiveTrack } from "../../hooks/useWorkoutLiveTrack";
 import { useChangePassword, useLogout } from "../../hooks/useAuthActions";
 import {
   useBookClass,
@@ -35,12 +40,25 @@ import {
   useCheckOutMember,
   useCompleteMeal,
   useCreateMemberMealPlan,
+  useDeleteMemberMealPlan,
+  useDeleteCompletedMemberMeal,
+  useRestoreDefaultMealPlan,
+  useNutritionReminderSettings,
+  useUpdateNutritionReminderSettings,
+  useUploadNutritionReminderSound,
+  useDeleteNutritionReminderSound,
+  useCheckDueNutritionReminders,
   useCompleteWorkout,
+  useGenerateMemberMealPlanFromWorkout,
+  useLogMemberNutrition,
+  useMemberDefaultMealCatalog,
+  useMemberNutritionDay,
   useCreateGoal,
   useCreateProgressLog,
   useDeleteProgressLog,
   useCreateSupportTicket,
   useClearAllNotifications,
+  useDeleteSelectedNotifications,
   useDismissNotification,
   useMarkAllNotificationsRead,
   useMarkNotificationRead,
@@ -57,18 +75,26 @@ import {
   useMemberRewards,
   useMemberGamification,
   useRedeemMemberPerk,
+  useDeleteMemberActivityHistory,
+  useDisconnectActivitySource,
   useMemberActivity,
+  useMemberHealthSettings,
+  useUpdateMemberActivityGoals,
+  useUpdateMemberHealthSettings,
   useMemberTrainer,
   useTrainerFeedback,
   useSaveTrainerFeedback,
   useGymFeedback,
   useSaveGymFeedback,
   useMemberWorkouts,
+  useMemberWorkoutSchedule,
   useUpdateGoal,
   useUpdateMemberProfile
 } from "../../hooks/useMember";
 import { useAuthStore } from "../../store/useAuthStore";
+import { useWorkoutLiveStore } from "../../store/useWorkoutLiveStore";
 import { getApiErrorMessage } from "../../services/api/client";
+import { resolveMemberNotificationTarget } from "../../utils/notificationRouting";
 import { useAppTheme } from "../../theme/AppThemeProvider";
 import { colors, radius, spacing, typography } from "../../theme/theme";
 import type {
@@ -142,11 +168,14 @@ function mealDetails(meal: MemberMealPlan): string {
   const details = meal.meals.map((item) => {
     const food = displayValue(item.food_name ?? item.name ?? item.meal_name ?? item.title ?? item.food, "");
     const serving = displayValue(item.quantity ?? item.serving_size ?? item.portion, "");
+    const protein = typeof item.protein_g === "number" ? item.protein_g : typeof item.protein === "number" ? item.protein : null;
+    const carbs = typeof item.carbs_g === "number" ? item.carbs_g : typeof item.carbs === "number" ? item.carbs : null;
+    const fat = typeof item.fat_g === "number" ? item.fat_g : typeof item.fat === "number" ? item.fat : null;
     const macros = [
       typeof item.calories === "number" ? `${item.calories} kcal` : "",
-      typeof item.protein === "number" ? `${item.protein}g protein` : "",
-      typeof item.carbs === "number" ? `${item.carbs}g carbs` : "",
-      typeof item.fat === "number" ? `${item.fat}g fat` : "",
+      protein !== null ? `${protein}g protein` : "",
+      carbs !== null ? `${carbs}g carbs` : "",
+      fat !== null ? `${fat}g fat` : "",
     ].filter(Boolean).join(" · ");
     return [food, serving, macros].filter(Boolean).join(" · ");
   }).filter(Boolean);
@@ -223,12 +252,13 @@ function SectionTitle(...args: Parameters<typeof useSectionTitlePresentation>): 
 }
 
 export function useMemberMembershipScreenPresentation() {
+  const navigation = useNavigation<any>();
   const { colors: featureColors } = useAppTheme();
   const styles = useMemo(() => createFeatureStyles(featureColors), [featureColors]);
 
   const query = useMemberMembership();
 
-  return { kind: "view1" as const, props: { styles, queryRefresh, query, QueryState, DetailGrid, SectionTitle, ListSection, toneForStatus } };
+  return { kind: "view1" as const, props: { styles, queryRefresh, query, QueryState, DetailGrid, SectionTitle, ListSection, toneForStatus, navigation } };
 }
 
 export function MemberMembershipScreen(...args: Parameters<typeof useMemberMembershipScreenPresentation>): React.JSX.Element {
@@ -247,8 +277,18 @@ export function useMemberAttendanceScreenPresentation() {
   const notificationsQuery = useMemberNotifications(true);
   const checkIn = useCheckInMember();
   const checkOut = useCheckOutMember();
+  const homeGymId =
+    (profileQuery.data as any)?.gym_uuid ??
+    (membershipQuery.data as any)?.gym_uuid ??
+    user?.gym_id ??
+    undefined;
+  const nfcPass = useMemberAttendancePass({
+    userId: user?.id,
+    gymId: homeGymId,
+    enabled: Boolean(user?.id && homeGymId),
+  });
 
-  return { kind: "view1" as const, props: { styles, queryRefresh, query, data: query.data, profile: profileQuery.data, membership: membershipQuery.data, unreadNotifications: notificationsQuery.data ?? [], user, navigation, QueryState, DetailGrid, checkIn, checkOut, SectionTitle, ListSection, toneForStatus } };
+  return { kind: "view1" as const, props: { styles, queryRefresh, query, data: query.data, profile: profileQuery.data, membership: membershipQuery.data, unreadNotifications: notificationsQuery.data ?? [], user, navigation, QueryState, DetailGrid, checkIn, checkOut, SectionTitle, ListSection, toneForStatus, homeGymId, nfcPass } };
 }
 
 export function MemberAttendanceScreen(...args: Parameters<typeof useMemberAttendanceScreenPresentation>): React.JSX.Element {
@@ -270,10 +310,31 @@ export function useMemberWorkoutScreenPresentation() {
   const bookClass = useBookClass();
   const cancelClass = useCancelClass();
   const completeWorkout = useCompleteWorkout();
+  const {
+    workoutGoalMetric,
+    workoutGoalTargets,
+    setWorkoutGoalMetric,
+    setWorkoutGoalTarget,
+  } = useMemberWorkoutGoal();
   const workouts = query.data ?? [];
   const classes = classesQuery.data ?? [];
+  const completed = workouts.reduce((sum, item) => sum + (item.completed_workouts ?? 0), 0);
+  const consistency = workouts.length ? Math.round(workouts.reduce((sum, item) => sum + (item.weekly_consistency ?? 0), 0) / workouts.length) : 0;
+  const calories = workouts.reduce((sum, item) => sum + (item.completed_workouts ?? 0) * 180, 0);
+  const duration = workouts.reduce((sum, item) => sum + (item.completed_workouts ?? 0) * 45, 0);
+  const liveTrack = useWorkoutLiveTrack({
+    activeMetric: workoutGoalMetric,
+    onSelectMetric: setWorkoutGoalMetric,
+    targets: workoutGoalTargets,
+    completed,
+    consistency,
+    calories,
+    duration,
+    workoutName: workouts[0]?.workout_plan_name ?? "Live Workout",
+    onOpenWorkoutScreen: () => navigation?.navigate?.("MemberWorkout"),
+  });
 
-  return { kind: "view1" as const, props: { styles, queryRefresh, query, classesQuery, workouts, classes, bookClass, cancelClass, profile: profileQuery.data, unreadNotifications: notificationsQuery.data ?? [], trainer: trainerQuery.data, user, authUid: user?.id ?? null, routeParams: route?.params, navigation, QueryState, DetailGrid, ListSection, displayValue, toneForStatus, completeWorkout } };
+  return { kind: "view1" as const, props: { styles, queryRefresh, query, classesQuery, workouts, classes, bookClass, cancelClass, profile: profileQuery.data, unreadNotifications: notificationsQuery.data ?? [], trainer: trainerQuery.data, user, authUid: user?.id ?? null, routeParams: route?.params, navigation, QueryState, DetailGrid, ListSection, displayValue, toneForStatus, completeWorkout, completed, consistency, calories, duration, workoutGoalMetric, workoutGoalTargets, setWorkoutGoalMetric, setWorkoutGoalTarget, liveTrack } };
 }
 
 export function MemberWorkoutScreen(...args: Parameters<typeof useMemberWorkoutScreenPresentation>): React.JSX.Element {
@@ -283,21 +344,103 @@ export function MemberWorkoutScreen(...args: Parameters<typeof useMemberWorkoutS
 export function useMemberMealPlanScreenPresentation() {
   const navigation = useNavigation<any>();
   const user = useAuthStore((state) => state.user);
+  const activeWorkoutLive = useWorkoutLiveStore((state) => state.workout);
   const { colors: featureColors } = useAppTheme();
   const styles = useMemo(() => createFeatureStyles(featureColors), [featureColors]);
 
-  const query = useMemberMeals();
+  const [selectedDate, setSelectedDate] = useState<string | undefined>(undefined);
+  const nutritionQuery = useMemberNutritionDay(selectedDate);
+  const defaultMealCatalogQuery = useMemberDefaultMealCatalog(selectedDate);
+  const query = useMemberMeals(selectedDate);
   const profileQuery = useMemberProfile();
   const notificationsQuery = useMemberNotifications(true);
   const completeMeal = useCompleteMeal();
   const createMeal = useCreateMemberMealPlan();
-  const [waterMl, setWaterMl] = useState("500");
+  const deleteMeal = useDeleteMemberMealPlan();
+  const deleteCompletedMeal = useDeleteCompletedMemberMeal();
+  const restoreDefaultMeal = useRestoreDefaultMealPlan();
+  const reminderSettingsQuery = useNutritionReminderSettings();
+  const updateReminderSettings = useUpdateNutritionReminderSettings();
+  const uploadReminderSound = useUploadNutritionReminderSound();
+  const deleteReminderSound = useDeleteNutritionReminderSound();
+  const checkDueReminders = useCheckDueNutritionReminders();
+  const generateWorkoutMeal = useGenerateMemberMealPlanFromWorkout();
+  const logNutrition = useLogMemberNutrition();
+  const [waterMl, setWaterMl] = useState("0");
   const [mealPlanTitle, setMealPlanTitle] = useState("");
   const [mealPlanCalories, setMealPlanCalories] = useState("");
   const [mealPlanFoods, setMealPlanFoods] = useState("");
   const [mealPlanValidation, setMealPlanValidation] = useState<string | null>(null);
   const [expandedMealPlanId, setExpandedMealPlanId] = useState<string | null>(null);
   const [isComposerOpen, setComposerOpen] = useState(false);
+
+  const resolvedTargetDate = selectedDate ?? nutritionQuery.data?.date;
+
+  const adjustWater = (deltaMl: number) => {
+    logNutrition.mutate({
+      ...(resolvedTargetDate ? { target_date: resolvedTargetDate } : {}),
+      water_delta_ml: deltaMl,
+    });
+  };
+
+  const adjustCalories = (deltaKcal: number) => {
+    logNutrition.mutate({
+      ...(resolvedTargetDate ? { target_date: resolvedTargetDate } : {}),
+      calories_delta_kcal: deltaKcal,
+    });
+  };
+
+  const removeDefaultFood = (foodKey: string) => {
+    logNutrition.mutate({
+      ...(resolvedTargetDate ? { target_date: resolvedTargetDate } : {}),
+      remove_food_id: foodKey,
+    });
+  };
+
+  const restoreDefaultFoods = () => {
+    logNutrition.mutate({
+      ...(resolvedTargetDate ? { target_date: resolvedTargetDate } : {}),
+      restore_foods: true,
+    });
+  };
+
+  const toggleFoodCompleted = (foodKey: string, completed: boolean) => {
+    logNutrition.mutate({
+      ...(resolvedTargetDate ? { target_date: resolvedTargetDate } : {}),
+      toggle_completed_food_id: foodKey,
+      food_completed: completed,
+    });
+  };
+
+  const deleteCompletedFood = (foodKey: string) => {
+    logNutrition.mutate({
+      ...(resolvedTargetDate ? { target_date: resolvedTargetDate } : {}),
+      delete_completed_food_id: foodKey,
+    });
+  };
+
+  const splitFood = (foodId: string, parts: number, times?: string[]) => {
+    logNutrition.mutate({
+      ...(resolvedTargetDate ? { target_date: resolvedTargetDate } : {}),
+      split_food: { food_id: foodId, parts, ...(times && times.length ? { times } : {}) },
+    });
+  };
+
+  const unsplitFood = (parentFoodId: string) => {
+    logNutrition.mutate({
+      ...(resolvedTargetDate ? { target_date: resolvedTargetDate } : {}),
+      unsplit_food_id: parentFoodId,
+    });
+  };
+
+  const reminderEngine = useNutritionReminders({
+    nutritionDay: nutritionQuery.data ?? null,
+    reminderSettings: reminderSettingsQuery.data ?? nutritionQuery.data?.reminder_settings ?? null,
+    onMarkFoodDone: (foodId) => toggleFoodCompleted(foodId, true),
+    onAddWater: (deltaMl) => adjustWater(deltaMl),
+    onUploadSound: (payload) => uploadReminderSound.mutate(payload),
+    onCheckDueBackend: (targetDate) => checkDueReminders.mutate(targetDate),
+  });
 
   const submitMealPlan = () => {
     const title = mealPlanTitle.trim();
@@ -320,7 +463,7 @@ export function useMemberMealPlanScreenPresentation() {
     }, { onSuccess: (plan) => { setMealPlanTitle(""); setMealPlanCalories(""); setMealPlanFoods(""); setComposerOpen(false); setExpandedMealPlanId(plan.meal_plan_uuid); } });
   };
 
-  return { kind: "view1" as const, props: { styles, queryRefresh, query, profile: profileQuery.data, unreadNotifications: notificationsQuery.data ?? [], user, navigation, waterMl, setWaterMl, mealPlanTitle, setMealPlanTitle, mealPlanCalories, setMealPlanCalories, mealPlanFoods, setMealPlanFoods, mealPlanValidation, submitMealPlan, createMeal, expandedMealPlanId, setExpandedMealPlanId, isComposerOpen, setComposerOpen, QueryState, DetailGrid, ListSection, mealDetails, toneForStatus, completeMeal } };
+  return { kind: "view1" as const, props: { styles, queryRefresh, query, nutritionQuery, nutritionDay: nutritionQuery.data ?? null, defaultMealCatalog: defaultMealCatalogQuery.data ?? null, defaultMealCatalogQuery, generateWorkoutMeal, deleteMeal, deleteCompletedMeal, restoreDefaultMeal, removeDefaultFood, restoreDefaultFoods, toggleFoodCompleted, deleteCompletedFood, splitFood, unsplitFood, reminderSettings: reminderEngine.settings, updateReminderSettings, uploadReminderSound, deleteReminderSound, reminderEngine, selectedDate, setSelectedDate, logNutrition, adjustWater, adjustCalories, activeWorkoutLive, profile: profileQuery.data, unreadNotifications: notificationsQuery.data ?? [], user, navigation, waterMl, setWaterMl, mealPlanTitle, setMealPlanTitle, mealPlanCalories, setMealPlanCalories, mealPlanFoods, setMealPlanFoods, mealPlanValidation, submitMealPlan, createMeal, expandedMealPlanId, setExpandedMealPlanId, isComposerOpen, setComposerOpen, QueryState, DetailGrid, ListSection, mealDetails, toneForStatus, completeMeal } };
 }
 
 export function MemberMealPlanScreen(...args: Parameters<typeof useMemberMealPlanScreenPresentation>): React.JSX.Element {
@@ -442,6 +585,7 @@ export function useMemberClassesScreenPresentation() {
 
   const query = useMemberClasses();
   const workoutsQuery = useMemberWorkouts();
+  const workoutScheduleQuery = useMemberWorkoutSchedule(0, 14);
   const profileQuery = useMemberProfile();
   const notificationsQuery = useMemberNotifications(true);
   const trainerQuery = useMemberTrainer();
@@ -450,10 +594,11 @@ export function useMemberClassesScreenPresentation() {
   const cancelClass = useCancelClass();
   const workouts = workoutsQuery.data ?? [];
   const classes = query.data ?? [];
+  const workoutSchedule = workoutScheduleQuery.data ?? null;
   const upcomingWorkouts = workouts.filter((workout) => workout.completion_status !== "completed");
   const completedWorkouts = workouts.filter((workout) => workout.completion_status === "completed");
 
-  return { kind: "view1" as const, props: { styles, queryRefresh, query, classesQuery: query, workoutsQuery, workouts, classes, upcomingWorkouts, completedWorkouts, profile: profileQuery.data, unreadNotifications: notificationsQuery.data ?? [], trainer: trainerQuery.data, user, authUid: user?.id ?? null, routeParams: route?.params, navigation, QueryState, SectionTitle, ListSection, toneForStatus, cancelClass, bookClass, completeWorkout } };
+  return { kind: "view1" as const, props: { styles, queryRefresh, query, classesQuery: query, workoutsQuery, workoutScheduleQuery, workoutSchedule, workouts, classes, upcomingWorkouts, completedWorkouts, profile: profileQuery.data, unreadNotifications: notificationsQuery.data ?? [], trainer: trainerQuery.data, user, authUid: user?.id ?? null, routeParams: route?.params, navigation, QueryState, SectionTitle, ListSection, toneForStatus, cancelClass, bookClass, completeWorkout } };
 }
 
 export function MemberClassesScreen(...args: Parameters<typeof useMemberClassesScreenPresentation>): React.JSX.Element {
@@ -461,6 +606,7 @@ export function MemberClassesScreen(...args: Parameters<typeof useMemberClassesS
 }
 
 export function useMemberNotificationsScreenPresentation() {
+  const navigation = useNavigation<any>();
   const { colors: featureColors } = useAppTheme();
   const styles = useMemo(() => createFeatureStyles(featureColors), [featureColors]);
 
@@ -469,9 +615,26 @@ export function useMemberNotificationsScreenPresentation() {
   const markRead = useMarkNotificationRead();
   const markAllRead = useMarkAllNotificationsRead();
   const dismissNotification = useDismissNotification();
+  const deleteSelected = useDeleteSelectedNotifications();
   const clearAll = useClearAllNotifications();
 
-  return { kind: "view1" as const, props: { styles, queryRefresh, query, unreadOnly, setUnreadOnly, QueryState, ListSection, markRead, markAllRead, dismissNotification, clearAll } };
+  const resolveTarget = (notification: Pick<MemberNotification, "notification_type" | "title" | "body" | "payload">) =>
+    resolveMemberNotificationTarget(notification, Platform.OS);
+
+  const openNotification = (notification: Pick<MemberNotification, "notification_uuid" | "status" | "read_at" | "notification_type" | "title" | "body" | "payload">) => {
+    const isUnread = notification.status === "unread" || !notification.read_at;
+    if (isUnread && notification.notification_uuid) {
+      markRead.mutate(notification.notification_uuid);
+    }
+    const target = resolveTarget(notification);
+    if (target.params) {
+      navigation.navigate(target.route, target.params);
+    } else {
+      navigation.navigate(target.route);
+    }
+  };
+
+  return { kind: "view1" as const, props: { styles, queryRefresh, query, unreadOnly, setUnreadOnly, QueryState, ListSection, markRead, markAllRead, dismissNotification, deleteSelected, clearAll, resolveTarget, openNotification, navigation } };
 }
 
 export function MemberNotificationsScreen(...args: Parameters<typeof useMemberNotificationsScreenPresentation>): React.JSX.Element {
@@ -598,14 +761,76 @@ export function useMemberSettingsScreenPresentation() {
   const user = useAuthStore((s) => s.user);
   const profileQuery = useMemberProfile();
   const profile = profileQuery.data;
+  const activityQuery = useMemberActivity();
+  const healthSettingsQuery = useMemberHealthSettings();
+  const updateHealthSettings = useUpdateMemberHealthSettings();
+  const updateActivityGoals = useUpdateMemberActivityGoals();
+  const disconnectActivitySource = useDisconnectActivitySource();
+  const deleteActivityHistory = useDeleteMemberActivityHistory();
+  const permissions = useMobilePermissions();
+
   const changePassword = useChangePassword();
   const logout = useLogout();
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const [notifications, setNotifications] = useState(true);
-  const [privacy, setPrivacy] = useState(true);
-  const [appleWatchSync, setAppleWatchSync] = useState(true);
   const [faceIdAuth, setFaceIdAuth] = useState(true);
+  const [manualSyncNotice, setManualSyncNotice] = useState<string | null>(null);
+
+  const healthSettings = healthSettingsQuery.data;
+  const notifications = healthSettings?.notification_preferences?.activity_reminder ?? true;
+  const privacy = !(healthSettings?.share_activity_with_trainer ?? false);
+  const backgroundSyncEnabled = healthSettings?.background_sync_enabled ?? true;
+
+  const setNotifications = (enabled: boolean) => {
+    updateHealthSettings.mutate({
+      notification_preferences: {
+        activity_reminder: enabled,
+        step_goal_achieved: enabled,
+        calorie_goal_achieved: enabled,
+        distance_goal_achieved: enabled,
+        workout_reminder: enabled,
+      },
+    });
+  };
+
+  const setPrivacy = (keepPrivate: boolean) => {
+    updateHealthSettings.mutate({ share_activity_with_trainer: !keepPrivate });
+  };
+
+  const setAppleWatchSync = (enabled: boolean) => {
+    updateHealthSettings.mutate({ background_sync_enabled: enabled });
+  };
+
+  const updateNotificationCategory = (
+    patch: Record<string, boolean | string | null | undefined>,
+  ) => {
+    updateHealthSettings.mutate({ notification_preferences: patch as any });
+  };
+
+  const saveGoals = (payload: {
+    steps_goal?: number;
+    distance_goal_km?: number;
+    calories_goal?: number;
+    active_minutes_goal?: number;
+    weekly_active_days_goal?: number;
+    weekly_steps_goal?: number;
+  }) => {
+    updateActivityGoals.mutate(payload);
+  };
+
+  const triggerManualSync = async () => {
+    setManualSyncNotice("Syncing activity...");
+    try {
+      await Promise.all([
+        activityQuery.refetch(),
+        healthSettingsQuery.refetch(),
+        permissions.refreshPermissionStatuses(),
+      ]);
+      setManualSyncNotice("Activity synced cleanly.");
+    } catch {
+      setManualSyncNotice("Sync queued — will retry when online.");
+    }
+  };
 
   const submitPassword = () => {
     const parsed = changePasswordSchema.safeParse({ old_password: oldPassword, new_password: newPassword });
@@ -615,7 +840,55 @@ export function useMemberSettingsScreenPresentation() {
     changePassword.mutate(parsed.data);
   };
 
-  return { kind: "view1" as const, props: { styles, themeColors, user, profile, profileQuery, oldPassword, setOldPassword, newPassword, setNewPassword, changePassword, submitPassword, notifications, setNotifications, privacy, setPrivacy, appleWatchSync, setAppleWatchSync, faceIdAuth, setFaceIdAuth, isDark, setColorScheme, navigation, logout } };
+  return {
+    kind: "view1" as const,
+    props: {
+      styles,
+      themeColors,
+      user,
+      profile,
+      profileQuery,
+      oldPassword,
+      setOldPassword,
+      newPassword,
+      setNewPassword,
+      changePassword,
+      submitPassword,
+      notifications,
+      setNotifications,
+      privacy,
+      setPrivacy,
+      appleWatchSync: backgroundSyncEnabled,
+      setAppleWatchSync,
+      faceIdAuth,
+      setFaceIdAuth,
+      isDark,
+      setColorScheme,
+      navigation,
+      logout,
+      healthSettings,
+      healthSettingsLoading: healthSettingsQuery.isLoading,
+      updateHealthSettings,
+      updateActivityGoals,
+      saveGoals,
+      updateNotificationCategory,
+      disconnectActivitySource,
+      deleteActivityHistory,
+      manualSyncNotice,
+      triggerManualSync,
+      lastSyncedAt: healthSettings?.last_synced_at ?? activityQuery.data?.today?.updated_at ?? null,
+      permissionStatuses: permissions.permissionStatuses,
+      sensorCapabilities: permissions.sensorCapabilities,
+      healthPlatformLabel: permissions.healthPlatformLabel,
+      requestMotionPermission: permissions.requestMotionPermission,
+      requestHealthPermission: permissions.requestHealthPermission,
+      requestLocationPermission: permissions.requestLocationPermission,
+      requestBackgroundLocationPermission: permissions.requestBackgroundLocationPermission,
+      requestNotificationPermission: permissions.requestNotificationPermission,
+      openDeviceSettings: permissions.openDeviceSettings,
+      openHealthPlatformSettings: permissions.openHealthPlatformSettings,
+    },
+  };
 }
 
 export function MemberSettingsScreen(...args: Parameters<typeof useMemberSettingsScreenPresentation>): React.JSX.Element {

@@ -1,4 +1,5 @@
 import { getMemberC, darkThemeColors } from "../../../../theme/colors";
+import { useAppTheme } from "../../../../theme/AppThemeProvider";
 import React, { useState, useMemo } from "react";
 import {
   View,
@@ -24,8 +25,7 @@ import {
 } from "../../../../hooks/useMember";
 import { useAuthStore } from "../../../../store/useAuthStore";
 
-// ─── Theme Colors ─────────────────────────────────────────────────────────────
-const C = getMemberC(darkThemeColors);
+type MemberPalette = ReturnType<typeof getMemberC>;
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 interface ChallengeItem {
@@ -60,6 +60,12 @@ interface AwardBadge {
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 export function MemberRewardsScreenView(_props?: any) {
+  const theme = typeof useAppTheme === "function" ? useAppTheme() : null;
+  const isDark = theme?.isDark ?? true;
+  const C = useMemo(() => getMemberC(theme?.colors ?? darkThemeColors), [theme?.colors]);
+  const styles = useMemo(() => createStyles(C, isDark), [C, isDark]);
+  const perkRowBg = isDark ? "rgba(255, 255, 255, 0.05)" : "#F2F2F7";
+
   const navigation = useNavigation<any>();
   const query = useMemberRewards();
   const attendanceQuery = useMemberAttendance();
@@ -353,7 +359,7 @@ export function MemberRewardsScreenView(_props?: any) {
             onPress={() => navigation.navigate("MemberNotifications")}
             style={styles.bellBtn}
           >
-            <Ionicons name="notifications-outline" size={18} color={C.white} />
+            <Ionicons name="notifications-outline" size={18} color={C.ink} />
             {unreadNotifications.length > 0 ? <View style={styles.bellBadgeDot} /> : null}
           </Pressable>
 
@@ -697,12 +703,6 @@ export function MemberRewardsScreenView(_props?: any) {
         </View>
       </ScrollView>
 
-      {/* ── Floating Ask Gemini Pill ── */}
-      <View style={styles.floatingGeminiPill}>
-        <Ionicons name="sparkles" size={13} color="#007AFF" />
-        <Text style={styles.floatingGeminiText}>Ask Gemini</Text>
-      </View>
-
       {/* ── Challenge Details Modal ── */}
       <Modal
         visible={selectedChallenge !== null}
@@ -925,14 +925,14 @@ export function MemberRewardsScreenView(_props?: any) {
                     alignItems: "center",
                     justifyContent: "space-between",
                     padding: 12,
-                    backgroundColor: "#1C1C1E",
+                    backgroundColor: perkRowBg,
                     borderRadius: 12,
                     borderWidth: 1,
                     borderColor: C.cardBorder,
                   }}
                 >
                   <View style={{ flex: 1, marginRight: 10 }}>
-                    <Text style={{ color: C.white, fontWeight: "600", fontSize: 13 }}>
+                    <Text style={{ color: C.ink, fontWeight: "600", fontSize: 13 }}>
                       {perk.name}
                     </Text>
                     <Text style={{ color: C.gold, fontSize: 12, fontWeight: "700", marginTop: 2 }}>
@@ -941,7 +941,9 @@ export function MemberRewardsScreenView(_props?: any) {
                   </View>
                   <Pressable
                     style={{
-                      backgroundColor: points >= perk.pts ? C.primary : "#1C1C1E",
+                      backgroundColor: points >= perk.pts ? C.primary : C.card,
+                      borderWidth: points >= perk.pts ? 0 : 1,
+                      borderColor: C.cardBorder,
                       borderRadius: 8,
                       paddingHorizontal: 12,
                       paddingVertical: 6,
@@ -976,7 +978,11 @@ export function MemberRewardsScreenView(_props?: any) {
 }
 
 // ─── Stylesheet ───────────────────────────────────────────────────────────────
-const styles = StyleSheet.create({
+function createStyles(C: MemberPalette, isDark: boolean) {
+  const insetBg = isDark ? "rgba(255, 255, 255, 0.05)" : "#F2F2F7";
+  const modalBackdropBg = isDark ? "rgba(0, 0, 0, 0.8)" : "rgba(0, 0, 0, 0.45)";
+
+  return StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: C.bg,
@@ -1010,7 +1016,7 @@ const styles = StyleSheet.create({
   pageTitle: {
     fontSize: 26,
     fontWeight: "800",
-    color: C.white,
+    color: C.ink,
     letterSpacing: -0.5,
   },
   pageSubtitle: {
@@ -1027,7 +1033,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: C.card,
+    backgroundColor: insetBg,
     borderWidth: 1,
     borderColor: C.cardBorder,
     borderRadius: 12,
@@ -1052,12 +1058,12 @@ const styles = StyleSheet.create({
   demoStateBtnText: {
     fontSize: 12,
     fontWeight: "700",
-    color: C.white,
+    color: C.ink,
   },
   searchBar: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: C.card,
+    backgroundColor: insetBg,
     borderWidth: 1,
     borderColor: C.cardBorder,
     borderRadius: 12,
@@ -1067,7 +1073,7 @@ const styles = StyleSheet.create({
     minWidth: 180,
   },
   searchInput: {
-    color: C.white,
+    color: C.ink,
     fontSize: 13,
     flex: 1,
     padding: 0,
@@ -1077,7 +1083,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: C.card,
+    backgroundColor: insetBg,
     borderWidth: 1,
     borderColor: C.cardBorder,
     alignItems: "center",
@@ -1163,7 +1169,7 @@ const styles = StyleSheet.create({
   metricMainValue: {
     fontSize: 32,
     fontWeight: "800",
-    color: C.white,
+    color: C.ink,
     letterSpacing: -1,
   },
   metricUnitText: {
@@ -1253,7 +1259,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 17,
     fontWeight: "800",
-    color: C.white,
+    color: C.ink,
   },
   sectionSubtitle: {
     fontSize: 12,
@@ -1262,7 +1268,7 @@ const styles = StyleSheet.create({
   },
   filterPillsWrap: {
     flexDirection: "row",
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderRadius: 14,
     padding: 3,
     borderWidth: 1,
@@ -1274,7 +1280,7 @@ const styles = StyleSheet.create({
     borderRadius: 11,
   },
   filterTabBtnActive: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: C.card,
   },
   filterTabBtnText: {
     fontSize: 12,
@@ -1282,7 +1288,7 @@ const styles = StyleSheet.create({
     color: C.muted,
   },
   filterTabBtnTextActive: {
-    color: C.white,
+    color: C.ink,
   },
 
   // ── Challenge Card
@@ -1319,7 +1325,7 @@ const styles = StyleSheet.create({
   challengeTitle: {
     fontSize: 15,
     fontWeight: "800",
-    color: C.white,
+    color: C.ink,
   },
   challengeTag: {
     paddingHorizontal: 8,
@@ -1353,7 +1359,7 @@ const styles = StyleSheet.create({
   progressLabelRight: {
     fontSize: 12,
     fontWeight: "700",
-    color: C.white,
+    color: C.ink,
   },
   challengeProgressBarTrack: {
     height: 4,
@@ -1384,7 +1390,7 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   viewDetailsBtn: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderWidth: 1,
     borderColor: C.cardBorder,
     borderRadius: 12,
@@ -1393,7 +1399,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   viewDetailsBtnText: {
-    color: C.white,
+    color: C.ink,
     fontSize: 12,
     fontWeight: "700",
   },
@@ -1421,12 +1427,12 @@ const styles = StyleSheet.create({
     height: 68,
     borderRadius: 34,
     borderWidth: 2,
-    backgroundColor: "#000000",
+    backgroundColor: insetBg,
     alignItems: "center",
     justifyContent: "center",
     marginVertical: 6,
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
+    shadowOpacity: isDark ? 0.3 : 0.14,
     shadowRadius: 10,
   },
   badgeMetallicInner: {
@@ -1434,14 +1440,14 @@ const styles = StyleSheet.create({
     height: 54,
     borderRadius: 27,
     borderWidth: 1.5,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: C.card,
     alignItems: "center",
     justifyContent: "center",
   },
   badgeTitle: {
     fontSize: 13,
     fontWeight: "800",
-    color: C.white,
+    color: C.ink,
     textAlign: "center",
   },
   badgeCategory: {
@@ -1449,13 +1455,13 @@ const styles = StyleSheet.create({
     color: C.muted,
   },
   badgeStatusPill: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 3,
     marginTop: 4,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: C.cardBorder,
   },
   badgeStatusPillText: {
     fontSize: 10,
@@ -1464,35 +1470,10 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
 
-  // ── Floating Gemini Pill
-  floatingGeminiPill: {
-    position: "absolute",
-    bottom: 20,
-    right: 28,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    backgroundColor: "#1C1C1E",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.12)",
-    borderRadius: 24,
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    shadowColor: "#000000",
-    shadowOpacity: 0.4,
-    shadowRadius: 10,
-    elevation: 10,
-  },
-  floatingGeminiText: {
-    color: C.white,
-    fontWeight: "600",
-    fontSize: 13,
-  },
-
   // ── Modals
   modalBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.8)",
+    backgroundColor: modalBackdropBg,
     alignItems: "center",
     justifyContent: "center",
     padding: 20,
@@ -1500,7 +1481,7 @@ const styles = StyleSheet.create({
   modalDialog: {
     width: "100%",
     maxWidth: 440,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: C.card,
     borderWidth: 1,
     borderColor: C.cardBorder,
     borderRadius: 24,
@@ -1520,7 +1501,7 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 17,
     fontWeight: "800",
-    color: C.white,
+    color: C.ink,
   },
   modalSubtitle: {
     fontSize: 12,
@@ -1531,7 +1512,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1542,7 +1523,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   modalInfoBox: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: C.cardBorder,
@@ -1562,7 +1543,7 @@ const styles = StyleSheet.create({
   modalInfoVal: {
     fontSize: 14,
     fontWeight: "700",
-    color: C.white,
+    color: C.ink,
   },
   modalActionBtn: {
     borderRadius: 50,
@@ -1579,7 +1560,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   modalCancelBtn: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderWidth: 1,
     borderColor: C.cardBorder,
     borderRadius: 50,
@@ -1587,8 +1568,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   modalCancelBtnText: {
-    color: C.white,
+    color: C.ink,
     fontWeight: "600",
     fontSize: 14,
   },
 });
+}

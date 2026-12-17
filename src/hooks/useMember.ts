@@ -1,11 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { getApiStatus } from "../services/api/client";
+import { shouldRetryQuery } from "../services/queryClient";
 import { memberApi } from "../services/api/member";
 import type {
+  ActivityDataSourceId,
+  ActivityGoalSettingsUpdate,
+  DefaultWorkoutProgramKey,
   MemberGoalCreate,
   MemberGoalUpdate,
+  MemberGenerateMealPlanPayload,
+  MemberHealthSettingsUpdate,
   MemberMealPlanCreate,
+  MemberNutritionLogUpdate,
+  NutritionReminderSettingsUpdate,
+  ReminderSoundUploadPayload,
   MemberProfileUpdate,
   MemberProgressLogCreate,
   TrainerFeedbackPayload,
@@ -22,7 +30,15 @@ export const memberQueryKeys = {
   payments: () => ["member", "payments"] as const,
   attendance: () => ["member", "attendance"] as const,
   workouts: () => ["member", "workouts"] as const,
-  meals: () => ["member", "meals"] as const,
+  workoutScheduleRoot: () => ["member", "workout-schedule"] as const,
+  workoutSchedule: (weekOffset = 0, horizonDays = 60) =>
+    ["member", "workout-schedule", weekOffset, horizonDays] as const,
+  mealsRoot: () => ["member", "meals"] as const,
+  meals: (targetDate?: string) => ["member", "meals", targetDate ?? "today"] as const,
+  nutritionRoot: () => ["member", "nutrition"] as const,
+  nutritionDay: (targetDate?: string) => ["member", "nutrition", targetDate ?? "today"] as const,
+  nutritionReminderSettings: () => ["member", "nutrition", "reminder-settings"] as const,
+  defaultMealCatalog: (targetDate?: string) => ["member", "nutrition", "default-catalog", targetDate ?? "today"] as const,
   progress: () => ["member", "progress"] as const,
   trainer: () => ["member", "trainer"] as const,
   trainerFeedback: () => ["member", "trainer-feedback"] as const,
@@ -31,34 +47,26 @@ export const memberQueryKeys = {
   notifications: (unreadOnly = false) =>
     ["member", "notifications", unreadOnly] as const,
   activity: () => ["member", "activity"] as const,
+  activityGoals: () => ["member", "activity-goals"] as const,
+  healthSettings: () => ["member", "health-settings"] as const,
   goals: () => ["member", "goals"] as const,
   rewards: () => ["member", "rewards"] as const,
   gamification: () => ["member", "gamification"] as const,
 };
 
-function shouldRetryRequest(failureCount: number, error: unknown) {
-  const statusCode = getApiStatus(error);
-
-  if (statusCode && [400, 401, 403, 404, 409, 422, 429].includes(statusCode)) {
-    return false;
-  }
-
-  return failureCount < 1;
-}
-
 function useMemberQuery<T>(
   queryKey: readonly unknown[],
-  queryFn: () => Promise<T>,
+  queryFn: (signal?: AbortSignal) => Promise<T>,
   enabled = true,
 ) {
   return useQuery({
     queryKey,
-    queryFn,
+    queryFn: ({ signal }) => queryFn(signal),
     enabled,
-    retry: shouldRetryRequest,
-    refetchInterval: 30_000,
-    refetchIntervalInBackground: false,
-    refetchOnMount: "always",
+    staleTime: 30_000,
+    retry: shouldRetryQuery,
+    refetchOnMount: true,
+    refetchOnWindowFocus: false,
     refetchOnReconnect: true,
   });
 }
@@ -141,6 +149,28 @@ export function useMemberWorkouts() {
   );
 }
 
+export function useMemberWorkoutSchedule(weekOffset = 0, horizonDays = 60) {
+  return useMemberQuery(
+    memberQueryKeys.workoutSchedule(weekOffset, horizonDays),
+    () => memberApi.getMemberWorkoutSchedule({ weekOffset, horizonDays }),
+  );
+}
+
+export function useSelectDefaultWorkoutProgram() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (programKey: DefaultWorkoutProgramKey | null) =>
+      memberApi.selectDefaultWorkoutProgram(programKey),
+    retry: false,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.workouts() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.workoutScheduleRoot() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.dashboard() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.profile() });
+    },
+  });
+}
+
 export function useCompleteWorkout() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -148,22 +178,88 @@ export function useCompleteWorkout() {
       workoutPlanUuid,
       notes,
       exercises,
+      durationMinutes,
+      caloriesBurned,
     }: {
       workoutPlanUuid: string;
       notes?: string;
       exercises?: unknown[];
-    }) => memberApi.completeWorkout(workoutPlanUuid, { notes, exercises }),
+      durationMinutes?: number;
+      caloriesBurned?: number;
+    }) =>
+      memberApi.completeWorkout(workoutPlanUuid, {
+        notes,
+        exercises,
+        ...(typeof durationMinutes === "number" && durationMinutes > 0
+          ? { duration_minutes: Math.round(durationMinutes) }
+          : {}),
+        ...(typeof caloriesBurned === "number" && caloriesBurned > 0
+          ? { calories_burned: Math.round(caloriesBurned) }
+          : {}),
+      }),
     retry: false,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: memberQueryKeys.workouts() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.workoutScheduleRoot() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.mealsRoot() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.nutritionRoot() });
       queryClient.invalidateQueries({ queryKey: memberQueryKeys.dashboard() });
       queryClient.invalidateQueries({ queryKey: memberQueryKeys.activity() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.profile() });
     },
   });
 }
 
-export function useMemberMeals() {
-  return useMemberQuery(memberQueryKeys.meals(), memberApi.getMemberMeals);
+export function useMemberMeals(targetDate?: string) {
+  return useMemberQuery(
+    memberQueryKeys.meals(targetDate),
+    () => memberApi.getMemberMeals(targetDate),
+  );
+}
+
+export function useMemberNutritionDay(targetDate?: string) {
+  return useMemberQuery(
+    memberQueryKeys.nutritionDay(targetDate),
+    () => memberApi.getMemberNutritionDay(targetDate),
+  );
+}
+
+export function useMemberDefaultMealCatalog(targetDate?: string) {
+  return useMemberQuery(
+    memberQueryKeys.defaultMealCatalog(targetDate),
+    () => memberApi.getMemberDefaultMealCatalog(targetDate),
+  );
+}
+
+export function useGenerateMemberMealPlanFromWorkout() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: MemberGenerateMealPlanPayload) =>
+      memberApi.generateMemberMealPlanFromWorkout(payload),
+    retry: false,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.mealsRoot() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.nutritionRoot() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.dashboard() });
+    },
+  });
+}
+
+export function useLogMemberNutrition() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: MemberNutritionLogUpdate) => memberApi.logMemberNutrition(payload),
+    retry: false,
+    onSuccess: (summary, variables) => {
+      queryClient.setQueryData(memberQueryKeys.nutritionDay(variables.target_date), summary);
+      if (summary?.date) {
+        queryClient.setQueryData(memberQueryKeys.nutritionDay(summary.date), summary);
+      }
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.nutritionRoot() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.mealsRoot() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.dashboard() });
+    },
+  });
 }
 
 export function useCreateMemberMealPlan() {
@@ -172,7 +268,8 @@ export function useCreateMemberMealPlan() {
     mutationFn: (payload: MemberMealPlanCreate) => memberApi.createMemberMealPlan(payload),
     retry: false,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: memberQueryKeys.meals() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.mealsRoot() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.nutritionRoot() });
       queryClient.invalidateQueries({ queryKey: memberQueryKeys.dashboard() });
     },
   });
@@ -185,16 +282,137 @@ export function useCompleteMeal() {
       mealPlanUuid,
       notes,
       waterMl,
+      targetDate,
     }: {
       mealPlanUuid: string;
       notes?: string;
       waterMl?: number;
-    }) => memberApi.completeMeal(mealPlanUuid, { notes, water_ml: waterMl }),
+      targetDate?: string;
+    }) =>
+      memberApi.completeMeal(mealPlanUuid, {
+        notes,
+        water_ml: waterMl,
+        ...(targetDate ? { target_date: targetDate } : {}),
+      }),
     retry: false,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: memberQueryKeys.meals() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.mealsRoot() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.nutritionRoot() });
       queryClient.invalidateQueries({ queryKey: memberQueryKeys.dashboard() });
       queryClient.invalidateQueries({ queryKey: memberQueryKeys.activity() });
+    },
+  });
+}
+
+export function useDeleteMemberMealPlan() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ mealPlanUuid, targetDate }: { mealPlanUuid: string; targetDate?: string }) =>
+      memberApi.deleteMemberMealPlan(mealPlanUuid, targetDate),
+    retry: false,
+    onSuccess: (summary, variables) => {
+      queryClient.setQueryData(memberQueryKeys.nutritionDay(variables.targetDate), summary);
+      if (summary?.date) {
+        queryClient.setQueryData(memberQueryKeys.nutritionDay(summary.date), summary);
+      }
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.mealsRoot() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.nutritionRoot() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.dashboard() });
+    },
+  });
+}
+
+export function useDeleteCompletedMemberMeal() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ mealPlanUuid, targetDate }: { mealPlanUuid: string; targetDate?: string }) =>
+      memberApi.deleteCompletedMemberMeal(mealPlanUuid, targetDate),
+    retry: false,
+    onSuccess: (summary, variables) => {
+      queryClient.setQueryData(memberQueryKeys.nutritionDay(variables.targetDate), summary);
+      if (summary?.date) {
+        queryClient.setQueryData(memberQueryKeys.nutritionDay(summary.date), summary);
+      }
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.mealsRoot() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.nutritionRoot() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.dashboard() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.activity() });
+    },
+  });
+}
+
+export function useRestoreDefaultMealPlan() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (targetDate?: string) => memberApi.restoreDefaultMealPlan(targetDate),
+    retry: false,
+    onSuccess: (summary, targetDate) => {
+      queryClient.setQueryData(memberQueryKeys.nutritionDay(targetDate), summary);
+      if (summary?.date) {
+        queryClient.setQueryData(memberQueryKeys.nutritionDay(summary.date), summary);
+      }
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.mealsRoot() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.nutritionRoot() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.dashboard() });
+    },
+  });
+}
+
+export function useNutritionReminderSettings() {
+  return useMemberQuery(
+    memberQueryKeys.nutritionReminderSettings(),
+    memberApi.getNutritionReminderSettings,
+  );
+}
+
+export function useUpdateNutritionReminderSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: NutritionReminderSettingsUpdate) =>
+      memberApi.updateNutritionReminderSettings(payload),
+    retry: false,
+    onSuccess: (settings) => {
+      queryClient.setQueryData(memberQueryKeys.nutritionReminderSettings(), settings);
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.nutritionRoot() });
+    },
+  });
+}
+
+export function useUploadNutritionReminderSound() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: ReminderSoundUploadPayload) =>
+      memberApi.uploadNutritionReminderSound(payload),
+    retry: false,
+    onSuccess: (settings) => {
+      queryClient.setQueryData(memberQueryKeys.nutritionReminderSettings(), settings);
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.nutritionRoot() });
+    },
+  });
+}
+
+export function useDeleteNutritionReminderSound() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => memberApi.deleteNutritionReminderSound(),
+    retry: false,
+    onSuccess: (settings) => {
+      queryClient.setQueryData(memberQueryKeys.nutritionReminderSettings(), settings);
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.nutritionRoot() });
+    },
+  });
+}
+
+export function useCheckDueNutritionReminders() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (targetDate?: string) => memberApi.checkDueNutritionReminders(targetDate),
+    retry: false,
+    onSuccess: (res) => {
+      if (res?.notifications_created > 0) {
+        queryClient.invalidateQueries({ queryKey: memberQueryKeys.notifications(true) });
+        queryClient.invalidateQueries({ queryKey: memberQueryKeys.notifications(false) });
+      }
     },
   });
 }
@@ -346,6 +564,20 @@ export function useDismissNotification() {
   });
 }
 
+export function useDeleteSelectedNotifications() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: memberApi.deleteSelectedNotifications,
+    retry: false,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["member", "notifications"] });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.dashboard() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.activity() });
+      queryClient.invalidateQueries({ queryKey: ["notifications"] });
+    },
+  });
+}
+
 export function useClearAllNotifications() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -442,6 +674,67 @@ export function useSyncMemberActivity() {
     retry: false,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: memberQueryKeys.activity() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.dashboard() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.healthSettings() });
+    },
+  });
+}
+
+export function useMemberActivityGoals() {
+  return useMemberQuery(memberQueryKeys.activityGoals(), memberApi.getActivityGoals);
+}
+
+export function useUpdateMemberActivityGoals() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: ActivityGoalSettingsUpdate) => memberApi.updateActivityGoals(payload),
+    retry: false,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.activityGoals() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.activity() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.healthSettings() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.goals() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.dashboard() });
+    },
+  });
+}
+
+export function useMemberHealthSettings() {
+  return useMemberQuery(memberQueryKeys.healthSettings(), memberApi.getHealthSettings);
+}
+
+export function useUpdateMemberHealthSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: MemberHealthSettingsUpdate) => memberApi.updateHealthSettings(payload),
+    retry: false,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.healthSettings() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.activity() });
+    },
+  });
+}
+
+export function useDisconnectActivitySource() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (sourceId: ActivityDataSourceId) => memberApi.disconnectActivitySource(sourceId),
+    retry: false,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.healthSettings() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.activity() });
+    },
+  });
+}
+
+export function useDeleteMemberActivityHistory() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => memberApi.deleteActivityHistory(),
+    retry: false,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.activity() });
+      queryClient.invalidateQueries({ queryKey: memberQueryKeys.healthSettings() });
       queryClient.invalidateQueries({ queryKey: memberQueryKeys.dashboard() });
     },
   });

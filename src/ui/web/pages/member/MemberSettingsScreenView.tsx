@@ -1,6 +1,7 @@
 import { getMemberC, darkThemeColors } from "../../../../theme/colors";
+import { useAppTheme } from "../../../../theme/AppThemeProvider";
 import * as React from "react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -16,19 +17,36 @@ import { Ionicons } from "@expo/vector-icons";
 import type { useMemberSettingsScreenPresentation } from "../../../../screens/member/MemberFeatureScreens";
 import { requestLogoutConfirmation } from "../../../../utils/logoutConfirmation";
 import { getApiErrorMessage } from "../../../../services/api/client";
+import {
+  DEFAULT_ACTIVITY_NOTIFICATION_PREFS,
+  FITNESS_NOTIFICATION_CATEGORIES,
+} from "../../../../services/activityNotifications";
 
-// ─── Design Tokens ───────────────────────────────────────────────────────────
-const C = getMemberC(darkThemeColors);
+type MemberPalette = ReturnType<typeof getMemberC>;
 
 export function MemberSettingsScreenView({
   model,
 }: {
   model: ReturnType<typeof useMemberSettingsScreenPresentation>;
 }): React.ReactNode {
+  const theme = typeof useAppTheme === "function" ? useAppTheme() : null;
+  const themeIsDark = theme?.isDark ?? true;
+  const C = useMemo(() => getMemberC(theme?.colors ?? darkThemeColors), [theme?.colors]);
+  const s = useMemo(() => createStyles(C, themeIsDark), [C, themeIsDark]);
+  const switchFalseTrack = themeIsDark ? "#2C2C2E" : "#D1D1D6";
+  const switchFalseThumb = themeIsDark ? "#F2F2F7" : "#FFFFFF";
+
   const { width } = useWindowDimensions();
-  const [section, setSection] = useState<"Preferences" | "Appearance" | "Security">("Preferences");
+  const [section, setSection] = useState<"Preferences" | "Health & Activity" | "Appearance" | "Security">("Preferences");
   const [showOldPassword, setShowOldPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
+  const [stepsGoalInput, setStepsGoalInput] = useState("10000");
+  const [distanceGoalInput, setDistanceGoalInput] = useState("5");
+  const [caloriesGoalInput, setCaloriesGoalInput] = useState("300");
+  const [minutesGoalInput, setMinutesGoalInput] = useState("30");
+  const [weeklyDaysInput, setWeeklyDaysInput] = useState("5");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [healthMessage, setHealthMessage] = useState<string | null>(null);
 
   if (model == null) return null;
   if (typeof model !== "object" || !("kind" in model)) return model;
@@ -130,6 +148,33 @@ export function MemberSettingsScreenView({
                 </Text>
               </Pressable>
 
+              {/* Health & Activity Tab */}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected: section === "Health & Activity" }}
+                onPress={() => setSection("Health & Activity")}
+                style={[
+                  s.navBtn,
+                  section === "Health & Activity" ? s.navBtnActive : s.navBtnInactive,
+                ]}
+              >
+                <Ionicons
+                  name="fitness-outline"
+                  size={18}
+                  color={section === "Health & Activity" ? C.primary : C.muted}
+                />
+                <Text
+                  style={[
+                    s.navBtnText,
+                    section === "Health & Activity"
+                      ? s.navBtnTextActive
+                      : s.navBtnTextInactive,
+                  ]}
+                >
+                  Health &amp; Activity
+                </Text>
+              </Pressable>
+
               {/* Appearance Tab */}
               <Pressable
                 accessibilityRole="button"
@@ -204,9 +249,9 @@ export function MemberSettingsScreenView({
                   <Switch
                     value={notifications}
                     onValueChange={setNotifications}
-                    trackColor={{ true: C.teal, false: "#1C1C1E" }}
-                    thumbColor={notifications ? C.primary : "#F2F2F7"}
-                    ios_backgroundColor="#1C1C1E"
+                    trackColor={{ true: C.teal, false: switchFalseTrack }}
+                    thumbColor={notifications ? C.primary : switchFalseThumb}
+                    ios_backgroundColor={switchFalseTrack}
                   />
                 </View>
 
@@ -221,13 +266,148 @@ export function MemberSettingsScreenView({
                   <Switch
                     value={privacy}
                     onValueChange={setPrivacy}
-                    trackColor={{ true: C.teal, false: "#1C1C1E" }}
-                    thumbColor={privacy ? C.primary : "#F2F2F7"}
-                    ios_backgroundColor="#1C1C1E"
+                    trackColor={{ true: C.teal, false: switchFalseTrack }}
+                    thumbColor={privacy ? C.primary : switchFalseThumb}
+                    ios_backgroundColor={switchFalseTrack}
                   />
                 </View>
               </View>
             )}
+
+            {/* TAB: HEALTH & ACTIVITY */}
+            {section === "Health & Activity" && (() => {
+              const mp = model.props as any;
+              const notifPrefs = {
+                ...DEFAULT_ACTIVITY_NOTIFICATION_PREFS,
+                ...(mp.healthSettings?.notification_preferences ?? {}),
+              };
+              return (
+                <View style={s.tabSection}>
+                  <View style={s.securityCard}>
+                    <Text style={s.securityCardTitle}>Daily &amp; Weekly Activity Goals</Text>
+                    <View style={s.fieldGroup}>
+                      <Text style={s.fieldLabel}>Daily Steps Goal</Text>
+                      <TextInput
+                        value={stepsGoalInput}
+                        onChangeText={setStepsGoalInput}
+                        keyboardType="numeric"
+                        style={s.textInputField}
+                      />
+                    </View>
+                    <View style={s.fieldGroup}>
+                      <Text style={s.fieldLabel}>Daily Distance Goal (km)</Text>
+                      <TextInput
+                        value={distanceGoalInput}
+                        onChangeText={setDistanceGoalInput}
+                        keyboardType="decimal-pad"
+                        style={s.textInputField}
+                      />
+                    </View>
+                    <View style={s.fieldGroup}>
+                      <Text style={s.fieldLabel}>Daily Active Calories Burn (kcal)</Text>
+                      <TextInput
+                        value={caloriesGoalInput}
+                        onChangeText={setCaloriesGoalInput}
+                        keyboardType="numeric"
+                        style={s.textInputField}
+                      />
+                    </View>
+                    <View style={s.fieldGroup}>
+                      <Text style={s.fieldLabel}>Daily Active Minutes / Weekly Active Days</Text>
+                      <View style={{ flexDirection: "row", gap: 10 }}>
+                        <TextInput
+                          value={minutesGoalInput}
+                          onChangeText={setMinutesGoalInput}
+                          keyboardType="numeric"
+                          style={[s.textInputField, { flex: 1 }]}
+                        />
+                        <TextInput
+                          value={weeklyDaysInput}
+                          onChangeText={setWeeklyDaysInput}
+                          keyboardType="numeric"
+                          style={[s.textInputField, { flex: 1 }]}
+                        />
+                      </View>
+                    </View>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => {
+                        mp.saveGoals?.({
+                          steps_goal: Math.max(1000, Math.min(100000, Math.round(Number(stepsGoalInput) || 10000))),
+                          distance_goal_km: Math.max(0.5, Math.min(50, Number(distanceGoalInput) || 5)),
+                          calories_goal: Math.max(50, Math.min(5000, Math.round(Number(caloriesGoalInput) || 300))),
+                          active_minutes_goal: Math.max(10, Math.min(300, Math.round(Number(minutesGoalInput) || 30))),
+                          weekly_active_days_goal: Math.max(1, Math.min(7, Math.round(Number(weeklyDaysInput) || 5))),
+                        });
+                        setHealthMessage("Daily and weekly goals saved across all devices.");
+                      }}
+                      style={s.changePasswordBtn}
+                    >
+                      <Text style={s.changePasswordBtnText}>Save Activity Goals</Text>
+                    </Pressable>
+                  </View>
+
+                  <View style={s.securityCard}>
+                    <Text style={s.securityCardTitle}>Notification Categories</Text>
+                    {FITNESS_NOTIFICATION_CATEGORIES.map((cat) => {
+                      const checked = Boolean((notifPrefs as any)[cat.key]);
+                      return (
+                        <View key={cat.key} style={s.settingRow}>
+                          <View style={s.settingRowMeta}>
+                            <Text style={s.settingRowTitle}>{cat.title}</Text>
+                            <Text style={s.settingRowSub}>{cat.description}</Text>
+                          </View>
+                          <Switch
+                            value={checked}
+                            onValueChange={(val) => mp.updateNotificationCategory?.({ [cat.key]: val })}
+                            trackColor={{ true: C.teal, false: switchFalseTrack }}
+                            thumbColor={checked ? C.primary : switchFalseThumb}
+                            ios_backgroundColor={switchFalseTrack}
+                          />
+                        </View>
+                      );
+                    })}
+                  </View>
+
+                  <View style={s.securityCard}>
+                    <Text style={s.securityCardTitle}>Sync, Privacy &amp; Data Controls</Text>
+                    <Text style={s.settingRowSub}>
+                      Web displays synchronized records from your PulseFit mobile app. Hardware step and health permissions are controlled directly on your phone.
+                    </Text>
+                    <View style={{ flexDirection: "row", gap: 10, marginTop: 10 }}>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => {
+                          void mp.triggerManualSync?.();
+                          setHealthMessage("Refreshed synchronized activity data.");
+                        }}
+                        style={[s.changePasswordBtn, { flex: 1 }]}
+                      >
+                        <Text style={s.changePasswordBtnText}>Refresh Synced Data</Text>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => {
+                          if (!confirmDelete) {
+                            setConfirmDelete(true);
+                          } else {
+                            mp.deleteActivityHistory?.mutate?.();
+                            setConfirmDelete(false);
+                            setHealthMessage("Recorded activity history deleted.");
+                          }
+                        }}
+                        style={[s.changePasswordBtn, { flex: 1, backgroundColor: "#FF3B30" }]}
+                      >
+                        <Text style={s.changePasswordBtnText}>
+                          {confirmDelete ? "Confirm Delete History" : "Delete Activity History"}
+                        </Text>
+                      </Pressable>
+                    </View>
+                    {healthMessage ? <Text style={[s.settingRowSub, { marginTop: 8 }]}>{healthMessage}</Text> : null}
+                  </View>
+                </View>
+              );
+            })()}
 
             {/* TAB: APPEARANCE */}
             {section === "Appearance" && (
@@ -245,9 +425,9 @@ export function MemberSettingsScreenView({
                     onValueChange={(enabled) =>
                       setColorScheme(enabled ? "dark" : "light")
                     }
-                    trackColor={{ true: C.green, false: "#1C1C1E" }}
-                    thumbColor={isDark ? "#FFFFFF" : "#F2F2F7"}
-                    ios_backgroundColor="#1C1C1E"
+                    trackColor={{ true: C.green, false: switchFalseTrack }}
+                    thumbColor={isDark ? "#FFFFFF" : switchFalseThumb}
+                    ios_backgroundColor={switchFalseTrack}
                   />
                 </View>
               </View>
@@ -362,7 +542,7 @@ export function MemberSettingsScreenView({
                 }
                 style={s.dashboardBtn}
               >
-                <Ionicons name="speedometer-outline" size={18} color="#FFFFFF" />
+                <Ionicons name="speedometer-outline" size={18} color={C.ink} />
                 <Text style={s.dashboardBtnText}>Dashboard</Text>
               </Pressable>
 
@@ -381,19 +561,15 @@ export function MemberSettingsScreenView({
         </View>
       </ScrollView>
 
-      {/* ── FLOATING ASK GEMINI PILL ── */}
-      <View style={s.floatingWrap} pointerEvents="box-none">
-        <Pressable accessibilityRole="button" style={s.geminiPill}>
-          <Ionicons name="sparkles" size={14} color="#FFFFFF" />
-          <Text style={s.geminiText}>Ask Gemini</Text>
-        </Pressable>
-      </View>
     </View>
   );
 }
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
-const s = StyleSheet.create({
+function createStyles(C: MemberPalette, isDark: boolean) {
+  const insetBg = isDark ? "rgba(255, 255, 255, 0.05)" : "#F2F2F7";
+
+  return StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: C.bg,
@@ -417,9 +593,9 @@ const s = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: C.card,
     borderWidth: 1,
-    borderColor: "#1C1C1E",
+    borderColor: C.cardBorder,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -552,7 +728,7 @@ const s = StyleSheet.create({
   inputContainer: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#000000",
+    backgroundColor: insetBg,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: C.cardBorder,
@@ -629,14 +805,14 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: C.card,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#1C1C1E",
+    borderColor: C.cardBorder,
     paddingVertical: 14,
   },
   dashboardBtnText: {
-    color: "#FFFFFF",
+    color: C.ink,
     fontSize: 14,
     fontWeight: "600",
   },
@@ -655,32 +831,6 @@ const s = StyleSheet.create({
     fontSize: 14,
     fontWeight: "700",
   },
-
-  // Floating Gemini Pill
-  floatingWrap: {
-    position: "absolute",
-    bottom: 20,
-    right: 20,
-  },
-  geminiPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: "rgba(0, 122, 255, 0.14)",
-    borderRadius: 20,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderWidth: 1,
-    borderColor: "rgba(0, 122, 255, 0.14)",
-    shadowColor: "#000000",
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 6,
-  },
-  geminiText: {
-    color: "#FFFFFF",
-    fontSize: 13,
-    fontWeight: "600",
-  },
 });
+}
 

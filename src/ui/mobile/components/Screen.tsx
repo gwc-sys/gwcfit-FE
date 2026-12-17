@@ -48,7 +48,7 @@ export function Screen({
   const availableWidth = Math.max(0, width - insets.left - insets.right);
   const horizontalPadding = getResponsiveScreenPadding(availableWidth);
   const bottomPadding = insideTabs
-    ? 64 + Math.max(insets.bottom, 12) + 24
+    ? Math.max(tabBarHeight, 64) + Math.max(insets.bottom, 12) + 32
     : getResponsiveBottomInset(width, insets.bottom);
   const resolvedMaxWidth = resolveContentMaxWidth(availableWidth, maxWidth);
   const topPadding = width < breakpoints.tablet ? getResponsiveSpacing(width, spacing.md) : getResponsiveSpacing(width, spacing.lg);

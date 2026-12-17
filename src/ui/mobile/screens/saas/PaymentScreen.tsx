@@ -1,37 +1,67 @@
-import React, { Fragment, useMemo, useRef, useState } from "react";
+import { Ionicons } from "@expo/vector-icons";
+import React, { Fragment, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
-  Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Line, Text as SvgText } from "react-native-svg";
-import { Ionicons } from "@expo/vector-icons";
 import { OwnerMembershipPayments } from "../../../../features/operations/MembershipCheckout";
-import { controlMetrics } from "../../theme/theme";
-import { useAppTheme } from "../../../../theme/AppThemeProvider";
-import { NoticeBanner } from "../../components/NoticeBanner";
-import { Screen } from "../../components/Screen";
-import { showAlert } from "../../../../utils/appAlert";
-import { getApiErrorMessage } from "../../../../services/api/client";
-import type { Gym, Member, Payment } from "../../../../types/saas";
-import { formatCurrency, formatDate } from "../../../../utils/formatters";
 import { AccessDeniedScreen } from "../../../../screens/saas/AccessDeniedScreen";
 import type {
-  usePaymentScreenPresentation,
+  useChartPresentation,
   useMetricPresentation,
   usePaymentFiltersPresentation,
-  useTablePresentation,
-  usePlatformPaymentsDashboardPresentation,
-  useChartPresentation,
-  useRecentPresentation,
-  useReceiptModalPresentation,
+  usePaymentScreenPresentation,
   useReceiptDetailPresentation,
+  useReceiptModalPresentation,
+  useRecentPresentation,
+  useTablePresentation,
 } from "../../../../screens/saas/PaymentScreen";
+import { getApiErrorMessage } from "../../../../services/api/client";
+import { useAppTheme } from "../../../../theme/AppThemeProvider";
+import type { Payment } from "../../../../types/saas";
+import { showAlert } from "../../../../utils/appAlert";
+import { formatCurrency, formatDate } from "../../../../utils/formatters";
+import { Pressable } from "../../components/NativePressable";
+import { NoticeBanner } from "../../components/NoticeBanner";
+import { controlMetrics } from "../../theme/theme";
+
+function shortPaymentRef(id: string): string {
+  return `PAY-${id.replace(/[^a-zA-Z0-9]/g, "").slice(0, 8).toUpperCase() || "TXN"}`;
+}
+
+function getStatusMeta(status?: string | null) {
+  const s = String(status || "paid").toLowerCase();
+  if (s === "pending") {
+    return { label: "Pending", fg: "#E91E63", bg: "rgba(233, 30, 99, 0.14)" };
+  }
+  if (s === "overdue") {
+    return { label: "Overdue", fg: "#FF3B30", bg: "rgba(255, 59, 48, 0.14)" };
+  }
+  if (s === "refunded") {
+    return { label: "Refunded", fg: "#007AFF", bg: "rgba(0, 122, 255, 0.14)" };
+  }
+  return { label: "Paid", fg: "#34C759", bg: "rgba(52, 199, 89, 0.14)" };
+}
+
+function getMethodVisual(method?: string | null): { icon: keyof typeof Ionicons.glyphMap; color: string; bg: string } {
+  const m = String(method || "cash").toLowerCase();
+  if (m === "upi") {
+    return { icon: "qr-code-outline", color: "#007AFF", bg: "rgba(0, 122, 255, 0.12)" };
+  }
+  if (m === "card") {
+    return { icon: "card-outline", color: "#E91E63", bg: "rgba(233, 30, 99, 0.12)" };
+  }
+  if (m === "cash") {
+    return { icon: "cash-outline", color: "#34C759", bg: "rgba(52, 199, 89, 0.12)" };
+  }
+  return { icon: "receipt-outline", color: "#007AFF", bg: "rgba(0, 122, 255, 0.12)" };
+}
 
 export function PaymentScreenView({
   model,
@@ -39,7 +69,10 @@ export function PaymentScreenView({
   model: ReturnType<typeof usePaymentScreenPresentation>;
 }): React.ReactNode {
   const scrollRef = useRef<any>(null);
-  const duesY = useRef(0);
+  const insets = useSafeAreaInsets();
+  const [activeSection, setActiveSection] = useState<"history" | "record" | "qr">("history");
+  const [memberPickerOpen, setMemberPickerOpen] = useState(false);
+  const [selectedReceipt, setSelectedReceipt] = useState<Payment | null>(null);
 
   if (model == null) return null;
   if (typeof model !== "object" || !("kind" in model)) return model;
@@ -48,38 +81,22 @@ export function PaymentScreenView({
     case "view1": {
       return <AccessDeniedScreen />;
     }
-    case "view2": {
-      const { PlatformPaymentsDashboard, payments, allMembers, gq, developerGq, pq, mq } =
-        model.props;
-      return (
-        <PlatformPaymentsDashboard
-          payments={payments}
-          members={allMembers}
-          gyms={gq.data ?? []}
-          developerGyms={developerGq.data ?? []}
-          loading={pq.isLoading || mq.isLoading || gq.isLoading || developerGq.isLoading}
-          error={pq.error || mq.error || gq.error || developerGq.error}
-        />
-      );
-    }
     case "view3": {
       const {
         styles,
         colors,
-        search,
+        search = "",
         setSearch,
-        total,
-        pending,
-        members,
+        total = 0,
+        pending = 0,
+        members = [],
         setTab,
-        tab,
-        plans,
-        shown,
-        payments,
-        setShowMembers,
+        tab = "all",
+        plans = [],
+        shown = [],
+        payments = [],
         member,
-        showMembers,
-        memberSearch,
+        memberSearch = "",
         setMemberSearch,
         setMemberId,
         setPlanId,
@@ -92,43 +109,72 @@ export function PaymentScreenView({
         save,
       } = model.props;
 
-      // Real data from query
-      const activePayments = shown;
-      const displayTotal = formatCurrency(total, "INR");
-      const displayPending = formatCurrency(pending, "INR");
-      const displayMembers = String(members.length);
+      const paymentsList: Payment[] = payments ?? [];
+      const activePayments: Payment[] = shown ?? [];
+      const membersList = members ?? [];
+      const activePlans = plans ?? [];
 
-      // Real plans
-      const activePlans = plans;
+      const now = new Date();
+      const thisMonthPaid = paymentsList.filter((item) => {
+        if (item.status !== "paid" || !item.paid_at) return false;
+        const d = new Date(item.paid_at);
+        return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+      });
+      const thisMonthTotal = thisMonthPaid.reduce((sum, item) => sum + Number(item.amount_cents ?? 0), 0);
+      const totalPaidCount = paymentsList.filter((item) => item.status === "paid").length;
+
+      const memberSearchTerm = String(memberSearch ?? "").trim().toLowerCase();
+      const filteredPickerMembers = !memberSearchTerm
+        ? membersList
+        : membersList.filter((m) =>
+            `${m.first_name ?? ""} ${m.last_name ?? ""} ${m.member_code ?? ""} ${m.phone ?? ""} ${m.email ?? ""}`
+              .toLowerCase()
+              .includes(memberSearchTerm),
+          );
+
       const selectedPlanId = planId || activePlans[0]?.id || "";
-
-      const planRow1 = activePlans.slice(0, 3);
-      const planRow2 = activePlans.slice(3);
-
-      // Selected member display name
       const memberDisplayName = member
-        ? `${member.first_name} ${member.last_name}`
-        : "Select a member";
+        ? `${member.first_name} ${member.last_name}`.trim()
+        : "Choose unpaid member";
 
-      const handleScrollToDues = () => {
-        scrollRef.current?.scrollTo({ y: duesY.current || 900, animated: true });
+      const openRecordSection = () => {
+        setActiveSection("record");
+        scrollRef.current?.scrollTo({ y: 0, animated: true });
       };
+
+      const statusFilterTabs: Array<[string, string]> = [
+        ["all", "All"],
+        ["paid", "Paid"],
+        ["pending", "Pending"],
+        ["overdue", "Overdue"],
+        ["refunded", "Refunded"],
+      ];
+
+      const paymentMethods: Array<{ key: string; label: string; icon: keyof typeof Ionicons.glyphMap }> = [
+        { key: "cash", label: "Cash", icon: "cash-outline" },
+        { key: "upi", label: "UPI", icon: "qr-code-outline" },
+        { key: "card", label: "Card", icon: "card-outline" },
+        { key: "other", label: "Other", icon: "ellipsis-horizontal" },
+      ];
 
       return (
         <ScrollView
           ref={scrollRef}
-          style={{ flex: 1, backgroundColor: "#000000" }}
-          contentContainerStyle={styles.screen}
+          style={{ flex: 1, backgroundColor: colors.background }}
+          contentContainerStyle={[
+            styles.screen,
+            { paddingTop: Math.max(insets.top + 8, 14) },
+          ]}
           keyboardShouldPersistTaps="handled"
         >
-          {/* 1. Header Row */}
+          {/* 1. Compact Header */}
           <View style={styles.header}>
-            <View>
+            <View style={styles.headerLeft}>
               <Text accessibilityRole="header" style={styles.title}>
                 Payments
               </Text>
-              <Text style={styles.sub}>
-                Record and update member dues with easy tracking.
+              <Text style={styles.sub} numberOfLines={1}>
+                Collections, member dues & UPI verification
               </Text>
             </View>
 
@@ -139,354 +185,572 @@ export function PaymentScreenView({
                 onPress={() => showAlert("Export Payments", "Payment report CSV is ready for export.")}
                 style={styles.exportButton}
               >
-                <Ionicons name="download-outline" size={17} color="#34C759" />
-                <Text style={styles.exportButtonText}>Export</Text>
+                <Ionicons name="download-outline" size={18} color="#34C759" />
               </Pressable>
 
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Record payment"
-                onPress={handleScrollToDues}
+                onPress={openRecordSection}
                 style={styles.recordPaymentButton}
               >
-                <Ionicons name="add" size={18} color="#FFFFFF" />
-                <Text style={styles.recordPaymentButtonText}>Record Payment</Text>
+                <Ionicons name="add" size={17} color="#FFFFFF" />
+                <Text style={styles.recordPaymentButtonText}>Record</Text>
               </Pressable>
             </View>
           </View>
 
-          {/* 2. Membership payment QR and verification requests cards */}
-          <OwnerMembershipPayments />
-
-          {/* 3. 4 KPI Stat Cards (2x2 Grid) */}
-          <View style={styles.metrics}>
-            {/* Card 1: Total Collection */}
-            <View style={styles.metric}>
-              <View style={[styles.statCardIconWrap, { backgroundColor: "rgba(233, 30, 99, 0.16)" }]}>
-                <Ionicons name="card" size={17} color="#E91E63" />
+          {/* 2. Single-Row Live Glance Card */}
+          <View style={styles.glanceCard}>
+            <View style={styles.glanceRow}>
+              <View style={styles.glanceCell}>
+                <Text style={[styles.glanceValue, { color: "#34C759" }]} numberOfLines={1}>
+                  {formatCurrency(total, "INR")}
+                </Text>
+                <Text style={styles.glanceLabel} numberOfLines={1}>
+                  Collected
+                </Text>
               </View>
-              <Text style={styles.metricValue}>{displayTotal}</Text>
-              <Text style={styles.statCardLabel}>
-                Total Collection <Text style={styles.statCardPercentage}>↑ 8.2% this month</Text>
-              </Text>
+
+              <View style={styles.glanceDivider} />
+
+              <View style={styles.glanceCell}>
+                <Text style={[styles.glanceValue, { color: "#E91E63" }]} numberOfLines={1}>
+                  {formatCurrency(pending, "INR")}
+                </Text>
+                <Text style={styles.glanceLabel} numberOfLines={1}>
+                  Pending
+                </Text>
+              </View>
+
+              <View style={styles.glanceDivider} />
+
+              <View style={styles.glanceCell}>
+                <Text style={[styles.glanceValue, { color: "#007AFF" }]} numberOfLines={1}>
+                  {membersList.length}
+                </Text>
+                <Text style={styles.glanceLabel} numberOfLines={1}>
+                  Unpaid
+                </Text>
+              </View>
             </View>
 
-            {/* Card 2: Paid This Month */}
-            <View style={styles.metric}>
-              <View style={[styles.statCardIconWrap, { backgroundColor: "rgba(52, 199, 89, 0.16)" }]}>
-                <Ionicons name="checkmark-circle-outline" size={19} color="#34C759" />
-              </View>
-              <Text style={styles.metricValue}>{displayTotal}</Text>
-              <Text style={styles.statCardLabel}>
-                Paid This Month <Text style={styles.statCardPercentage}>↑ 8.2% this month</Text>
+            <View style={styles.glanceFooter}>
+              <Text style={styles.glanceFooterText}>
+                This month:{" "}
+                <Text style={styles.glanceFooterValue}>
+                  {formatCurrency(thisMonthTotal, "INR")}
+                </Text>
               </Text>
-            </View>
-
-            {/* Card 3: Pending Dues */}
-            <View style={styles.metric}>
-              <View style={[styles.statCardIconWrap, { backgroundColor: "rgba(233, 30, 99, 0.16)" }]}>
-                <Ionicons name="time-outline" size={18} color="#E91E63" />
-              </View>
-              <Text style={styles.metricValue}>{displayPending}</Text>
-              <Text style={styles.statCardLabel}>
-                Pending Dues <Text style={styles.statCardPercentage}>↑ 8.2% this month</Text>
-              </Text>
-            </View>
-
-            {/* Card 4: Total Members */}
-            <View style={styles.metric}>
-              <View style={[styles.statCardIconWrap, { backgroundColor: "rgba(233, 30, 99, 0.16)" }]}>
-                <Ionicons name="person-outline" size={18} color="#E91E63" />
-              </View>
-              <Text style={styles.metricValue}>{displayMembers}</Text>
-              <Text style={styles.statCardLabel}>
-                Total Members <Text style={styles.statCardPercentage}>↑ 8.2% this month</Text>
+              <Text style={styles.glanceFooterText}>
+                {totalPaidCount} paid {totalPaidCount === 1 ? "txn" : "txns"}
               </Text>
             </View>
           </View>
 
-          {/* 4. Filter Tabs (Horizontal Scroll) */}
-          <View style={{ marginTop: 6 }}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ gap: 8 }}
-            >
-              {[
-                ["all", "All Payments"],
-                ["paid", "Paid"],
-                ["pending", "Pending"],
-                ["overdue", "Overdue"],
-                ["refunded", "Refunded"],
-              ].map(([key, label]) => {
-                const isActive = tab === key;
-                return (
-                  <Pressable
-                    key={key}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isActive }}
-                    onPress={() => setTab(key)}
-                    style={[styles.tab, isActive && styles.activeTab]}
-                  >
-                    <Text style={[styles.tabText, isActive && styles.activeTabText]}>
-                      {label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-
-            {/* Scroll Indicator Track */}
-            <View style={styles.scrollTrackRow}>
-              <Ionicons name="caret-back" size={10} color="#F2F2F7" />
-              <View style={styles.scrollTrackBg}>
-                <View style={styles.scrollThumb} />
-              </View>
-              <Ionicons name="caret-forward" size={10} color="#F2F2F7" />
-            </View>
-          </View>
-
-          {/* 5. Search Bar */}
-          <View style={styles.search}>
-            <Ionicons name="search" size={18} color="#1C1C1E" />
-            <TextInput
-              value={search}
-              onChangeText={setSearch}
-              placeholder="Search name or member ID..."
-              placeholderTextColor="#1C1C1E"
-              style={styles.searchInput}
-            />
-            {search ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Clear search"
-                onPress={() => setSearch("")}
-              >
-                <Ionicons name="close-circle" size={18} color="#1C1C1E" />
-              </Pressable>
-            ) : null}
-          </View>
-
-          {/* 6. Payments History List */}
-          <View style={styles.paymentListCard}>
-            {activePayments.length > 0 ? (
-              activePayments.map((item) => (
-                <View key={item.id} style={styles.paymentItemRow}>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <View style={{ flexDirection: "row", alignItems: "center" }}>
-                      <Text numberOfLines={1} style={styles.paymentItemName}>
-                        {item.member_name || "Member"}
-                      </Text>
-                      <View style={styles.paymentPaidBadge}>
-                        <Text style={styles.paymentPaidBadgeText}>
-                          {item.status || "paid"}
-                        </Text>
-                      </View>
-                    </View>
-                    <Text numberOfLines={1} style={styles.paymentItemMeta}>
-                      {item.membership_plan_name || "No plan"} •{" "}
-                      {item.paid_at ? formatDate(item.paid_at) : formatDate(item.created_at)} •{" "}
-                      {(item.method || "CASH").toUpperCase()}
-                    </Text>
-                  </View>
-
-                  <View style={{ flexDirection: "row", alignItems: "center" }}>
-                    <Text style={styles.paymentItemAmount}>
-                      {formatCurrency(item.amount_cents, item.currency || "INR")}
-                    </Text>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="More options"
-                      style={styles.paymentMenuButton}
-                    >
-                      <Ionicons name="ellipsis-vertical" size={15} color="#F2F2F7" />
-                    </Pressable>
-                  </View>
-                </View>
-              ))
-            ) : (
-              <View style={{ paddingVertical: 20, alignItems: "center" }}>
-                <Text style={{ color: "#F2F2F7", fontSize: 13 }}>No payment records found.</Text>
-              </View>
-            )}
-          </View>
-
-          {/* 7. Update Member Dues Section */}
-          <View
-            onLayout={(e) => {
-              duesY.current = e.nativeEvent.layout.y;
-            }}
-            style={styles.duesPanel}
-          >
-            <Text accessibilityRole="header" style={styles.duesPanelTitle}>
-              Update Member Dues
-            </Text>
-
-            {/* Member selector input */}
+          {/* 3. 3-Tab Segmented Switcher (History | Record | QR & Verify) */}
+          <View style={styles.primaryTabBar} accessibilityRole="tablist">
             <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Select member"
-              onPress={() => setShowMembers((v: boolean) => !v)}
-              style={styles.memberSearchBox}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: activeSection === "history" }}
+              onPress={() => setActiveSection("history")}
+              style={[
+                styles.primaryTab,
+                activeSection === "history" && styles.primaryTabActive,
+              ]}
             >
-              <Ionicons name="search" size={17} color="#1C1C1E" />
-              <Text numberOfLines={1} style={{ flex: 1, color: "#FFFFFF", fontSize: 14 }}>
-                {memberDisplayName}
-              </Text>
               <Ionicons
-                name={showMembers ? "chevron-up" : "chevron-down"}
-                size={16}
-                color="#1C1C1E"
+                name="receipt-outline"
+                size={15}
+                color={activeSection === "history" ? "#FFFFFF" : colors.textSecondary}
               />
+              <Text
+                style={[
+                  styles.primaryTabText,
+                  activeSection === "history" && styles.primaryTabTextActive,
+                ]}
+                numberOfLines={1}
+              >
+                History ({paymentsList.length})
+              </Text>
             </Pressable>
 
-            {/* Dropdown list if expanded */}
-            {showMembers && members.length > 0 ? (
-              <View style={styles.memberScroll}>
-                <ScrollView nestedScrollEnabled style={{ maxHeight: 180 }}>
-                  <View style={styles.memberList}>
-                    {members.map((m) => (
+            <Pressable
+              accessibilityRole="tab"
+              accessibilityState={{ selected: activeSection === "record" }}
+              onPress={() => setActiveSection("record")}
+              style={[
+                styles.primaryTab,
+                activeSection === "record" && styles.primaryTabActive,
+              ]}
+            >
+              <Ionicons
+                name="add-circle-outline"
+                size={15}
+                color={activeSection === "record" ? "#FFFFFF" : colors.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.primaryTabText,
+                  activeSection === "record" && styles.primaryTabTextActive,
+                ]}
+                numberOfLines={1}
+              >
+                Record
+              </Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="tab"
+              accessibilityState={{ selected: activeSection === "qr" }}
+              onPress={() => setActiveSection("qr")}
+              style={[
+                styles.primaryTab,
+                activeSection === "qr" && styles.primaryTabActive,
+              ]}
+            >
+              <Ionicons
+                name="qr-code-outline"
+                size={15}
+                color={activeSection === "qr" ? "#FFFFFF" : colors.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.primaryTabText,
+                  activeSection === "qr" && styles.primaryTabTextActive,
+                ]}
+                numberOfLines={1}
+              >
+                QR & Verify
+              </Text>
+            </Pressable>
+          </View>
+
+          {/* 4. Tab Content */}
+          {activeSection === "history" ? (
+            <>
+              {/* Filter Pills */}
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.tabs}
+              >
+                {statusFilterTabs.map(([key, label]) => {
+                  const isActive = tab === key;
+                  return (
+                    <Pressable
+                      key={key}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isActive }}
+                      onPress={() => setTab(key)}
+                      style={[styles.tab, isActive && styles.activeTab]}
+                    >
+                      <Text style={[styles.tabText, isActive && styles.activeTabText]}>
+                        {label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+
+              {/* Search Bar */}
+              <View style={styles.search}>
+                <Ionicons name="search" size={18} color={colors.textSecondary} />
+                <TextInput
+                  value={search}
+                  onChangeText={setSearch}
+                  placeholder="Search member or plan..."
+                  placeholderTextColor={colors.muted}
+                  style={styles.searchInput}
+                />
+                {search ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear search"
+                    onPress={() => setSearch("")}
+                    style={{ padding: 4 }}
+                  >
+                    <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
+                  </Pressable>
+                ) : null}
+              </View>
+
+              {/* Transactions List */}
+              <View style={styles.paymentListCard}>
+                {activePayments.length > 0 ? (
+                  activePayments.map((item, idx) => {
+                    const statusMeta = getStatusMeta(item.status);
+                    const methodVis = getMethodVisual(item.method);
+                    const isLast = idx === activePayments.length - 1;
+                    return (
                       <Pressable
-                        key={m.id}
+                        key={item.id}
                         accessibilityRole="button"
-                        onPress={() => {
-                          setMemberId(m.id);
-                          setShowMembers(false);
-                        }}
+                        accessibilityLabel={`View payment details for ${item.member_name || "Member"}`}
+                        onPress={() => setSelectedReceipt(item)}
                         style={[
-                          styles.member,
-                          member?.id === m.id && styles.selected,
+                          styles.paymentItemRow,
+                          isLast && { borderBottomWidth: 0 },
                         ]}
                       >
-                        <View style={styles.avatar}>
-                          <Text style={styles.avatarText}>
-                            {m.first_name[0]}
-                            {m.last_name[0]}
+                        <View
+                          style={[
+                            styles.paymentMethodIconBox,
+                            { backgroundColor: methodVis.bg },
+                          ]}
+                        >
+                          <Ionicons name={methodVis.icon} size={18} color={methodVis.color} />
+                        </View>
+
+                        <View style={styles.paymentItemBody}>
+                          <View style={styles.paymentNameStatusRow}>
+                            <Text numberOfLines={1} style={styles.paymentItemName}>
+                              {item.member_name || "Member"}
+                            </Text>
+                            <View
+                              style={[
+                                styles.paymentPaidBadge,
+                                { backgroundColor: statusMeta.bg },
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.paymentPaidBadgeText,
+                                  { color: statusMeta.fg },
+                                ]}
+                              >
+                                {statusMeta.label}
+                              </Text>
+                            </View>
+                          </View>
+
+                          <Text numberOfLines={1} style={styles.paymentItemMeta}>
+                            {item.membership_plan_name || "Custom / No plan"} •{" "}
+                            {item.paid_at ? formatDate(item.paid_at) : formatDate(item.created_at)} •{" "}
+                            {(item.method || "CASH").toUpperCase()}
                           </Text>
                         </View>
-                        <View style={styles.memberCopy}>
-                          <Text style={styles.bold}>
-                            {m.first_name} {m.last_name}
+
+                        <View style={styles.paymentAmountRight}>
+                          <Text
+                            style={[
+                              styles.paymentItemAmount,
+                              item.status !== "paid" && { color: colors.ink },
+                            ]}
+                          >
+                            {formatCurrency(item.amount_cents, item.currency || "INR")}
                           </Text>
-                          <Text numberOfLines={1} style={styles.muted}>
-                            {m.member_code}
-                          </Text>
+                          <Ionicons
+                            name="chevron-forward"
+                            size={14}
+                            color={colors.textSecondary}
+                          />
                         </View>
                       </Pressable>
-                    ))}
+                    );
+                  })
+                ) : (
+                  <View style={styles.emptyHistoryWrap}>
+                    <Ionicons name="receipt-outline" size={28} color={colors.textSecondary} />
+                    <Text style={styles.emptyHistoryTitle}>No payment records found</Text>
+                    <Text style={styles.emptyHistorySub}>
+                      {search || tab !== "all"
+                        ? "Try clearing your search or status filter."
+                        : "Tap Record above to log a member payment."}
+                    </Text>
                   </View>
-                </ScrollView>
+                )}
               </View>
-            ) : null}
+            </>
+          ) : activeSection === "record" ? (
+            <View style={styles.duesPanel}>
+              <Text accessibilityRole="header" style={styles.duesPanelTitle}>
+                Record Member Payment
+              </Text>
 
-            {/* Membership Plan Label */}
-            <Text style={styles.label}>Membership Plan</Text>
-
-            {/* Row 1: 3 Plans */}
-            <View style={styles.plansRow1}>
-              {planRow1.map((p) => {
-                const isSelected = selectedPlanId === p.id;
-                return (
-                  <Pressable
-                    key={p.id}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isSelected }}
-                    onPress={() => {
-                      setPlanId(p.id);
-                      setAmount(String(p.price_cents / 100));
-                    }}
-                    style={[styles.planCardSmall, isSelected && styles.planCardSmallSelected]}
-                  >
-                    <Text numberOfLines={1} style={styles.planTitleSmall}>
-                      {p.name}
-                    </Text>
-                    <Text style={styles.planPriceSmall}>
-                      {formatCurrency(p.price_cents, p.currency)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            {/* Row 2: Basic Plan (Full Width) */}
-            {planRow2.map((p) => {
-              const isSelected = selectedPlanId === p.id;
-              return (
-                <Pressable
-                  key={p.id}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: isSelected }}
-                  onPress={() => {
-                    setPlanId(p.id);
-                    setAmount(String(p.price_cents / 100));
-                  }}
-                  style={[styles.planCardFull, isSelected && styles.planCardFullSelected]}
-                >
-                  <Text style={styles.planTitleSmall}>{p.name}</Text>
-                  <Text style={styles.planPriceSmall}>
-                    {formatCurrency(p.price_cents, p.currency)}
+              {/* Member Picker */}
+              <Text style={styles.label}>Member</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Select member"
+                onPress={() => setMemberPickerOpen((v) => !v)}
+                style={styles.memberSearchBox}
+              >
+                <View style={styles.avatar}>
+                  <Text style={styles.avatarText}>
+                    {member
+                      ? `${member.first_name?.[0] ?? ""}${member.last_name?.[0] ?? ""}`.toUpperCase() || "M"
+                      : "M"}
                   </Text>
-                </Pressable>
-              );
-            })}
-
-            {/* Amount Label & Input */}
-            <Text style={styles.label}>Amount (₹)</Text>
-            <TextInput
-              value={amount || "0"}
-              onChangeText={setAmount}
-              keyboardType="numeric"
-              placeholder="0"
-              placeholderTextColor="#1C1C1E"
-              style={styles.input}
-            />
-
-            {/* Payment Method Label & Pills */}
-            <Text style={styles.label}>Payment Method</Text>
-            <View style={styles.methodsRow}>
-              {["cash", "upi", "card", "other"].map((mKey) => {
-                const isSelected = (method || "cash").toLowerCase() === mKey;
-                return (
-                  <Pressable
-                    key={mKey}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isSelected }}
-                    onPress={() => setMethod(mKey)}
-                    style={[styles.methodPill, isSelected && styles.methodPillActive]}
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text
+                    numberOfLines={1}
+                    style={{
+                      color: member ? colors.ink : colors.muted,
+                      fontSize: 14,
+                      fontWeight: "700",
+                    }}
                   >
-                    <Text
-                      style={[
-                        styles.methodPillText,
-                        isSelected && styles.methodPillTextActive,
-                      ]}
-                    >
-                      {mKey.toUpperCase()}
+                    {memberDisplayName}
+                  </Text>
+                  {member?.member_code ? (
+                    <Text numberOfLines={1} style={styles.muted}>
+                      {member.member_code}
                     </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+                  ) : null}
+                </View>
+                <Ionicons
+                  name={memberPickerOpen ? "chevron-up" : "chevron-down"}
+                  size={18}
+                  color={colors.textSecondary}
+                />
+              </Pressable>
 
-            {notice ? <NoticeBanner message={notice} /> : null}
-            {save.error ? (
-              <NoticeBanner message={getApiErrorMessage(save.error)} tone="error" />
-            ) : null}
+              {/* Inline Searchable Member Picker */}
+              {memberPickerOpen ? (
+                <View style={styles.memberScroll}>
+                  {setMemberSearch ? (
+                    <View style={styles.search}>
+                      <Ionicons name="search-outline" size={16} color={colors.textSecondary} />
+                      <TextInput
+                        value={memberSearch}
+                        onChangeText={setMemberSearch}
+                        placeholder="Filter unpaid members..."
+                        placeholderTextColor={colors.muted}
+                        style={styles.searchInput}
+                      />
+                    </View>
+                  ) : null}
+                  <ScrollView nestedScrollEnabled style={{ maxHeight: 150 }}>
+                    <View style={styles.memberList}>
+                      {filteredPickerMembers.length === 0 ? (
+                        <Text style={[styles.muted, { textAlign: "center", paddingVertical: 12 }]}>
+                          No unpaid members match.
+                        </Text>
+                      ) : (
+                        filteredPickerMembers.map((m) => {
+                          const isSelected = member?.id === m.id;
+                          return (
+                            <Pressable
+                              key={m.id}
+                              accessibilityRole="button"
+                              onPress={() => {
+                                setMemberId(m.id);
+                                setMemberPickerOpen(false);
+                              }}
+                              style={[styles.member, isSelected && styles.selected]}
+                            >
+                              <View style={styles.avatar}>
+                                <Text style={styles.avatarText}>
+                                  {m.first_name[0]}
+                                  {m.last_name[0]}
+                                </Text>
+                              </View>
+                              <View style={styles.memberCopy}>
+                                <Text style={styles.bold} numberOfLines={1}>
+                                  {m.first_name} {m.last_name}
+                                </Text>
+                                <Text numberOfLines={1} style={styles.muted}>
+                                  {m.member_code}
+                                </Text>
+                              </View>
+                              {isSelected ? (
+                                <Ionicons name="checkmark-circle" size={18} color="#E91E63" />
+                              ) : null}
+                            </Pressable>
+                          );
+                        })
+                      )}
+                    </View>
+                  </ScrollView>
+                </View>
+              ) : null}
 
-            {/* Record Payment Button */}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Confirm record payment"
-              disabled={save.isPending}
-              onPress={() => save.mutate()}
-              style={styles.submitRecordButton}
-            >
-              {save.isPending ? (
-                <ActivityIndicator color="#FFFFFF" />
+              {/* Membership Plan Grid */}
+              <Text style={styles.label}>Membership Plan</Text>
+              {activePlans.length === 0 ? (
+                <Text style={styles.muted}>No active membership plans available.</Text>
               ) : (
-                <Text style={styles.submitRecordButtonText}>Record Payment</Text>
+                <View style={styles.plansGrid}>
+                  {activePlans.map((p) => {
+                    const isSelected = selectedPlanId === p.id;
+                    return (
+                      <Pressable
+                        key={p.id}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isSelected }}
+                        onPress={() => {
+                          setPlanId(p.id);
+                          setAmount(String(p.price_cents / 100));
+                        }}
+                        style={[
+                          styles.planCardGridItem,
+                          isSelected && styles.planCardSelected,
+                        ]}
+                      >
+                        <Text numberOfLines={1} style={styles.planTitleSmall}>
+                          {p.name}
+                        </Text>
+                        <Text style={styles.planPriceSmall}>
+                          {formatCurrency(p.price_cents, p.currency)}
+                        </Text>
+                        {p.duration_days ? (
+                          <Text style={styles.planDurationSmall}>
+                            {p.duration_days} days
+                          </Text>
+                        ) : null}
+                      </Pressable>
+                    );
+                  })}
+                </View>
               )}
-            </Pressable>
-          </View>
+
+              {/* Amount Input */}
+              <Text style={styles.label}>Amount (₹)</Text>
+              <View style={styles.inputWrap}>
+                <Text style={styles.currencyPrefix}>₹</Text>
+                <TextInput
+                  value={amount}
+                  onChangeText={setAmount}
+                  keyboardType="numeric"
+                  placeholder="0"
+                  placeholderTextColor={colors.muted}
+                  style={styles.input}
+                />
+              </View>
+
+              {/* Payment Method */}
+              <Text style={styles.label}>Payment Method</Text>
+              <View style={styles.methodsRow}>
+                {paymentMethods.map((item) => {
+                  const isSelected = (method || "cash").toLowerCase() === item.key;
+                  return (
+                    <Pressable
+                      key={item.key}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isSelected }}
+                      onPress={() => setMethod(item.key)}
+                      style={[styles.methodPill, isSelected && styles.methodPillActive]}
+                    >
+                      <Ionicons
+                        name={item.icon}
+                        size={14}
+                        color={isSelected ? "#FFFFFF" : colors.textSecondary}
+                      />
+                      <Text
+                        style={[
+                          styles.methodPillText,
+                          isSelected && styles.methodPillTextActive,
+                        ]}
+                      >
+                        {item.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              {notice ? <NoticeBanner message={notice} /> : null}
+              {save?.error ? (
+                <NoticeBanner message={getApiErrorMessage(save.error)} tone="error" />
+              ) : null}
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Confirm record payment"
+                disabled={Boolean(save?.isPending)}
+                onPress={() => save?.mutate()}
+                style={styles.submitRecordButton}
+              >
+                {save?.isPending ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.submitRecordButtonText}>Record Payment</Text>
+                )}
+              </Pressable>
+            </View>
+          ) : (
+            <OwnerMembershipPayments />
+          )}
+
+          {/* Receipt Summary Bottom Sheet */}
+          <Modal
+            visible={Boolean(selectedReceipt)}
+            transparent
+            animationType="slide"
+            onRequestClose={() => setSelectedReceipt(null)}
+          >
+            <View style={styles.sheetOverlay}>
+              {selectedReceipt ? (
+                <View accessibilityViewIsModal style={styles.sheetCard}>
+                  <View style={styles.sheetGrabber} />
+                  <View style={styles.sheetHeader}>
+                    <Text style={styles.sheetTitle}>Payment Receipt</Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Close payment receipt"
+                      onPress={() => setSelectedReceipt(null)}
+                      style={styles.sheetCloseBtn}
+                    >
+                      <Ionicons name="close" size={18} color={colors.ink} />
+                    </Pressable>
+                  </View>
+
+                  <View style={styles.sheetHeroAmountBox}>
+                    <Text style={styles.sheetHeroAmount}>
+                      {formatCurrency(selectedReceipt.amount_cents, selectedReceipt.currency || "INR")}
+                    </Text>
+                    {(() => {
+                      const meta = getStatusMeta(selectedReceipt.status);
+                      return (
+                        <View style={[styles.paymentPaidBadge, { backgroundColor: meta.bg }]}>
+                          <Text style={[styles.paymentPaidBadgeText, { color: meta.fg }]}>
+                            {meta.label}
+                          </Text>
+                        </View>
+                      );
+                    })()}
+                  </View>
+
+                  <View style={styles.sheetDetailsCard}>
+                    <View style={styles.sheetDetailRow}>
+                      <Text style={styles.sheetDetailLabel}>Member</Text>
+                      <Text style={styles.sheetDetailValue}>
+                        {selectedReceipt.member_name || "Member"}
+                      </Text>
+                    </View>
+                    <View style={styles.sheetDetailRow}>
+                      <Text style={styles.sheetDetailLabel}>Plan</Text>
+                      <Text style={styles.sheetDetailValue}>
+                        {selectedReceipt.membership_plan_name || "Custom / No plan"}
+                      </Text>
+                    </View>
+                    <View style={styles.sheetDetailRow}>
+                      <Text style={styles.sheetDetailLabel}>Method</Text>
+                      <Text style={styles.sheetDetailValue}>
+                        {(selectedReceipt.method || "CASH").toUpperCase()}
+                      </Text>
+                    </View>
+                    <View style={styles.sheetDetailRow}>
+                      <Text style={styles.sheetDetailLabel}>Date</Text>
+                      <Text style={styles.sheetDetailValue}>
+                        {selectedReceipt.paid_at
+                          ? formatDate(selectedReceipt.paid_at)
+                          : formatDate(selectedReceipt.created_at)}
+                      </Text>
+                    </View>
+                    <View style={[styles.sheetDetailRow, { borderBottomWidth: 0 }]}>
+                      <Text style={styles.sheetDetailLabel}>Reference</Text>
+                      <Text style={styles.sheetDetailValue}>
+                        {shortPaymentRef(selectedReceipt.id)}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+              ) : null}
+            </View>
+          </Modal>
         </ScrollView>
       );
     }
@@ -692,200 +956,6 @@ export function TableView({
       ))}
     </ScrollView>
   );
-}
-
-export function PlatformPaymentsDashboardView({
-  model,
-}: {
-  model: ReturnType<typeof usePlatformPaymentsDashboardPresentation>;
-}): React.ReactNode {
-  if (model == null) return null;
-  if (typeof model !== "object" || !("kind" in model)) return model;
-  switch (model.kind) {
-    case "view1": {
-      const {
-        styles,
-        colors,
-        loading,
-        error,
-        Metric,
-        totalRevenue,
-        setSelectedMetric,
-        selectedMetric,
-        totalDues,
-        gyms,
-        members,
-        applicationRevenue,
-        subscribedGyms,
-        trialGyms,
-        subscriptionRevenue,
-        relatedMetricTitle,
-        relatedGymRows,
-        gymRows,
-        maxRevenue,
-        expiryMembers,
-        developerGyms,
-        activeGymCount,
-      } = model.props;
-      return (
-        <Screen scroll contentContainerStyle={styles.screen}>
-          <View style={styles.header}>
-            <View>
-              <Text style={styles.title}>Platform Payments</Text>
-              <Text style={styles.sub}>
-                Application subscriptions, current plans, and billing across every gym.
-              </Text>
-            </View>
-            <View style={styles.platformPill}>
-              <Ionicons name="shield-checkmark-outline" size={15} color={colors.primary} />
-              <Text style={styles.platformPillText}>All gyms</Text>
-            </View>
-          </View>
-          {loading ? <ActivityIndicator color={colors.primary} /> : null}
-          {error ? <Text style={styles.errorText}>{getApiErrorMessage(error)}</Text> : null}
-          <View style={styles.metrics}>
-            <Metric
-              s={styles}
-              icon="card"
-              color="#34C759"
-              label="Active Subscription Value"
-              value={formatCurrency(applicationRevenue, "INR")}
-              onPress={() => setSelectedMetric("application")}
-              selected={selectedMetric === "application"}
-            />
-            <Metric
-              s={styles}
-              icon="ribbon"
-              color="#E91E63"
-              label="Subscribed Gyms"
-              value={String(subscribedGyms.length)}
-              onPress={() => setSelectedMetric("subscribed")}
-              selected={selectedMetric === "subscribed"}
-            />
-            <Metric
-              s={styles}
-              icon="hourglass"
-              color="#E91E63"
-              label="Free-trial Gyms"
-              value={String(trialGyms.length)}
-              onPress={() => setSelectedMetric("trial")}
-              selected={selectedMetric === "trial"}
-            />
-            <Metric
-              s={styles}
-              icon="trending-up"
-              color="#E91E63"
-              label="Subscription Value"
-              value={formatCurrency(subscriptionRevenue, "INR")}
-              onPress={() => setSelectedMetric("subscription-value")}
-              selected={selectedMetric === "subscription-value"}
-            />
-          </View>
-          <View style={styles.panel}>
-            <Text style={styles.panelTitle}>Application subscriptions & current plans</Text>
-            <Text style={styles.panelSubtitle}>
-              The application plan each gym uses, its subscription status, and end date
-            </Text>
-            <View style={styles.platformTableHeader}>
-              <Text style={styles.subscriptionGymHeader}>Gym</Text>
-              <Text style={styles.subscriptionPlanHeader}>Plan</Text>
-              <Text style={styles.subscriptionStatusHeader}>Status</Text>
-              <Text style={styles.subscriptionAmountHeader}>Plan amount</Text>
-            </View>
-            {developerGyms.map((gym) => {
-              const subscription = gym.subscription;
-              const expired =
-                !!subscription?.current_period_ends_at &&
-                new Date(subscription.current_period_ends_at).getTime() < Date.now();
-              const status =
-                expired && (subscription?.status === "active" || subscription?.status === "trialing")
-                  ? "expired"
-                  : subscription?.status ?? "not started";
-              return (
-                <View key={`subscription-${gym.id}`} style={styles.platformRow}>
-                  <View style={styles.subscriptionGym}>
-                    <Text style={styles.cellText}>{gym.name}</Text>
-                    <Text style={styles.cellMeta}>{gym.owner_email ?? "No owner email"}</Text>
-                  </View>
-                  <View style={styles.subscriptionPlan}>
-                    <Text style={styles.cellText}>{subscription?.plan_name ?? "No subscription"}</Text>
-                    <Text style={styles.cellMeta}>
-                      {subscription?.current_period_ends_at
-                        ? `Ends ${new Date(subscription.current_period_ends_at).toLocaleDateString("en-IN")}`
-                        : subscription
-                          ? "No end date set"
-                          : "No current plan"}
-                    </Text>
-                  </View>
-                  <Text
-                    style={[
-                      styles.subscriptionStatus,
-                      {
-                        color:
-                          status === "active"
-                            ? colors.success
-                            : status === "trialing"
-                              ? colors.warning
-                              : colors.textMuted,
-                      },
-                    ]}
-                  >
-                    {status}
-                  </Text>
-                  <Text style={styles.moneyText}>
-                    {subscription
-                      ? formatCurrency(subscription.amount_cents, subscription.currency)
-                      : formatCurrency(0, "INR")}
-                  </Text>
-                </View>
-              );
-            })}
-            {!developerGyms.length ? (
-              <Text style={styles.emptyText}>No gym subscription records available.</Text>
-            ) : null}
-          </View>
-          <View style={styles.metrics}>
-            <Metric
-              s={styles}
-              icon="cash"
-              color="#34C759"
-              label="Gym Member Revenue"
-              value={formatCurrency(totalRevenue, "INR")}
-              onPress={() => setSelectedMetric("revenue")}
-              selected={selectedMetric === "revenue"}
-            />
-            <Metric
-              s={styles}
-              icon="time"
-              color="#E91E63"
-              label="Pending Dues"
-              value={formatCurrency(totalDues, "INR")}
-              onPress={() => setSelectedMetric("dues")}
-              selected={selectedMetric === "dues"}
-            />
-            <Metric
-              s={styles}
-              icon="business"
-              color="#E91E63"
-              label="Active Gyms"
-              value={String(activeGymCount)}
-              onPress={() => setSelectedMetric("active")}
-              selected={selectedMetric === "active"}
-            />
-            <Metric
-              s={styles}
-              icon="people"
-              color="#E91E63"
-              label="Total Members"
-              value={String(members.length)}
-              onPress={() => setSelectedMetric("members")}
-              selected={selectedMetric === "members"}
-            />
-          </View>
-        </Screen>
-      );
-    }
-  }
 }
 
 export function ChartView({

@@ -7,6 +7,7 @@ import { ResourceCrudPanel } from "../../../../features/operations/ResourceCrudP
 import { dietPlanConfig } from "../../../../features/operations/resourceConfigs";
 import { getApiErrorMessage } from "../../../../services/api/client";
 import { AccessDeniedScreen } from "../../../../screens/saas/AccessDeniedScreen";
+import { useAppTheme } from "../../../../theme/AppThemeProvider";
 import type * as React from "react";
 import type { useDietPlansScreenPresentation, useStatPresentation, usePlanCardPresentation } from "../../../../screens/saas/DietPlansScreen";
 
@@ -68,6 +69,15 @@ export function DietPlansScreenView({ model }: { model: ReturnType<typeof useDie
         safePage,
         pageSize,
         pageCount,
+        assignedMembersWithPlans,
+        deleteMutation,
+        deleteMemberPlansMutation,
+        deletingPlanId,
+        deletingMemberId,
+        actionNotice,
+        actionError,
+        confirmDeletePlan,
+        confirmDeleteAllForMember,
       } = model.props;
 
       if (formModalOpen)
@@ -116,7 +126,7 @@ export function DietPlansScreenView({ model }: { model: ReturnType<typeof useDie
         );
 
       return (
-        <Screen scroll maxWidth="none" contentContainerStyle={styles.screen}>
+        <Screen scroll topInset={0} horizontalInset={0} maxWidth="none" contentContainerStyle={styles.screen}>
           {/* Header Card */}
           <View style={styles.header}>
             <View style={styles.headerCopy}>
@@ -126,7 +136,7 @@ export function DietPlansScreenView({ model }: { model: ReturnType<typeof useDie
                 onPress={() => navigation.goBack()}
                 style={styles.backIcon}
               >
-                <Ionicons name="chevron-back" size={20} color="#F2F2F7" />
+                <Ionicons name="chevron-back" size={20} color={colors.ink} />
               </Pressable>
               <View>
                 <Text style={styles.title}>Diet Plans</Text>
@@ -134,14 +144,6 @@ export function DietPlansScreenView({ model }: { model: ReturnType<typeof useDie
               </View>
             </View>
             <View style={styles.headerActions}>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => showAlert("Import JSON", "JSON import is ready for file-picker integration.")}
-                style={styles.importButton}
-              >
-                <Ionicons name="document-text-outline" size={17} color="#34C759" />
-                <Text style={styles.importText}>Import JSON</Text>
-              </Pressable>
               <Pressable
                 accessibilityRole="button"
                 onPress={() => {
@@ -168,7 +170,7 @@ export function DietPlansScreenView({ model }: { model: ReturnType<typeof useDie
           {/* Search & Filter Toolbar */}
           <View style={styles.toolbar}>
             <View style={styles.searchBox}>
-              <Ionicons name="search" size={18} color="#F2F2F7" />
+              <Ionicons name="search" size={18} color={colors.muted} />
               <TextInput
                 value={search}
                 onChangeText={(value) => {
@@ -176,12 +178,12 @@ export function DietPlansScreenView({ model }: { model: ReturnType<typeof useDie
                   setPage(0);
                 }}
                 placeholder="Search diet plans by name, goal or client..."
-                placeholderTextColor="#F2F2F7"
+                placeholderTextColor={colors.muted}
                 style={styles.searchInput}
               />
               {search ? (
                 <Pressable accessibilityRole="button" onPress={() => setSearch("")}>
-                  <Ionicons name="close-circle" size={18} color="#F2F2F7" />
+                  <Ionicons name="close-circle" size={18} color={colors.muted} />
                 </Pressable>
               ) : null}
             </View>
@@ -190,7 +192,7 @@ export function DietPlansScreenView({ model }: { model: ReturnType<typeof useDie
               onPress={() => setActiveOnly((value) => !value)}
               style={styles.filterButton}
             >
-              <View style={[styles.statusDot, { backgroundColor: activeOnly ? "#34C759" : "#F2F2F7" }]} />
+              <View style={[styles.statusDot, { backgroundColor: activeOnly ? "#34C759" : colors.muted }]} />
               <Text style={styles.filterText}>{activeOnly ? "Active" : "All Status"}</Text>
             </Pressable>
             <Pressable
@@ -198,7 +200,7 @@ export function DietPlansScreenView({ model }: { model: ReturnType<typeof useDie
               onPress={() => setAscending((value) => !value)}
               style={styles.filterButton}
             >
-              <Ionicons name="swap-vertical" size={16} color="#F2F2F7" />
+              <Ionicons name="swap-vertical" size={16} color={colors.muted} />
               <Text style={styles.filterText}>Sort: {ascending ? "A - Z" : "Z - A"}</Text>
             </Pressable>
           </View>
@@ -219,6 +221,42 @@ export function DietPlansScreenView({ model }: { model: ReturnType<typeof useDie
               </Pressable>
             ))}
           </View>
+
+          {actionNotice ? (
+            <View style={styles.noticeBanner}>
+              <Text style={styles.noticeText}>{actionNotice}</Text>
+            </View>
+          ) : null}
+          {actionError ? (
+            <View style={[styles.noticeBanner, styles.noticeBannerError]}>
+              <Text style={styles.noticeText}>{actionError}</Text>
+            </View>
+          ) : null}
+
+          {assignedMembersWithPlans && assignedMembersWithPlans.length > 0 ? (
+            <View style={styles.cleanupContainer}>
+              <Text style={styles.cleanupLabel}>Remove all assigned meal plans for a client (auto-restores PulseFit Default)</Text>
+              <View style={styles.cleanupRow}>
+                {assignedMembersWithPlans.map((entry) => (
+                  <Pressable
+                    key={entry.memberId}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Delete all diet plans for ${entry.memberName}`}
+                    disabled={deleteMemberPlansMutation?.isPending}
+                    onPress={() => confirmDeleteAllForMember?.(entry.memberId, entry.memberName)}
+                    style={styles.cleanupChip}
+                  >
+                    <Ionicons name="trash-outline" size={14} color="#FF3B30" />
+                    <Text style={styles.cleanupChipText}>
+                      {deletingMemberId === entry.memberId
+                        ? `Removing ${entry.memberName}...`
+                        : `Delete All: ${entry.memberName} (${entry.planCount})`}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          ) : null}
 
           {/* Diet Plan Cards Grid */}
           {listQuery.isLoading ? (
@@ -242,6 +280,8 @@ export function DietPlansScreenView({ model }: { model: ReturnType<typeof useDie
                     setEditRecordId(plan.id);
                     setFormModalOpen(true);
                   }}
+                  onDelete={() => confirmDeletePlan(plan)}
+                  deleting={deleteMutation.isPending && deletingPlanId === plan.id}
                 />
               ))}
             </View>
@@ -268,7 +308,7 @@ export function DietPlansScreenView({ model }: { model: ReturnType<typeof useDie
                 onPress={() => setPage((value) => Math.max(0, value - 1))}
                 style={[styles.pageButton, safePage === 0 && styles.disabled]}
               >
-                <Ionicons name="chevron-back" size={16} color="#F2F2F7" />
+                <Ionicons name="chevron-back" size={16} color={colors.ink} />
               </Pressable>
               {Array.from({ length: Math.min(3, pageCount) }, (_, index) => index).map((number) => (
                 <Pressable
@@ -287,7 +327,7 @@ export function DietPlansScreenView({ model }: { model: ReturnType<typeof useDie
                 onPress={() => setPage((value) => Math.min(pageCount - 1, value + 1))}
                 style={[styles.pageButton, safePage >= pageCount - 1 && styles.disabled]}
               >
-                <Ionicons name="chevron-forward" size={16} color="#F2F2F7" />
+                <Ionicons name="chevron-forward" size={16} color={colors.ink} />
               </Pressable>
             </View>
           </View>
@@ -322,11 +362,12 @@ export function StatView({ model }: { model: ReturnType<typeof useStatPresentati
 }
 
 export function PlanCardView({ model }: { model: ReturnType<typeof usePlanCardPresentation> }): React.ReactNode {
+  const { colors } = useAppTheme();
   if (model == null) return null;
   if (typeof model !== "object" || !("kind" in model)) return model;
   switch (model.kind) {
     case "view1": {
-      const { shared, dietImage, index, plan, onEdit, planCategory, mealCount } = model.props;
+      const { shared, dietImage, index, plan, onEdit, onDelete, deleting, planCategory, mealCount } = model.props;
       const lowerTitle = plan.title.toLowerCase();
       const lowerCategory = planCategory(plan).toLowerCase();
       const matchedImageUri =
@@ -348,14 +389,27 @@ export function PlanCardView({ model }: { model: ReturnType<typeof usePlanCardPr
             <View style={shared.statusBadge}>
               <Text style={shared.statusText}>{plan.is_active ? "ACTIVE" : "DRAFT"}</Text>
             </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="More options"
-              onPress={onEdit}
-              style={shared.moreButton}
-            >
-              <Ionicons name="ellipsis-vertical" size={16} color="#FFFFFF" />
-            </Pressable>
+            <View style={shared.cardActionsTop}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Edit ${plan.title}`}
+                onPress={onEdit}
+                style={shared.moreButton}
+              >
+                <Ionicons name="create-outline" size={15} color="#FFFFFF" />
+              </Pressable>
+              {onDelete ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Delete ${plan.title}`}
+                  disabled={deleting}
+                  onPress={onDelete}
+                  style={shared.deleteIconButton}
+                >
+                  <Ionicons name="trash-outline" size={15} color="#FF3B30" />
+                </Pressable>
+              ) : null}
+            </View>
           </View>
           <View style={shared.cardBody}>
             <Text numberOfLines={1} style={shared.cardTitle}>
@@ -373,7 +427,7 @@ export function PlanCardView({ model }: { model: ReturnType<typeof usePlanCardPr
                 <Text style={shared.caloriesText}>{plan.calories_per_day.toLocaleString()} kcal</Text>
               </View>
               <View style={shared.footerItem}>
-                <Ionicons name="restaurant-outline" size={14} color="#F2F2F7" />
+                <Ionicons name="restaurant-outline" size={14} color={colors.muted} />
                 <Text style={shared.mealsText}>{mealCount} meals</Text>
               </View>
             </View>

@@ -1,6 +1,6 @@
 import type * as React from "react";
-import { MembershipPlanScreenView, PlanCardView, PlatformPlanCrudModalView, PlanActionModalView, PlanEditModalView } from "./MembershipPlanScreen.presentation";
-import { createPlatformModalStyles, createStyles } from "./MembershipPlanScreen.styles";
+import { MembershipPlanScreenView, PlanCardView, PlanActionModalView, PlanEditModalView } from "./MembershipPlanScreen.presentation";
+import { createStyles } from "./MembershipPlanScreen.styles";
 import { showAlert } from "../../utils/appAlert";
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -23,14 +23,12 @@ import { PulseDashboardLayout } from "../../components/dashboard/PulseDashboardL
 import { ResourceCrudPanel } from "../../features/operations/ResourceCrudPanel";
 import { membershipPlanConfig } from "../../features/operations/resourceConfigs";
 import { membershipPlansApi } from "../../services/api/operations";
-import { platformPlansApi } from "../../services/api/platformPlans";
 import { getApiErrorMessage } from "../../services/api/client";
 import { useAuthStore } from "../../store/useAuthStore";
 import { useAppTheme } from "../../theme/AppThemeProvider";
 import { radius, spacing, typography } from "../../theme/theme";
 import { formatCurrency } from "../../utils/formatters";
 import { AccessDeniedScreen } from "./AccessDeniedScreen";
-import type { PlatformPlan } from "../../types/saas";
 
 type DisplayPlan = {
   id: string;
@@ -113,7 +111,6 @@ const starterPlans: DisplayPlan[] = [
 
 export function useMembershipPlanScreenPresentation() {
   const user = useAuthStore((state) => state.user);
-  const isSuperAdmin = user?.role === "super_admin";
   const isReceptionist = user?.role === "receptionist";
   const allowed = useAuthStore((state) =>
     state.hasPermission("manage_membership_plans"),
@@ -123,18 +120,11 @@ export function useMembershipPlanScreenPresentation() {
   const queryClient = useQueryClient();
   const [detailsPlan, setDetailsPlan] = useState<DisplayPlan | null>(null);
   const [editingPlan, setEditingPlan] = useState<DisplayPlan | null>(null);
-  const [platformPlanDraft, setPlatformPlanDraft] = useState<PlatformPlan | "new" | null>(null);
   const styles = useMemo(() => createStyles(colors, width), [colors, width]);
   const query = useQuery({
-    queryKey: ["operations", "membership-plans", "showcase", isSuperAdmin ? "platform" : "gym"],
+    queryKey: ["operations", "membership-plans", "showcase", "gym"],
     queryFn: () => membershipPlansApi.list({ limit: 200 }),
     enabled: allowed,
-    retry: false,
-  });
-  const platformQuery = useQuery({
-    queryKey: ["platform-plans", "membership-showcase"],
-    queryFn: platformPlansApi.list,
-    enabled: allowed && isSuperAdmin,
     retry: false,
   });
   const installStarters = useMutation({
@@ -158,30 +148,13 @@ export function useMembershipPlanScreenPresentation() {
       }),
   });
   if (!allowed) return { kind: "view1" as const, props: { isReceptionist } };
-  const plans: DisplayPlan[] = isSuperAdmin
-    ? (platformQuery.data ?? []).map((plan) => ({
-        id: plan.id,
-        slug: plan.slug,
-        name: plan.name,
-        description: plan.description,
-        duration_days: plan.billing_period === "year" ? 365 : 30,
-        price_cents: plan.price_cents ?? 0,
-        currency: plan.currency,
-        features: plan.features,
-        member_limit: plan.member_limit,
-        billing_period: plan.billing_period,
-        cta_label: plan.cta_label,
-        trial_days: plan.trial_days,
-        is_popular: plan.is_popular,
-        is_active: plan.is_active,
-      }))
-    : [
-        ...(query.data ?? []),
-        ...starterPlans.filter(template => !(query.data ?? []).some(saved =>
-          saved.name.trim().toLowerCase() === template.name.trim().toLowerCase()
-        )),
-      ];
-  return { kind: "view2" as const, props: { isSuperAdmin, isReceptionist, styles, query, installStarters, setPlatformPlanDraft, platformQuery, colors, plans, PlanCard, setEditingPlan, setDetailsPlan, PlanActionModal, detailsPlan, PlanEditModal, editingPlan, queryClient, PlatformPlanCrudModal, platformPlanDraft } };
+  const plans: DisplayPlan[] = [
+    ...(query.data ?? []),
+    ...starterPlans.filter(template => !(query.data ?? []).some(saved =>
+      saved.name.trim().toLowerCase() === template.name.trim().toLowerCase()
+    )),
+  ];
+  return { kind: "view2" as const, props: { isReceptionist, styles, query, installStarters, colors, plans, PlanCard, setEditingPlan, setDetailsPlan, PlanActionModal, detailsPlan, PlanEditModal, editingPlan, queryClient } };
 }
 
 export function MembershipPlanScreen(...args: Parameters<typeof useMembershipPlanScreenPresentation>): React.JSX.Element {
@@ -217,63 +190,6 @@ export function usePlanCardPresentation({
 function PlanCard(...args: Parameters<typeof usePlanCardPresentation>): React.JSX.Element {
   return <PlanCardView model={usePlanCardPresentation(...args)} />;
 }
-
-export function usePlatformPlanCrudModalPresentation({
-  plan,
-  onClose,
-  onSaved,
-}: {
-  plan: PlatformPlan | "new" | null;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const { colors } = useAppTheme();
-  const styles = useMemo(() => createPlatformModalStyles(colors), [colors]);
-  const existing = plan && plan !== "new" ? plan : null;
-  const [slug, setSlug] = useState(existing?.slug ?? "");
-  const [name, setName] = useState(existing?.name ?? "");
-  const [description, setDescription] = useState(existing?.description ?? "");
-  const [price, setPrice] = useState(existing?.price_cents == null ? "" : String(existing.price_cents / 100));
-  const [currency, setCurrency] = useState(existing?.currency ?? "INR");
-  const [billingPeriod, setBillingPeriod] = useState(existing?.billing_period ?? "month");
-  const [memberLimit, setMemberLimit] = useState(existing?.member_limit ?? "");
-  const [features, setFeatures] = useState(existing?.features.join("\n") ?? "");
-  const [ctaLabel, setCtaLabel] = useState(existing?.cta_label ?? "Get started");
-  const [trialDays, setTrialDays] = useState(String(existing?.trial_days ?? 30));
-  const [displayOrder, setDisplayOrder] = useState(String(existing?.display_order ?? 0));
-  const [isPopular, setIsPopular] = useState(existing?.is_popular ?? false);
-  const [isActive, setIsActive] = useState(existing?.is_active ?? true);
-  useEffect(() => {
-    const item = plan && plan !== "new" ? plan : null;
-    setSlug(item?.slug ?? ""); setName(item?.name ?? ""); setDescription(item?.description ?? "");
-    setPrice(item?.price_cents == null ? "" : String(item.price_cents / 100)); setCurrency(item?.currency ?? "INR");
-    setBillingPeriod(item?.billing_period ?? "month"); setMemberLimit(item?.member_limit ?? ""); setFeatures(item?.features.join("\n") ?? "");
-    setCtaLabel(item?.cta_label ?? "Get started"); setTrialDays(String(item?.trial_days ?? 30)); setDisplayOrder(String(item?.display_order ?? 0));
-    setIsPopular(item?.is_popular ?? false); setIsActive(item?.is_active ?? true);
-  }, [plan]);
-  const save = useMutation({
-    mutationFn: () => {
-      const payload = {
-        name: name.trim(), description: description.trim(), price_cents: price.trim() ? Math.round(Number(price) * 100) : null,
-        currency: currency.trim().toUpperCase(), billing_period: billingPeriod.trim() || null, member_limit: memberLimit.trim(),
-        features: features.split("\n").map((item) => item.trim()).filter(Boolean), cta_label: ctaLabel.trim(), trial_days: Math.max(0, Math.round(Number(trialDays) || 0)),
-        display_order: Math.max(0, Math.round(Number(displayOrder) || 0)), is_popular: isPopular, is_active: isActive,
-      };
-      return existing ? platformPlansApi.update(existing.id, payload) : platformPlansApi.create({ slug: slug.trim().toLowerCase(), ...payload });
-    },
-    onSuccess: onSaved,
-  });
-  const remove = useMutation({ mutationFn: () => platformPlansApi.remove(existing!.id), onSuccess: onSaved });
-  if (!plan) return null;
-  const input = (label: string, value: string, setter: (next: string) => void, numeric = false, compact = false) => <View style={[styles.field, compact && styles.gridField]} key={label}><Text style={styles.label}>{label}</Text><TextInput value={value} onChangeText={setter} keyboardType={numeric ? "numeric" : "default"} multiline={label === "Description" || label.startsWith("Features")} style={[styles.input, (label === "Description" || label.startsWith("Features")) && styles.multiline]} placeholderTextColor={colors.textMuted} /></View>;
-  return { kind: "view1" as const, props: { onClose, styles, existing, colors, input, slug, setSlug, name, setName, description, setDescription, price, setPrice, currency, setCurrency, billingPeriod, setBillingPeriod, displayOrder, setDisplayOrder, memberLimit, setMemberLimit, ctaLabel, setCtaLabel, trialDays, setTrialDays, features, setFeatures, isPopular, setIsPopular, isActive, setIsActive, save, remove } };
-}
-
-function PlatformPlanCrudModal(...args: Parameters<typeof usePlatformPlanCrudModalPresentation>): React.JSX.Element {
-  return <PlatformPlanCrudModalView model={usePlatformPlanCrudModalPresentation(...args)} />;
-}
-
-
 
 export function usePlanActionModalPresentation({
   plan,

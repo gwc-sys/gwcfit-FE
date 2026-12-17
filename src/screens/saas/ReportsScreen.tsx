@@ -1,9 +1,11 @@
 import type * as React from "react";
-import { ReportsScreenView, OwnerRevenueViewView, RevenueVolumeChartView, PlatformReportViewView, ReportBarView } from "./ReportsScreen.presentation";
+import { ReportsScreenView, OwnerRevenueViewView, RevenueVolumeChartView, ReportBarView } from "./ReportsScreen.presentation";
 import { createStyles } from "./ReportsScreen.styles";
-import { useMemo } from "react";
-import { RefreshControl, StyleSheet, Text, View } from "react-native";
+import { useCallback, useMemo, useState } from "react";
+import { Platform, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
+import * as Print from "expo-print";
+import * as Sharing from "expo-sharing";
 
 import { DataState } from "../../components/DataState";
 import { MetricCard } from "../../components/MetricCard";
@@ -19,43 +21,116 @@ import { useAppTheme } from "../../theme/AppThemeProvider";
 import { radius, spacing, typography } from "../../theme/theme";
 import type { ThemeColors } from "../../theme/theme";
 import { formatCurrency } from "../../utils/formatters";
-import type { Payment, PlatformReport } from "../../types/saas";
+import {
+  buildExecutiveReportData,
+  buildExecutiveReportFileName,
+  executiveReportHtml,
+  generateExecutiveReportPdf,
+} from "../../utils/executiveReportPdf";
+import type { Payment } from "../../types/saas";
 import { AccessDeniedScreen } from "./AccessDeniedScreen";
 
 export function useReportsScreenPresentation() {
-  const { colors } = useAppTheme();
+  const { colors, toggleColorScheme } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const user = useAuthStore((state) => state.user);
   const hasPermission = useAuthStore((state) => state.hasPermission);
-  const isSuperAdmin = user?.role === "super_admin";
+  const currentUser = useAuthStore((state) => state.user);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+
   const dashboardQuery = useQuery({
     queryKey: ["reports", "dashboard", "screen"],
     queryFn: reportsApi.dashboard,
-    enabled: !isSuperAdmin && hasPermission("manage_reports"),
+    enabled: hasPermission("manage_reports"),
     retry: false
   });
   const ownerPaymentsQuery = useQuery({
     queryKey: ["reports", "owner-payments", "screen"],
     queryFn: () => paymentsApi.list({ limit: 200 }),
-    enabled: !isSuperAdmin && hasPermission("manage_reports"),
-    retry: false
-  });
-  const platformQuery = useQuery({
-    queryKey: ["reports", "platform", "screen"],
-    queryFn: reportsApi.platform,
-    enabled: isSuperAdmin && hasPermission("view_platform_analytics"),
+    enabled: hasPermission("manage_reports"),
     retry: false
   });
 
-  if (!isSuperAdmin && !hasPermission("manage_reports")) {
+  const executiveReport = useMemo(
+    () =>
+      buildExecutiveReportData({
+        gymName: currentUser?.gym_name,
+        dashboard: dashboardQuery.data,
+        payments: ownerPaymentsQuery.data,
+      }),
+    [currentUser?.gym_name, dashboardQuery.data, ownerPaymentsQuery.data]
+  );
+
+  const handleExportPdf = useCallback(async () => {
+    if (isExportingPdf) return;
+    setIsExportingPdf(true);
+    setExportNotice(null);
+    setExportError(null);
+    try {
+      const reportData = buildExecutiveReportData({
+        gymName: currentUser?.gym_name,
+        dashboard: dashboardQuery.data,
+        payments: ownerPaymentsQuery.data,
+        now: new Date(),
+      });
+      if (Platform.OS === "web") {
+        const blob = await generateExecutiveReportPdf(reportData);
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = buildExecutiveReportFileName(reportData);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        setExportNotice("Executive Performance Analytics PDF downloaded.");
+      } else {
+        const html = executiveReportHtml(reportData);
+        const { uri } = await Print.printToFileAsync({
+          html,
+          width: 595,
+          height: 842,
+        });
+        if (uri && (await Sharing.isAvailableAsync())) {
+          await Sharing.shareAsync(uri, {
+            mimeType: "application/pdf",
+            UTI: "com.adobe.pdf",
+            dialogTitle: "Export Executive Performance Analytics PDF",
+          });
+        } else {
+          await Print.printAsync({ html });
+        }
+        setExportNotice("Executive Performance Analytics PDF is ready.");
+      }
+    } catch {
+      setExportError("Could not generate the Executive Performance Analytics PDF. Please try again.");
+    } finally {
+      setIsExportingPdf(false);
+    }
+  }, [currentUser?.gym_name, dashboardQuery.data, isExportingPdf, ownerPaymentsQuery.data]);
+
+  if (!hasPermission("manage_reports")) {
     return { kind: "view1" as const, props: {  } };
   }
 
-  if (isSuperAdmin) {
-    return { kind: "view2" as const, props: { styles, colors, platformQuery, PlatformReportView } };
-  }
-
-  return { kind: "view3" as const, props: { styles, colors, dashboardQuery, ReportBar, OwnerRevenueView, ownerPaymentsQuery } };
+  return {
+    kind: "view3" as const,
+    props: {
+      styles,
+      colors,
+      dashboardQuery,
+      ReportBar,
+      OwnerRevenueView,
+      ownerPaymentsQuery,
+      executiveReport,
+      isExportingPdf,
+      exportNotice,
+      exportError,
+      handleExportPdf,
+      toggleTheme: toggleColorScheme,
+    },
+  };
 }
 
 export function ReportsScreen(...args: Parameters<typeof useReportsScreenPresentation>): React.JSX.Element {
@@ -107,19 +182,6 @@ export function useRevenueVolumeChartPresentation({ points, max, styles, colors 
 
 function RevenueVolumeChart(...args: Parameters<typeof useRevenueVolumeChartPresentation>): React.JSX.Element {
   return <RevenueVolumeChartView model={useRevenueVolumeChartPresentation(...args)} />;
-}
-
-export function usePlatformReportViewPresentation({ report }: { report: PlatformReport }) {
-  const { colors } = useAppTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
-  const maxRevenue = Math.max(...report.revenue_by_month.map((point) => point.revenue_cents), 1);
-  const maxGymRevenue = Math.max(...report.gyms.map((gym) => gym.revenue_cents), 1);
-
-  return { kind: "view1" as const, props: { styles, report, maxRevenue, colors, ReportBar, maxGymRevenue } };
-}
-
-function PlatformReportView(...args: Parameters<typeof usePlatformReportViewPresentation>): React.JSX.Element {
-  return <PlatformReportViewView model={usePlatformReportViewPresentation(...args)} />;
 }
 
 export function useReportBarPresentation({ label, value, max, tone }: { label: string; value: number; max: number; tone: "success" | "warning" | "info" }) {

@@ -4,7 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
 import { LinearGradient } from "expo-linear-gradient";
 import { Controller, useForm, type Control, type FieldValues, type Path } from "react-hook-form";
-import { ActivityIndicator, ImageBackground, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
 import { AppHeader } from "../../components/AppHeader";
 import { FormTextField } from "../../components/FormTextField";
@@ -24,18 +24,16 @@ import { gymUserRegistrationSchema, ownerRegistrationSchema } from "../../valida
 type Props = NativeStackScreenProps<RootStackParamList, "SignUp">;
 type Mode = "Owner" | "Gym User";
 
-const joinableRoles: JoinableRoleName[] = ["member", "trainer", "receptionist", "sub_admin"];
+const joinableRoles: JoinableRoleName[] = ["member", "trainer", "receptionist"];
 const roleLabels: Record<JoinableRoleName, string> = {
   member: "Member",
   trainer: "Trainer",
-  receptionist: "Reception",
-  sub_admin: "Sub Admin"
+  receptionist: "Reception"
 };
 const roleIcons: Record<JoinableRoleName, keyof typeof Ionicons.glyphMap> = {
   member: "id-card-outline",
   trainer: "barbell-outline",
-  receptionist: "headset-outline",
-  sub_admin: "shield-checkmark-outline"
+  receptionist: "headset-outline"
 };
 
 function getGymOptionsErrorMessage(error: unknown) {
@@ -159,12 +157,14 @@ export function SignUpScreen({ navigation }: Props) {
   return (
     <Screen scroll noPadding keyboard dark contentContainerStyle={phone && styles.screenContentPhone}>
       <View style={[styles.page, wide && styles.pageWide, wide && { minHeight: Math.max(height, 720) }]}> 
-        <ImageBackground
-          source={images.gymHero}
-          resizeMode="cover"
-          style={[styles.hero, phone && styles.heroPhone, compact && styles.heroCompact, wide && styles.heroWide]}
-          imageStyle={styles.heroImage}
+        <View
+          style={[styles.hero, phone && styles.heroPhone, compact && styles.heroCompact, wide && styles.heroWide, { overflow: "hidden" }]}
         >
+          <Image
+            source={images.gymHero}
+            resizeMode="cover"
+            style={[StyleSheet.absoluteFill, styles.heroImage]}
+          />
           <LinearGradient
             colors={["rgba(0,0,0,0.06)", "rgba(0,0,0,0.24)", "rgba(0,0,0,0.94)"]}
             locations={[0, 0.52, 1]}
@@ -184,7 +184,7 @@ export function SignUpScreen({ navigation }: Props) {
               </Text>
             </View>
           </LinearGradient>
-        </ImageBackground>
+        </View>
         <View style={[styles.content, phone && styles.contentPhone, compact && styles.contentCompact, wide && styles.contentWide]}>
           <SegmentedControl
             options={["Owner", "Gym User"]}

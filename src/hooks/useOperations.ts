@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { getApiStatus } from "../services/api/client";
+import { shouldRetryQuery } from "../services/queryClient";
 import { gymsApi, type ListParams } from "../services/api/operations";
-import type { GymCreatePayload, GymUpdatePayload, MessageResponse } from "../types/saas";
+import type { GymUpdatePayload, MessageResponse } from "../types/saas";
 
 type ResourceApi<TRead, TCreate, TUpdate> = {
-  list: (params?: ListParams) => Promise<TRead[]>;
-  get: (id: string) => Promise<TRead>;
+  list: (params?: ListParams, signal?: AbortSignal) => Promise<TRead[]>;
+  get: (id: string, signal?: AbortSignal) => Promise<TRead>;
   create: (payload: TCreate) => Promise<TRead>;
   update: (id: string, payload: TUpdate) => Promise<TRead>;
   remove: (id: string) => Promise<MessageResponse>;
@@ -15,18 +15,7 @@ type ResourceApi<TRead, TCreate, TUpdate> = {
 export const operationsQueryKeys = {
   resourceList: (resource: string, params?: ListParams) => ["operations", resource, params ?? {}] as const,
   myGym: () => ["operations", "gyms", "me"] as const,
-  gyms: (params?: ListParams) => ["operations", "gyms", params ?? {}] as const
 };
-
-function shouldRetryRequest(failureCount: number, error: unknown) {
-  const statusCode = getApiStatus(error);
-
-  if (statusCode && [400, 401, 403, 404, 409, 422, 429].includes(statusCode)) {
-    return false;
-  }
-
-  return failureCount < 1;
-}
 
 export function useCrudResource<TRead, TCreate, TUpdate>(
   resource: string,
@@ -36,15 +25,15 @@ export function useCrudResource<TRead, TCreate, TUpdate>(
 ) {
   const queryClient = useQueryClient();
   const refreshRelatedData = () => Promise.all(
-    ["operations", "reports", "members", "member", "attendance", "users"].map((key) =>
+    ["operations", "reports", "members", "member", "attendance", "users", "diet-plans", "workout-plans"].map((key) =>
       queryClient.invalidateQueries({ queryKey: [key] })
     )
   );
   const listQuery = useQuery({
     queryKey: operationsQueryKeys.resourceList(resource, params),
-    queryFn: () => api.list(params),
+    queryFn: ({ signal }) => api.list(params, signal),
     enabled,
-    retry: shouldRetryRequest
+    retry: shouldRetryQuery
   });
 
   const createMutation = useMutation({
@@ -73,33 +62,17 @@ export function useCrudResource<TRead, TCreate, TUpdate>(
   };
 }
 
-export function useGyms(params?: ListParams, enabled = true) {
-  return useQuery({
-    queryKey: operationsQueryKeys.gyms(params),
-    queryFn: () => gymsApi.list(params),
-    enabled,
-    retry: shouldRetryRequest
-  });
-}
-
 export function useMyGym(enabled = true) {
   return useQuery({
     queryKey: operationsQueryKeys.myGym(),
-    queryFn: gymsApi.getMyGym,
-    refetchInterval: 30000,
-    refetchOnWindowFocus: true,
+    queryFn: ({ signal }) => gymsApi.getMyGym(signal),
+    staleTime: 60_000,
+    refetchOnMount: false,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
     enabled,
-    retry: shouldRetryRequest
-  });
-}
-
-export function useCreateGym() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: (payload: GymCreatePayload) => gymsApi.create(payload),
-    retry: false,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["operations", "gyms"] })
+    retry: shouldRetryQuery
   });
 }
 
@@ -113,25 +86,5 @@ export function useUpdateMyGym() {
       queryClient.invalidateQueries();
       queryClient.invalidateQueries({ queryKey: ["operations", "gyms"] });
     }
-  });
-}
-
-export function useSuspendGym() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: (gymId: string) => gymsApi.suspend(gymId),
-    retry: false,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["operations", "gyms"] })
-  });
-}
-
-export function useDeleteGym() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: (gymId: string) => gymsApi.remove(gymId),
-    retry: false,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["operations", "gyms"] })
   });
 }

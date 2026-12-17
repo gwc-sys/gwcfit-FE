@@ -6,23 +6,7 @@ import type {
   InvitationValidation
 } from "../../types/saas";
 
-export type GymRegistrationRequest = {
-  id: string; full_name: string; email: string; phone: string; gym_name: string;
-  status: string; interested_plan_name: string | null; created_at: string;
-  active_members_range: string; interested_plan_id: string | null;
-  notes: string | null; source: string; updated_at: string;
-  invitation_id: string | null; gym_id: string | null;
-};
-
 export const invitationApi = {
-  async registrationRequests() {
-    const response = await apiClient.get<GymRegistrationRequest[]>("/developer/inquiries", { params: { limit: 500 } });
-    return response.data;
-  },
-  async inviteRegistration(id: string) {
-    const response = await apiClient.post<InvitationCreated>(`/developer/inquiries/${id}/invite`);
-    return response.data;
-  },
   async validate(token: string) {
     const response = await apiClient.post<InvitationValidation>("/invitations/validate", { token: token.trim() });
     return response.data;
@@ -44,6 +28,13 @@ export const invitationApi = {
 
   async revoke(invitationId: string) {
     const response = await apiClient.post<Invitation>(`/invitations/${invitationId}/revoke`);
+    return response.data;
+  },
+
+  async reissue(invitationId: string, expiresInHours = 168) {
+    const response = await apiClient.post<InvitationCreated>(`/invitations/${invitationId}/reissue`, {
+      expires_in_hours: expiresInHours,
+    });
     return response.data;
   }
 };

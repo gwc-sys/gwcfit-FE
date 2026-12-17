@@ -1,6 +1,7 @@
 import { getMemberC, darkThemeColors } from "../../../../theme/colors";
+import { useAppTheme } from "../../../../theme/AppThemeProvider";
 import * as React from "react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -21,14 +22,18 @@ import { FormTextField } from "../../components/FormTextField";
 import { NoticeBanner } from "../../components/NoticeBanner";
 import { getApiErrorMessage } from "../../../../services/api/client";
 
-// ─── Design Tokens ───────────────────────────────────────────────────────────
-const C = getMemberC(darkThemeColors);
+type MemberPalette = ReturnType<typeof getMemberC>;
 
 export function MemberProfileScreenView({
   model,
 }: {
   model: ReturnType<typeof useMemberProfileScreenPresentation>;
 }): React.ReactNode {
+  const theme = typeof useAppTheme === "function" ? useAppTheme() : null;
+  const isDark = theme?.isDark ?? true;
+  const C = useMemo(() => getMemberC(theme?.colors ?? darkThemeColors), [theme?.colors]);
+  const s = useMemo(() => createStyles(C, isDark), [C, isDark]);
+
   const { width } = useWindowDimensions();
   const navigation = useNavigation<any>();
   const unreadNotifications = useMemberNotifications(true).data ?? [];
@@ -45,11 +50,49 @@ export function MemberProfileScreenView({
     refreshProfile,
     colors,
     profile,
+    workouts = [],
+    workoutSchedule = null,
     form,
     setForm,
+    selectGender,
     updateProfile,
     submit,
   } = model.props;
+
+  const rawGender = String(form?.gender || profile?.gender || "").trim().toLowerCase();
+  const activeGender: "Male" | "Female" | null =
+    rawGender === "female" || rawGender === "f" || rawGender.startsWith("female")
+      ? "Female"
+      : rawGender === "male" || rawGender === "m" || rawGender.startsWith("male")
+        ? "Male"
+        : null;
+
+  const hasWorkoutOverview = Boolean(
+    workoutSchedule || workouts.length > 0 || profile?.active_workout_program_name,
+  );
+  const workoutIsDefault =
+    workoutSchedule?.source === "default" ||
+    profile?.workout_source === "default" ||
+    (workouts.length > 0 && workouts.every((w) => Boolean(w.is_default_plan || w.workout_source === "default")));
+  const workoutIsHybrid =
+    workoutSchedule?.source === "hybrid" || profile?.workout_source === "hybrid";
+  const workoutProgramTitle =
+    workoutSchedule?.active_program_name ||
+    profile?.active_workout_program_name ||
+    workouts[0]?.program_name ||
+    workouts[0]?.workout_plan_name ||
+    null;
+  const todayWorkoutTitle =
+    workoutSchedule?.today_workout_title ||
+    profile?.today_workout_title ||
+    workouts.find((w) => w.is_assigned_today)?.workout_plan_name ||
+    workouts[0]?.workout_plan_name ||
+    null;
+  const workoutRepeatRule =
+    workoutSchedule?.repeat_rule ||
+    profile?.weekly_workout_repeat_rule ||
+    workouts[0]?.repeat_summary ||
+    null;
 
   // Fallback defaults to match pixel-perfect reference
   const memberName = profile?.member_name || "Games Raskar";
@@ -348,6 +391,85 @@ export function MemberProfileScreenView({
                     </View>
                   </View>
 
+                  {/* GENDER (WORKOUT IMAGES & SVG GUIDE) */}
+                  <View style={s.detailCard}>
+                    <View
+                      style={[
+                        s.squircleIcon,
+                        {
+                          backgroundColor:
+                            activeGender === "Female"
+                              ? "rgba(233, 30, 99, 0.12)"
+                              : "rgba(0, 122, 255, 0.12)",
+                          borderColor:
+                            activeGender === "Female"
+                              ? "rgba(233, 30, 99, 0.28)"
+                              : "rgba(0, 122, 255, 0.28)",
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name={activeGender === "Female" ? "female-outline" : "male-outline"}
+                        size={18}
+                        color={activeGender === "Female" ? "#E91E63" : "#007AFF"}
+                      />
+                    </View>
+                    <View style={s.detailMeta}>
+                      <Text style={s.detailLabel}>GENDER • WORKOUT GUIDE</Text>
+                      <Text style={s.detailValue}>
+                        {activeGender ?? "Not set (defaults to Male)"}
+                      </Text>
+                    </View>
+                    <View style={s.genderChoiceRow}>
+                      {(["Male", "Female"] as const).map((option) => {
+                        const selected = activeGender === option;
+                        return (
+                          <Pressable
+                            key={option}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Select ${option} workout visuals`}
+                            accessibilityState={{ selected }}
+                            disabled={Boolean(updateProfile?.isPending)}
+                            onPress={() => {
+                              if (typeof selectGender === "function") {
+                                void selectGender(option);
+                              } else {
+                                setForm((current) => ({ ...current, gender: option }));
+                              }
+                            }}
+                            style={[
+                              s.genderChoicePill,
+                              selected &&
+                                (option === "Female"
+                                  ? s.genderChoicePillFemaleActive
+                                  : s.genderChoicePillMaleActive),
+                            ]}
+                          >
+                            <Ionicons
+                              name={option === "Female" ? "female-outline" : "male-outline"}
+                              size={14}
+                              color={
+                                selected
+                                  ? "#FFFFFF"
+                                  : option === "Female"
+                                    ? "#E91E63"
+                                    : "#007AFF"
+                              }
+                            />
+                            <Text
+                              style={[
+                                s.genderChoiceText,
+                                selected && s.genderChoiceTextActive,
+                              ]}
+                            >
+                              {option}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+
                   {/* DATE OF BIRTH */}
                   <View style={s.detailCard}>
                     <View
@@ -490,11 +612,130 @@ export function MemberProfileScreenView({
                     </View>
                   </View>
                 </View>
+
+                {/* ── ACTIVE / DEFAULT WORKOUT PLAN SECTION ── */}
+                {hasWorkoutOverview && workoutProgramTitle ? (
+                  <View style={s.membershipCard}>
+                    <View style={s.workoutCardHeaderRow}>
+                      <View style={{ flex: 1, gap: 4 }}>
+                        <Text style={s.planCategoryLabel}>
+                          {workoutIsDefault
+                            ? "DEFAULT WEEKLY WORKOUT PLAN"
+                            : workoutIsHybrid
+                              ? "DAY-WISE WORKOUT PLAN (ASSIGNED + DEFAULT)"
+                              : "ASSIGNED WORKOUT PLAN"}
+                        </Text>
+                        <Text style={s.planNameText}>{workoutProgramTitle}</Text>
+                        {todayWorkoutTitle ? (
+                          <Text style={s.workoutTodayLine}>
+                            {`Today's Workout: ${todayWorkoutTitle}`}
+                          </Text>
+                        ) : null}
+                        {Array.isArray(workoutSchedule?.upcoming_days) &&
+                        workoutSchedule.upcoming_days.some((d) => !d.is_today && !d.is_rest_day) ? (() => {
+                          const nextSlot = workoutSchedule.upcoming_days.find(
+                            (d) => !d.is_today && !d.is_rest_day,
+                          );
+                          if (!nextSlot) return null;
+                          return (
+                            <Text style={s.planDescText}>
+                              {`Next (${nextSlot.relative_label ?? nextSlot.date_label}): ${nextSlot.workout_title} • ${
+                                nextSlot.source === "trainer" ? "Trainer Assigned" : "Default Plan"
+                              }${
+                                workoutSchedule.subscription_end_date
+                                  ? ` • Valid until ${workoutSchedule.subscription_end_date}`
+                                  : ""
+                              }`}
+                            </Text>
+                          );
+                        })() : null}
+                        {workoutRepeatRule ? (
+                          <Text style={s.planDescText}>{workoutRepeatRule}</Text>
+                        ) : null}
+                      </View>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="View Workouts"
+                        onPress={() => navigation.navigate?.("MemberWorkout")}
+                        style={s.workoutViewBtn}
+                      >
+                        <Ionicons name="barbell-outline" size={15} color="#FFFFFF" />
+                        <Text style={s.workoutViewBtnText}>Open Workouts</Text>
+                      </Pressable>
+                    </View>
+
+                    {workoutSchedule && workoutSchedule.weekly_schedule.length > 0 ? (
+                      <View style={s.profileWeekGrid}>
+                        {workoutSchedule.weekly_schedule.map((slot) => (
+                          <View
+                            key={slot.day}
+                            style={[
+                              s.profileDayChip,
+                              slot.is_today ? s.profileDayChipToday : null,
+                              slot.completed_this_week ? s.profileDayChipDone : null,
+                            ]}
+                          >
+                            <Text style={s.profileDayShort}>{slot.short_day}</Text>
+                            <Text style={s.profileDayFocus} numberOfLines={1}>
+                              {slot.is_rest_day ? "Rest" : slot.focus.split(" ")[0]}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    ) : null}
+                  </View>
+                ) : null}
               </>
             ) : (
               /* ── EDIT PROFILE SECTION ── */
               <View style={s.formCard}>
                 <Text style={s.formTitle}>Editable Details</Text>
+                <View style={s.genderFieldBlock}>
+                  <Text style={s.genderFieldLabel}>Gender (Male / Female Workout Visuals)</Text>
+                  <View style={s.genderChoiceRow}>
+                    {(["Male", "Female"] as const).map((option) => {
+                      const selected = activeGender === option;
+                      return (
+                        <Pressable
+                          key={option}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Set gender to ${option}`}
+                          accessibilityState={{ selected }}
+                          onPress={() =>
+                            setForm((current) => ({ ...current, gender: option }))
+                          }
+                          style={[
+                            s.genderFormBtn,
+                            selected &&
+                              (option === "Female"
+                                ? s.genderChoicePillFemaleActive
+                                : s.genderChoicePillMaleActive),
+                          ]}
+                        >
+                          <Ionicons
+                            name={option === "Female" ? "female-outline" : "male-outline"}
+                            size={16}
+                            color={
+                              selected
+                                ? "#FFFFFF"
+                                : option === "Female"
+                                  ? "#E91E63"
+                                  : "#007AFF"
+                            }
+                          />
+                          <Text
+                            style={[
+                              s.genderChoiceText,
+                              selected && s.genderChoiceTextActive,
+                            ]}
+                          >
+                            {option}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
                 <FormTextField
                   label="Phone"
                   value={form.phone}
@@ -609,20 +850,16 @@ export function MemberProfileScreenView({
           </View>
         </View>
       </ScrollView>
-
-      {/* ── FLOATING ASK GEMINI ── */}
-      <View style={s.floatingWrap} pointerEvents="box-none">
-        <Pressable accessibilityRole="button" style={s.geminiPill}>
-          <Ionicons name="sparkles" size={14} color="#FFFFFF" />
-          <Text style={s.geminiText}>Ask Gemini</Text>
-        </Pressable>
-      </View>
     </View>
   );
 }
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
-const s = StyleSheet.create({
+function createStyles(C: MemberPalette, isDark: boolean) {
+  const insetBg = isDark ? "rgba(255, 255, 255, 0.05)" : "#F2F2F7";
+  const subtlePillBg = isDark ? "rgba(255, 255, 255, 0.04)" : "#F2F2F7";
+
+  return StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: C.bg,
@@ -677,7 +914,7 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 7,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderRadius: 20,
     paddingHorizontal: 14,
     paddingVertical: 8,
@@ -695,7 +932,7 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderRadius: 20,
     paddingHorizontal: 10,
     paddingVertical: 6,
@@ -711,7 +948,7 @@ const s = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderWidth: 1,
     borderColor: C.cardBorder,
     alignItems: "center",
@@ -889,9 +1126,9 @@ const s = StyleSheet.create({
     fontWeight: "600",
   },
   gymPill: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderWidth: 1,
-    borderColor: "#1C1C1E",
+    borderColor: C.cardBorder,
     borderRadius: 12,
     paddingHorizontal: 10,
     paddingVertical: 3,
@@ -1147,31 +1384,117 @@ const s = StyleSheet.create({
     fontSize: 14,
     fontWeight: "700",
   },
-
-  // Floating Gemini
-  floatingWrap: {
-    position: "absolute",
-    bottom: 20,
-    right: 20,
+  workoutCardHeaderRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 14,
+    flexWrap: "wrap",
   },
-  geminiPill: {
+  workoutTodayLine: {
+    color: "#E91E63",
+    fontSize: 13.5,
+    fontWeight: "700",
+  },
+  workoutViewBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: "rgba(0, 122, 255, 0.14)",
-    borderRadius: 20,
+    backgroundColor: "#E91E63",
     paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderWidth: 1,
-    borderColor: "rgba(0, 122, 255, 0.14)",
-    shadowColor: "#000000",
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 6,
+    paddingVertical: 10,
+    borderRadius: 10,
   },
-  geminiText: {
+  workoutViewBtnText: {
     color: "#FFFFFF",
     fontSize: 13,
-    fontWeight: "600",
+    fontWeight: "700",
+  },
+  profileWeekGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  profileDayChip: {
+    flex: 1,
+    minWidth: 74,
+    backgroundColor: subtlePillBg,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: C.cardBorder,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    alignItems: "center",
+    gap: 2,
+  },
+  profileDayChipToday: {
+    borderColor: "#E91E63",
+    backgroundColor: "rgba(233, 30, 99, 0.14)",
+  },
+  profileDayChipDone: {
+    borderColor: "#34C759",
+    backgroundColor: "rgba(52, 199, 89, 0.14)",
+  },
+  profileDayShort: {
+    color: C.ink,
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  profileDayFocus: {
+    color: C.muted,
+    fontSize: 11,
+  },
+  genderFieldBlock: {
+    gap: 8,
+  },
+  genderFieldLabel: {
+    color: C.ink,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  genderChoiceRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  genderChoicePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: C.cardBorder,
+    backgroundColor: subtlePillBg,
+  },
+  genderFormBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 11,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: C.cardBorder,
+    backgroundColor: subtlePillBg,
+  },
+  genderChoicePillMaleActive: {
+    backgroundColor: "#007AFF",
+    borderColor: "#007AFF",
+  },
+  genderChoicePillFemaleActive: {
+    backgroundColor: "#E91E63",
+    borderColor: "#E91E63",
+  },
+  genderChoiceText: {
+    color: C.ink,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  genderChoiceTextActive: {
+    color: "#FFFFFF",
   },
 });
+}

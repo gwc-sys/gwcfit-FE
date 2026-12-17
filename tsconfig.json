@@ -5,6 +5,12 @@
     "paths": {
       "@/*": [
         "./src/*"
+      ],
+      "pulsefit-attendance-nfc": [
+        "./modules/pulsefit-attendance-nfc/src"
+      ],
+      "pulsefit-live-activity": [
+        "./modules/pulsefit-live-activity/src"
       ]
     }
   },
@@ -12,6 +18,7 @@
     "nativewind-env.d.ts",
     "App.tsx",
     "global.d.ts",
+    "modules/**/*.ts",
     "src/**/*.ts",
     "src/**/*.tsx"
   ]

@@ -50,7 +50,7 @@ export function AIWorkoutGeneratorScreen() {
 
       <View style={styles.hero}>
         <View style={styles.heroIcon}>
-          <Ionicons name="sparkles" size={26} color={colors.white} />
+          <Ionicons name="barbell-outline" size={26} color={colors.white} />
         </View>
         <View style={styles.heroCopy}>
           <StatusBadge label={`${days} days/week`} tone="success" />
@@ -117,7 +117,7 @@ export function AIWorkoutGeneratorScreen() {
         </View>
       </View>
 
-      <PrimaryButton title="Generate Plan" icon="sparkles" loading={loading} onPress={generatePlan} />
+      <PrimaryButton title="Generate Plan" icon="flash-outline" loading={loading} onPress={generatePlan} />
     </Screen>
   );
 }

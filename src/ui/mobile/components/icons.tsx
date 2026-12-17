@@ -56,8 +56,6 @@ export const Play = makeIcon("play");
 
 export const RotateCcw = makeIcon("refresh");
 
-export const Sparkles = makeIcon("sparkles-outline");
-
 export const Target = makeIcon("locate-outline");
 
 export const User = makeIcon("person-outline");

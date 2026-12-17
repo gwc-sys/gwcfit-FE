@@ -5,8 +5,8 @@ import type { ThemeColors } from "../../../theme/theme";
 export const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     screen: {
-      gap: 20,
-      paddingTop: 16,
+      gap: 12,
+      paddingTop: 0,
       paddingBottom: 112,
     },
     pageHeader: {

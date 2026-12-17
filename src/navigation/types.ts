@@ -15,6 +15,8 @@ export type RootStackParamList = {
   AppTabs: { screen?: keyof MemberTabParamList; params?: Record<string, unknown> } | undefined;
   MemberProfileHome: undefined;
   MemberMembership: undefined;
+  MemberPlanActivation: undefined;
+  OwnerPlanActivation: undefined;
   MemberAttendance: undefined;
   MemberWorkout: MemberWorkoutRouteParams;
   MemberWorkoutDetail: { workoutPlanUuid: string };
@@ -29,12 +31,18 @@ export type RootStackParamList = {
   MemberRewards: undefined;
   MemberSupport: undefined;
   MemberSettings: undefined;
-  ManageGyms: undefined;
-  CreateGymAdmin: undefined;
   Invitations: { enquiryId?: string } | undefined;
+  Inquiries: undefined;
   Staff: undefined;
   MemberList: undefined;
-  MemberClaims: undefined;
+  MemberClaims:
+    | {
+        invitationId?: string;
+        token?: string;
+        inviteUrl?: string;
+        recipientLabel?: string;
+      }
+    | undefined;
   AddMember: undefined;
   EditMember: { memberId: string };
   MemberProfile: { memberId?: string } | undefined;
@@ -48,8 +56,8 @@ export type RootStackParamList = {
   Reports: undefined;
   RatingsFeedback: undefined;
   Notifications: undefined;
-  Settings: undefined;
-  Profile: undefined;
+  Settings: { view?: string } | undefined;
+  Profile: { view?: string } | undefined;
   AccessDenied: { reason?: string } | undefined;
   MainTabs: undefined;
   AIWorkoutGenerator: undefined;

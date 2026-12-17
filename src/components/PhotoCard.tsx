@@ -3,7 +3,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useMemo } from "react";
 import type { ImageSourcePropType } from "react-native";
 import {
-  ImageBackground,
+  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -41,7 +41,12 @@ export function PhotoCard({
       onPress={onPress}
       style={({ pressed }) => [styles.card, compact && styles.compact, pressed && styles.pressed]}
     >
-      <ImageBackground source={image} resizeMode="cover" style={styles.image} imageStyle={styles.imageRadius}>
+      <View style={styles.image}>
+        <Image
+          source={image}
+          resizeMode="cover"
+          style={[StyleSheet.absoluteFill, styles.imageRadius]}
+        />
         <LinearGradient
           colors={["rgba(0, 0, 0,0.12)", "rgba(0, 0, 0,0.84)"]}
           style={styles.overlay}
@@ -62,7 +67,7 @@ export function PhotoCard({
             ) : null}
           </View>
         </LinearGradient>
-      </ImageBackground>
+      </View>
     </Pressable>
   );
 }

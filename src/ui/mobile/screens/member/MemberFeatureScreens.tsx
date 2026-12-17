@@ -18,7 +18,7 @@ import { positiveNumberError, progressFormError, supportFormError } from "../../
 import { changePasswordSchema } from "../../../../validation/auth";
 import { MemberProgressOverview, useMemberReferenceColors } from "../../components/member/MemberReference";
 import { getMemberPaymentTotals, getCompletedWorkoutCount, getRewardPoints, getRewardBadgeCount } from "../../../../utils/memberFeatureMetrics";
-import { ActivityIndicator, FlatList, Image, Linking, Modal, RefreshControl, ScrollView, Switch, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, FlatList, Image, Linking, Modal, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from "react-native";
 import type { ReactNode } from "react";
 import { FormTextField } from "../../components/FormTextField";
 import { NoticeBanner } from "../../components/NoticeBanner";
@@ -29,7 +29,9 @@ import { ScreenHeader } from "../../components/ScreenHeader";
 import { AppLogo } from "../../../../components/AppLogo";
 import { getApiErrorMessage } from "../../../../services/api/client";
 import { useAppTheme } from "../../../../theme/AppThemeProvider";
+import { getMobileSemanticPalette } from "../../theme/theme";
 import type { MemberAttendance, MemberClass, MemberGoal, MemberMealPlan, MemberNotification, MemberPayment, MemberProfile, MemberProgressLog, MemberReward, MemberWorkout } from "../../../../types/member";
+import { resolveMemberNotificationTarget } from "../../../../utils/notificationRouting";
 import { requestLogoutConfirmation } from "../../../../utils/logoutConfirmation";
 import { formatCurrency, formatDate, formatDateTime, memberStatusTone } from "../../../../utils/formatters";
 import type * as React from "react";
@@ -158,6 +160,20 @@ export function MemberMembershipScreenView({
 }: {
   model: ReturnType<typeof useMemberMembershipScreenPresentation>;
 }): React.ReactNode {
+  const theme = typeof useAppTheme === "function" ? useAppTheme() : null;
+  const isDark = theme?.isDark ?? true;
+  const p = getMobileSemanticPalette(isDark);
+  const modalScrim = isDark ? "rgba(0, 0, 0, 0.72)" : "rgba(0, 0, 0, 0.42)";
+  const cardShadow = isDark
+    ? {}
+    : {
+        shadowColor: "#000000",
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.05,
+        shadowRadius: 8,
+        elevation: 2,
+      };
+
   const queryClient = useQueryClient();
   const user = useAuthStore((state) => state.user);
 
@@ -170,13 +186,61 @@ export function MemberMembershipScreenView({
   const [isSubmittingCheckout, setIsSubmittingCheckout] = useState(false);
   const [checkoutNotice, setCheckoutNotice] = useState<{ text: string; error?: boolean } | null>(null);
 
+  const isView1 = model != null && typeof model === "object" && "kind" in model && model.kind === "view1";
+  const membership = isView1 ? model.props.query?.data : undefined;
+
+  // Available plans from backend
+  const availablePlans: MobileAvailablePlanItem[] = useMemo(() => {
+    const list = membership?.available_plans ?? [];
+    return list.map((p, index) => {
+      const sym = (p.currency || "INR").toUpperCase() === "INR" ? "₹" : "$";
+      const amt = Number((p.price_cents / 100).toFixed(0)).toLocaleString();
+      const isPopular = p.name.toLowerCase().includes("standard") || (list.length > 1 && index === 0);
+      return {
+        id: p.plan_uuid,
+        name: p.name,
+        priceFormatted: `${sym}${amt}`,
+        priceCents: p.price_cents,
+        currency: p.currency || "INR",
+        durationDays: p.duration_days,
+        description: p.description || "",
+        dailyVisits: p.daily_visit_limit ?? 1,
+        isPopular,
+        features: Array.isArray(p.benefits) ? p.benefits.filter(Boolean) : [],
+      };
+    });
+  }, [membership?.available_plans]);
+
+  const filteredPlans = useMemo(() => {
+    if (!searchQuery.trim()) return availablePlans;
+    const q = searchQuery.toLowerCase().trim();
+    return availablePlans.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q) ||
+        p.features.some((f) => f.toLowerCase().includes(q))
+    );
+  }, [availablePlans, searchQuery]);
+
+  const filteredHistory = useMemo(() => {
+    const hist = membership?.history ?? [];
+    if (!searchQuery.trim()) return hist;
+    const q = searchQuery.toLowerCase().trim();
+    return hist.filter(
+      (h) =>
+        (h.membership_plan_name && h.membership_plan_name.toLowerCase().includes(q)) ||
+        (h.status && h.status.toLowerCase().includes(q)) ||
+        (h.start_date && h.start_date.toLowerCase().includes(q)) ||
+        (h.expiry_date && h.expiry_date.toLowerCase().includes(q))
+    );
+  }, [membership?.history, searchQuery]);
+
   if (model == null) return null;
   if (typeof model !== "object" || !("kind" in model)) return model;
 
   switch (model.kind) {
     case "view1": {
-      const { queryRefresh, query } = model.props;
-      const membership = query.data;
+      const { queryRefresh, query, navigation } = model.props as typeof model.props & { navigation?: any };
 
       const gymName = (membership?.gym_name || user?.gym_name || "").trim();
       const gymBadgeText = gymName
@@ -212,61 +276,8 @@ export function MemberMembershipScreenView({
       const isPlanActive = rawStatus.toLowerCase() === "active";
       const statusLabel = rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1).toLowerCase();
 
-      // Available plans from backend
-      const availablePlans: MobileAvailablePlanItem[] = useMemo(() => {
-        const list = membership?.available_plans ?? [];
-        return list.map((p, index) => {
-          const sym = (p.currency || "INR").toUpperCase() === "INR" ? "₹" : "$";
-          const amt = Number((p.price_cents / 100).toFixed(0)).toLocaleString();
-          const isPopular = p.name.toLowerCase().includes("standard") || (list.length > 1 && index === 0);
-          return {
-            id: p.plan_uuid,
-            name: p.name,
-            priceFormatted: `${sym}${amt}`,
-            priceCents: p.price_cents,
-            currency: p.currency || "INR",
-            durationDays: p.duration_days,
-            description: p.description || "",
-            dailyVisits: p.daily_visit_limit ?? 1,
-            isPopular,
-            features: Array.isArray(p.benefits) ? p.benefits.filter(Boolean) : [],
-          };
-        });
-      }, [membership?.available_plans]);
-
-      const filteredPlans = useMemo(() => {
-        if (!searchQuery.trim()) return availablePlans;
-        const q = searchQuery.toLowerCase().trim();
-        return availablePlans.filter(
-          (p) =>
-            p.name.toLowerCase().includes(q) ||
-            p.description.toLowerCase().includes(q) ||
-            p.features.some((f) => f.toLowerCase().includes(q))
-        );
-      }, [availablePlans, searchQuery]);
-
-      const filteredHistory = useMemo(() => {
-        const hist = membership?.history ?? [];
-        if (!searchQuery.trim()) return hist;
-        const q = searchQuery.toLowerCase().trim();
-        return hist.filter(
-          (h) =>
-            (h.membership_plan_name && h.membership_plan_name.toLowerCase().includes(q)) ||
-            (h.status && h.status.toLowerCase().includes(q)) ||
-            (h.start_date && h.start_date.toLowerCase().includes(q)) ||
-            (h.expiry_date && h.expiry_date.toLowerCase().includes(q))
-        );
-      }, [membership?.history, searchQuery]);
-
-      const passQrValue = useMemo(() => {
-        return JSON.stringify({
-          member_uuid: membership?.member_uuid || user?.id,
-          name: membership?.member_name || user?.full_name,
-          plan: planName,
-          status: membership?.status || "active",
-          valid_until: expiryDateFormatted,
-        });
-      }, [membership, user, planName, expiryDateFormatted]);
+      // Static plaintext PII QR codes are disabled for security.
+      // Rotating 45-second single-use opaque QR passes are issued on the Attendance tab.
 
       const handleUpgradePress = () => {
         const defaultPlan =
@@ -316,12 +327,13 @@ export function MemberMembershipScreenView({
       return (
         <Screen
           scroll
+          style={{ backgroundColor: p.background }}
           contentContainerStyle={{
             paddingHorizontal: 16,
             paddingTop: 12,
             paddingBottom: 40,
             gap: 0,
-            backgroundColor: "#000000",
+            backgroundColor: p.background,
           }}
           refreshControl={queryRefresh(query.isRefetching, () => {
             void query.refetch();
@@ -353,7 +365,7 @@ export function MemberMembershipScreenView({
                 style={{
                   fontSize: 32,
                   fontWeight: "900",
-                  color: "#FFFFFF",
+                  color: p.textPrimary,
                   letterSpacing: -0.5,
                 }}
               >
@@ -369,11 +381,12 @@ export function MemberMembershipScreenView({
                     width: 38,
                     height: 38,
                     borderRadius: 19,
-                    backgroundColor: "#1C1C1E",
+                    backgroundColor: p.surface,
                     borderWidth: 1,
-                    borderColor: "rgba(255, 255, 255, 0.08)",
+                    borderColor: p.border,
                     alignItems: "center",
                     justifyContent: "center",
+                    ...cardShadow,
                   },
                   pressed && { opacity: 0.8 },
                 ]}
@@ -386,28 +399,29 @@ export function MemberMembershipScreenView({
               <View
                 style={{
                   marginTop: 12,
-                  backgroundColor: "#000000",
+                  backgroundColor: p.surface,
                   borderRadius: 12,
                   borderWidth: 1,
-                  borderColor: "rgba(255, 255, 255, 0.1)",
+                  borderColor: p.border,
                   flexDirection: "row",
                   alignItems: "center",
                   paddingHorizontal: 12,
                   gap: 8,
+                  ...cardShadow,
                 }}
               >
-                <Ionicons name="search-outline" size={16} color="#F2F2F7" />
+                <Ionicons name="search-outline" size={16} color={p.textSecondary} />
                 <TextInput
                   accessibilityLabel="Search plans and receipts"
                   value={searchQuery}
                   onChangeText={setSearchQuery}
                   placeholder="Search plans or payment history..."
-                  placeholderTextColor="#F2F2F7"
+                  placeholderTextColor={p.textTertiary}
                   style={{
                     flex: 1,
                     paddingVertical: 10,
                     fontSize: 13,
-                    color: "#FFFFFF",
+                    color: p.textPrimary,
                   }}
                 />
                 {searchQuery ? (
@@ -416,7 +430,7 @@ export function MemberMembershipScreenView({
                     accessibilityLabel="Clear search"
                     onPress={() => setSearchQuery("")}
                   >
-                    <Ionicons name="close-circle" size={16} color="#F2F2F7" />
+                    <Ionicons name="close-circle" size={16} color={p.textSecondary} />
                   </Pressable>
                 ) : null}
               </View>
@@ -433,13 +447,14 @@ export function MemberMembershipScreenView({
               {/* B. Active Plan Summary Card (Current Plan Container) */}
               <View
                 style={{
-                  backgroundColor: "#000000",
+                  backgroundColor: p.surface,
                   borderRadius: 22,
                   borderWidth: 1,
-                  borderColor: "rgba(255, 255, 255, 0.08)",
+                  borderColor: p.border,
                   padding: 16,
                   gap: 14,
                   marginBottom: 22,
+                  ...cardShadow,
                 }}
               >
                 {/* Top Badge Row */}
@@ -453,9 +468,9 @@ export function MemberMembershipScreenView({
                 >
                   <View
                     style={{
-                      backgroundColor: "rgba(233, 30, 99, 0.14)",
+                      backgroundColor: p.accentSoft,
                       borderWidth: 1,
-                      borderColor: "rgba(233, 30, 99, 0.3)",
+                      borderColor: p.accentBorder,
                       borderRadius: 999,
                       paddingHorizontal: 10,
                       paddingVertical: 4,
@@ -475,13 +490,9 @@ export function MemberMembershipScreenView({
 
                   <View
                     style={{
-                      backgroundColor: isPlanActive
-                        ? "rgba(52, 199, 89, 0.14)"
-                        : "rgba(233, 30, 99, 0.14)",
+                      backgroundColor: isPlanActive ? p.successSoft : p.accentSoft,
                       borderWidth: 1,
-                      borderColor: isPlanActive
-                        ? "rgba(52, 199, 89, 0.35)"
-                        : "rgba(233, 30, 99, 0.35)",
+                      borderColor: isPlanActive ? p.successBorder : p.accentBorder,
                       borderRadius: 999,
                       paddingHorizontal: 10,
                       paddingVertical: 4,
@@ -524,7 +535,7 @@ export function MemberMembershipScreenView({
                       style={{
                         fontSize: 26,
                         fontWeight: "900",
-                        color: "#FFFFFF",
+                        color: p.textPrimary,
                         letterSpacing: -0.4,
                         flex: 1,
                       }}
@@ -539,7 +550,7 @@ export function MemberMembershipScreenView({
                           {planPriceFormatted}
                         </Text>
                         {daysTotal > 0 ? (
-                          <Text style={{ fontSize: 12, fontWeight: "600", color: "#F2F2F7" }}>
+                          <Text style={{ fontSize: 12, fontWeight: "600", color: p.textSecondary }}>
                             {` / ${daysTotal}d`}
                           </Text>
                         ) : null}
@@ -548,7 +559,7 @@ export function MemberMembershipScreenView({
                   </View>
 
                   {planSubtitleText ? (
-                    <Text style={{ fontSize: 12, color: "#F2F2F7" }} numberOfLines={2}>
+                    <Text style={{ fontSize: 12, color: p.textSecondary }} numberOfLines={2}>
                       {planSubtitleText}
                     </Text>
                   ) : null}
@@ -573,7 +584,7 @@ export function MemberMembershipScreenView({
                     >
                       {`${daysLeft} DAYS LEFT`}
                     </Text>
-                    <Text style={{ fontSize: 11, fontWeight: "600", color: "#F2F2F7" }}>
+                    <Text style={{ fontSize: 11, fontWeight: "600", color: p.textSecondary }}>
                       {`${daysCompleted} / ${daysTotal} Days Completed`}
                     </Text>
                   </View>
@@ -582,7 +593,7 @@ export function MemberMembershipScreenView({
                     style={{
                       height: 8,
                       borderRadius: 4,
-                      backgroundColor: "#1C1C1E",
+                      backgroundColor: p.track,
                       overflow: "hidden",
                     }}
                   >
@@ -600,10 +611,10 @@ export function MemberMembershipScreenView({
                 {/* Subscription Details Grid (3-Column Box) */}
                 <View
                   style={{
-                    backgroundColor: "#000000",
+                    backgroundColor: p.surfaceInset,
                     borderRadius: 14,
                     borderWidth: 1,
-                    borderColor: "rgba(255, 255, 255, 0.06)",
+                    borderColor: p.hairline,
                     paddingVertical: 12,
                     paddingHorizontal: 10,
                     flexDirection: "row",
@@ -612,11 +623,11 @@ export function MemberMembershipScreenView({
                   }}
                 >
                   <View style={{ flex: 1, alignItems: "center", gap: 3 }}>
-                    <Text style={{ fontSize: 10, fontWeight: "600", color: "#F2F2F7" }}>
+                    <Text style={{ fontSize: 10, fontWeight: "600", color: p.textSecondary }}>
                       Start Date
                     </Text>
                     <Text
-                      style={{ fontSize: 12, fontWeight: "800", color: "#FFFFFF" }}
+                      style={{ fontSize: 12, fontWeight: "800", color: p.textPrimary }}
                       numberOfLines={1}
                     >
                       {startDateFormatted}
@@ -624,7 +635,7 @@ export function MemberMembershipScreenView({
                   </View>
 
                   <View style={{ flex: 1, alignItems: "center", gap: 3 }}>
-                    <Text style={{ fontSize: 10, fontWeight: "600", color: "#F2F2F7" }}>
+                    <Text style={{ fontSize: 10, fontWeight: "600", color: p.textSecondary }}>
                       Expiry
                     </Text>
                     <Text
@@ -636,11 +647,11 @@ export function MemberMembershipScreenView({
                   </View>
 
                   <View style={{ flex: 1, alignItems: "center", gap: 3 }}>
-                    <Text style={{ fontSize: 10, fontWeight: "600", color: "#F2F2F7" }}>
+                    <Text style={{ fontSize: 10, fontWeight: "600", color: p.textSecondary }}>
                       Daily Visits
                     </Text>
                     <Text
-                      style={{ fontSize: 12, fontWeight: "800", color: "#FFFFFF" }}
+                      style={{ fontSize: 12, fontWeight: "800", color: p.textPrimary }}
                       numberOfLines={1}
                     >
                       {dailyVisitsCount != null ? `${dailyVisitsCount} / Day` : "--"}
@@ -657,10 +668,10 @@ export function MemberMembershipScreenView({
                     style={({ pressed }) => [
                       {
                         flex: 1,
-                        backgroundColor: "#1C1C1E",
+                        backgroundColor: p.surfaceInset,
                         borderRadius: 12,
                         borderWidth: 1,
-                        borderColor: "rgba(255, 255, 255, 0.1)",
+                        borderColor: p.border,
                         paddingVertical: 12,
                         flexDirection: "row",
                         alignItems: "center",
@@ -671,7 +682,7 @@ export function MemberMembershipScreenView({
                     ]}
                   >
                     <Ionicons name="qr-code-outline" size={15} color="#007AFF" />
-                    <Text style={{ fontSize: 13, fontWeight: "800", color: "#FFFFFF" }}>
+                    <Text style={{ fontSize: 13, fontWeight: "800", color: p.textPrimary }}>
                       View Digital Pass
                     </Text>
                   </Pressable>
@@ -714,15 +725,15 @@ export function MemberMembershipScreenView({
                     paddingTop: 2,
                   }}
                 >
-                  <Text style={{ fontSize: 12, fontWeight: "600", color: "#F2F2F7" }}>
+                  <Text style={{ fontSize: 12, fontWeight: "600", color: p.textSecondary }}>
                     Auto-Renew Subscription:
                   </Text>
                   <Switch
                     value={autoRenew}
                     onValueChange={setAutoRenew}
-                    trackColor={{ false: "#1C1C1E", true: "#34C759" }}
+                    trackColor={{ false: p.track, true: "#34C759" }}
                     thumbColor="#FFFFFF"
-                    ios_backgroundColor="#1C1C1E"
+                    ios_backgroundColor={p.track}
                     style={{ transform: [{ scaleX: 0.85 }, { scaleY: 0.85 }] }}
                   />
                 </View>
@@ -738,10 +749,10 @@ export function MemberMembershipScreenView({
                     marginBottom: 12,
                   }}
                 >
-                  <Text style={{ fontSize: 15, fontWeight: "800", color: "#FFFFFF" }}>
+                  <Text style={{ fontSize: 15, fontWeight: "800", color: p.textPrimary }}>
                     Choose Your Plan
                   </Text>
-                  <Text style={{ fontSize: 11, fontWeight: "600", color: "#F2F2F7" }}>
+                  <Text style={{ fontSize: 11, fontWeight: "600", color: p.textSecondary }}>
                     StoreKit In-App
                   </Text>
                 </View>
@@ -766,14 +777,13 @@ export function MemberMembershipScreenView({
                         <View
                           key={plan.id}
                           style={{
-                            backgroundColor: "#000000",
+                            backgroundColor: p.surface,
                             borderRadius: 22,
                             borderWidth: plan.isPopular ? 1.5 : 1,
-                            borderColor: plan.isPopular
-                              ? "#E91E63"
-                              : "rgba(255, 255, 255, 0.08)",
+                            borderColor: plan.isPopular ? "#E91E63" : p.border,
                             padding: 18,
                             gap: 12,
+                            ...cardShadow,
                           }}
                         >
                           {/* Top Row: Plan Title & Popular Pill */}
@@ -789,7 +799,7 @@ export function MemberMembershipScreenView({
                               style={{
                                 fontSize: 19,
                                 fontWeight: "900",
-                                color: "#FFFFFF",
+                                color: p.textPrimary,
                                 flex: 1,
                               }}
                               numberOfLines={1}
@@ -827,7 +837,7 @@ export function MemberMembershipScreenView({
                                 style={{
                                   fontSize: 28,
                                   fontWeight: "900",
-                                  color: "#FFFFFF",
+                                  color: p.textPrimary,
                                   letterSpacing: -0.5,
                                 }}
                               >
@@ -837,7 +847,7 @@ export function MemberMembershipScreenView({
                                 style={{
                                   fontSize: 13,
                                   fontWeight: "600",
-                                  color: "#F2F2F7",
+                                  color: p.textSecondary,
                                 }}
                               >
                                 {` / ${plan.durationDays} days`}
@@ -845,7 +855,7 @@ export function MemberMembershipScreenView({
                             </Text>
 
                             {subLine ? (
-                              <Text style={{ fontSize: 12, color: "#F2F2F7" }}>
+                              <Text style={{ fontSize: 12, color: p.textSecondary }}>
                                 {subLine}
                               </Text>
                             ) : null}
@@ -872,7 +882,7 @@ export function MemberMembershipScreenView({
                                     style={{
                                       fontSize: 12,
                                       fontWeight: "600",
-                                      color: "#FFFFFF",
+                                      color: p.textPrimary,
                                       flex: 1,
                                     }}
                                   >
@@ -894,14 +904,14 @@ export function MemberMembershipScreenView({
                             }}
                             style={({ pressed }) => [
                               {
-                                backgroundColor: plan.isPopular ? "#E91E63" : "#1C1C1E",
+                                backgroundColor: plan.isPopular ? "#E91E63" : p.surfaceInset,
                                 borderRadius: 12,
                                 paddingVertical: 13,
                                 alignItems: "center",
                                 justifyContent: "center",
                                 marginTop: 4,
                                 borderWidth: plan.isPopular ? 0 : 1,
-                                borderColor: "rgba(255, 255, 255, 0.08)",
+                                borderColor: p.border,
                               },
                               pressed && { opacity: 0.85 },
                             ]}
@@ -910,7 +920,7 @@ export function MemberMembershipScreenView({
                               style={{
                                 fontSize: 13,
                                 fontWeight: "800",
-                                color: "#FFFFFF",
+                                color: plan.isPopular ? "#FFFFFF" : p.textPrimary,
                               }}
                             >
                               {`Choose ${plan.name}`}
@@ -925,7 +935,7 @@ export function MemberMembershipScreenView({
 
               {/* D. Membership History Section */}
               <View style={{ gap: 12 }}>
-                <Text style={{ fontSize: 15, fontWeight: "800", color: "#FFFFFF" }}>
+                <Text style={{ fontSize: 15, fontWeight: "800", color: p.textPrimary }}>
                   Membership History
                 </Text>
 
@@ -977,15 +987,16 @@ export function MemberMembershipScreenView({
                             onPress={openReceipt}
                             style={({ pressed }) => [
                               {
-                                backgroundColor: "#000000",
+                                backgroundColor: p.surface,
                                 borderRadius: 18,
                                 borderWidth: 1,
-                                borderColor: "rgba(255, 255, 255, 0.08)",
+                                borderColor: p.border,
                                 padding: 14,
                                 flexDirection: "row",
                                 alignItems: "center",
                                 justifyContent: "space-between",
                                 gap: 10,
+                                ...cardShadow,
                               },
                               isPaid && pressed && { opacity: 0.85 },
                             ]}
@@ -1003,9 +1014,9 @@ export function MemberMembershipScreenView({
                                   width: 40,
                                   height: 40,
                                   borderRadius: 20,
-                                  backgroundColor: "#E91E63",
+                                  backgroundColor: p.accentSoft,
                                   borderWidth: 1,
-                                  borderColor: "rgba(233, 30, 99, 0.3)",
+                                  borderColor: p.accentBorder,
                                   alignItems: "center",
                                   justifyContent: "center",
                                 }}
@@ -1022,7 +1033,7 @@ export function MemberMembershipScreenView({
                                   style={{
                                     fontSize: 14,
                                     fontWeight: "800",
-                                    color: "#FFFFFF",
+                                    color: p.textPrimary,
                                   }}
                                   numberOfLines={1}
                                 >
@@ -1030,7 +1041,7 @@ export function MemberMembershipScreenView({
                                 </Text>
                                 {historySubtitle ? (
                                   <Text
-                                    style={{ fontSize: 11, color: "#F2F2F7" }}
+                                    style={{ fontSize: 11, color: p.textSecondary }}
                                     numberOfLines={1}
                                   >
                                     {historySubtitle}
@@ -1051,7 +1062,7 @@ export function MemberMembershipScreenView({
                                   style={{
                                     fontSize: 14,
                                     fontWeight: "900",
-                                    color: "#FFFFFF",
+                                    color: p.textPrimary,
                                   }}
                                 >
                                   {itemAmt}
@@ -1060,13 +1071,9 @@ export function MemberMembershipScreenView({
 
                               <View
                                 style={{
-                                  backgroundColor: isPaid
-                                    ? "rgba(52, 199, 89, 0.14)"
-                                    : "rgba(233, 30, 99, 0.14)",
+                                  backgroundColor: isPaid ? p.successSoft : p.accentSoft,
                                   borderWidth: 1,
-                                  borderColor: isPaid
-                                    ? "rgba(52, 199, 89, 0.35)"
-                                    : "rgba(233, 30, 99, 0.35)",
+                                  borderColor: isPaid ? p.successBorder : p.accentBorder,
                                   borderRadius: 999,
                                   paddingHorizontal: 10,
                                   paddingVertical: 5,
@@ -1117,7 +1124,7 @@ export function MemberMembershipScreenView({
             <Pressable
               style={{
                 flex: 1,
-                backgroundColor: "rgba(0, 0, 0, 0.75)",
+                backgroundColor: modalScrim,
                 alignItems: "center",
                 justifyContent: "center",
                 padding: 20,
@@ -1129,10 +1136,10 @@ export function MemberMembershipScreenView({
                 style={{
                   width: "100%",
                   maxWidth: 360,
-                  backgroundColor: "#000000",
+                  backgroundColor: p.surface,
                   borderRadius: 24,
                   borderWidth: 1,
-                  borderColor: "rgba(255, 255, 255, 0.12)",
+                  borderColor: p.border,
                   padding: 20,
                   gap: 16,
                 }}
@@ -1155,7 +1162,7 @@ export function MemberMembershipScreenView({
                     >
                       VERIFIED MEMBER PASS
                     </Text>
-                    <Text style={{ fontSize: 18, fontWeight: "900", color: "#FFFFFF" }}>
+                    <Text style={{ fontSize: 18, fontWeight: "900", color: p.textPrimary }}>
                       {gymName || "Gym Pass"}
                     </Text>
                   </View>
@@ -1168,32 +1175,77 @@ export function MemberMembershipScreenView({
                       width: 32,
                       height: 32,
                       borderRadius: 16,
-                      backgroundColor: "#1C1C1E",
+                      backgroundColor: p.surfaceInset,
+                      borderWidth: 1,
+                      borderColor: p.hairline,
                       alignItems: "center",
                       justifyContent: "center",
                     }}
                   >
-                    <Ionicons name="close" size={16} color="#F2F2F7" />
+                    <Ionicons name="close" size={16} color={p.textPrimary} />
                   </Pressable>
                 </View>
 
                 <View
                   style={{
-                    backgroundColor: "#FFFFFF",
+                    backgroundColor: p.surfaceInset,
+                    borderWidth: 1,
+                    borderColor: p.border,
                     borderRadius: 18,
                     padding: 20,
                     alignItems: "center",
                     justifyContent: "center",
-                    alignSelf: "center",
+                    alignSelf: "stretch",
+                    gap: 8,
                   }}
                 >
-                  <QRCode
-                    value={passQrValue}
-                    size={168}
-                    backgroundColor="#FFFFFF"
-                    color="#000000"
-                  />
+                  <Ionicons name="shield-checkmark-outline" size={38} color="#E91E63" />
+                  <Text
+                    style={{
+                      fontSize: 14,
+                      fontWeight: "800",
+                      color: p.textPrimary,
+                      textAlign: "center",
+                    }}
+                  >
+                    Dynamic Pass Required
+                  </Text>
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      color: p.textSecondary,
+                      textAlign: "center",
+                      lineHeight: 17,
+                    }}
+                  >
+                    Static QR codes with personal member details are disabled. Open your Pass tab for NFC tap or a single-use 45-second QR code.
+                  </Text>
                 </View>
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Open Dynamic Attendance Pass"
+                  onPress={() => {
+                    setDigitalPassModalOpen(false);
+                    navigation?.navigate?.("MemberAttendance");
+                  }}
+                  style={{
+                    backgroundColor: p.surfaceInset,
+                    borderWidth: 1,
+                    borderColor: "#E91E63",
+                    borderRadius: 12,
+                    paddingVertical: 11,
+                    alignItems: "center",
+                    flexDirection: "row",
+                    justifyContent: "center",
+                    gap: 8,
+                  }}
+                >
+                  <Ionicons name="qr-code-outline" size={16} color="#E91E63" />
+                  <Text style={{ fontSize: 13.5, fontWeight: "700", color: p.textPrimary }}>
+                    Open Dynamic Attendance Pass
+                  </Text>
+                </Pressable>
 
                 <View
                   style={{
@@ -1203,13 +1255,13 @@ export function MemberMembershipScreenView({
                   }}
                 >
                   <View>
-                    <Text style={{ fontSize: 11, color: "#F2F2F7" }}>Valid From</Text>
-                    <Text style={{ fontSize: 13, fontWeight: "700", color: "#FFFFFF" }}>
+                    <Text style={{ fontSize: 11, color: p.textSecondary }}>Valid From</Text>
+                    <Text style={{ fontSize: 13, fontWeight: "700", color: p.textPrimary }}>
                       {startDateFormatted}
                     </Text>
                   </View>
                   <View style={{ alignItems: "flex-end" }}>
-                    <Text style={{ fontSize: 11, color: "#F2F2F7" }}>Expires On</Text>
+                    <Text style={{ fontSize: 11, color: p.textSecondary }}>Expires On</Text>
                     <Text style={{ fontSize: 13, fontWeight: "700", color: "#E91E63" }}>
                       {expiryDateFormatted}
                     </Text>
@@ -1245,7 +1297,7 @@ export function MemberMembershipScreenView({
             <Pressable
               style={{
                 flex: 1,
-                backgroundColor: "rgba(0, 0, 0, 0.75)",
+                backgroundColor: modalScrim,
                 alignItems: "center",
                 justifyContent: "center",
                 padding: 20,
@@ -1257,10 +1309,10 @@ export function MemberMembershipScreenView({
                 style={{
                   width: "100%",
                   maxWidth: 380,
-                  backgroundColor: "#000000",
+                  backgroundColor: p.surface,
                   borderRadius: 24,
                   borderWidth: 1,
-                  borderColor: "rgba(255, 255, 255, 0.12)",
+                  borderColor: p.border,
                   padding: 20,
                   gap: 14,
                 }}
@@ -1279,12 +1331,12 @@ export function MemberMembershipScreenView({
                           style={{
                             fontSize: 17,
                             fontWeight: "900",
-                            color: "#FFFFFF",
+                            color: p.textPrimary,
                           }}
                         >
                           {`Upgrade to ${selectedCheckoutPlan.name}`}
                         </Text>
-                        <Text style={{ fontSize: 12, color: "#F2F2F7" }}>
+                        <Text style={{ fontSize: 12, color: p.textSecondary }}>
                           {`${selectedCheckoutPlan.priceFormatted} for ${selectedCheckoutPlan.durationDays} days`}
                         </Text>
                       </View>
@@ -1296,17 +1348,19 @@ export function MemberMembershipScreenView({
                           width: 32,
                           height: 32,
                           borderRadius: 16,
-                          backgroundColor: "#1C1C1E",
+                          backgroundColor: p.surfaceInset,
+                          borderWidth: 1,
+                          borderColor: p.hairline,
                           alignItems: "center",
                           justifyContent: "center",
                         }}
                       >
-                        <Ionicons name="close" size={16} color="#F2F2F7" />
+                        <Ionicons name="close" size={16} color={p.textPrimary} />
                       </Pressable>
                     </View>
 
                     <View style={{ gap: 6 }}>
-                      <Text style={{ fontSize: 12, fontWeight: "600", color: "#F2F2F7" }}>
+                      <Text style={{ fontSize: 12, fontWeight: "600", color: p.textSecondary }}>
                         Transaction / UPI Reference (Optional)
                       </Text>
                       <TextInput
@@ -1314,16 +1368,16 @@ export function MemberMembershipScreenView({
                         value={transactionRef}
                         onChangeText={setTransactionRef}
                         placeholder="Enter UPI / payment reference ID"
-                        placeholderTextColor="#F2F2F7"
+                        placeholderTextColor={p.textTertiary}
                         style={{
-                          backgroundColor: "#000000",
+                          backgroundColor: p.surfaceInset,
                           borderRadius: 12,
                           borderWidth: 1,
-                          borderColor: "rgba(255, 255, 255, 0.1)",
+                          borderColor: p.border,
                           paddingHorizontal: 14,
                           paddingVertical: 11,
                           fontSize: 13,
-                          color: "#FFFFFF",
+                          color: p.textPrimary,
                         }}
                       />
                     </View>
@@ -1331,14 +1385,10 @@ export function MemberMembershipScreenView({
                     {checkoutNotice ? (
                       <View
                         style={{
-                          backgroundColor: checkoutNotice.error
-                            ? "rgba(233, 30, 99, 0.14)"
-                            : "rgba(52, 199, 89, 0.14)",
+                          backgroundColor: checkoutNotice.error ? p.accentSoft : p.successSoft,
                           borderRadius: 10,
                           borderWidth: 1,
-                          borderColor: checkoutNotice.error
-                            ? "rgba(233, 30, 99, 0.35)"
-                            : "rgba(52, 199, 89, 0.35)",
+                          borderColor: checkoutNotice.error ? p.accentBorder : p.successBorder,
                           padding: 10,
                         }}
                       >
@@ -1416,13 +1466,13 @@ function computeMobileBmi(weightKg: number | null | undefined, heightCm: number 
   return Number((weightKg / (heightM * heightM)).toFixed(1));
 }
 
-function getMobileBmiBadge(bmi: number | null): { label: string; color: string; bg: string; border: string } {
+function getMobileBmiBadge(bmi: number | null, isDark = true): { label: string; color: string; bg: string; border: string } {
   if (bmi == null || !Number.isFinite(bmi)) {
     return {
       label: "No Data",
-      color: "#F2F2F7",
-      bg: "rgba(255, 255, 255, 0.14)",
-      border: "rgba(255, 255, 255, 0.28)",
+      color: isDark ? "rgba(255, 255, 255, 0.70)" : "rgba(0, 0, 0, 0.62)",
+      bg: isDark ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.06)",
+      border: isDark ? "rgba(255, 255, 255, 0.16)" : "rgba(0, 0, 0, 0.12)",
     };
   }
   if (bmi < 18.5) {
@@ -1486,8 +1536,285 @@ export function MemberProgressScreenView({
 }: {
   model: ReturnType<typeof useMemberProgressScreenPresentation>;
 }): React.ReactNode {
+  const theme = typeof useAppTheme === "function" ? useAppTheme() : null;
+  const isDark = theme?.isDark ?? true;
+  const p = getMobileSemanticPalette(isDark);
+  const cardShadow = isDark
+    ? {}
+    : {
+        shadowColor: "#000000",
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.05,
+        shadowRadius: 8,
+        elevation: 2,
+      };
   const [timeRange, setTimeRange] = useState<MobileWeightTimeRange>("1W");
   const [bannerNotice, setBannerNotice] = useState<{ text: string; tone: "success" | "error" } | null>(null);
+
+  const isView1 = model != null && typeof model === "object" && "kind" in model && model.kind === "view1";
+  const viewProps = (isView1 ? model.props : {}) as any;
+  const rawLogs: MemberProgressLog[] = Array.isArray(viewProps.query?.data)
+    ? (viewProps.query.data as MemberProgressLog[])
+    : [];
+  const profile: MemberProfile | undefined = viewProps.profileQuery?.data;
+  const goals: MemberGoal[] = Array.isArray(viewProps.goalsQuery?.data)
+    ? (viewProps.goalsQuery.data as MemberGoal[])
+    : [];
+
+  const activeLogs = useMemo(() => {
+    return [...rawLogs].sort(
+      (a, b) => new Date(b.logged_at).getTime() - new Date(a.logged_at).getTime()
+    );
+  }, [rawLogs]);
+
+  const heightCm = useMemo(() => {
+    if (profile?.height != null && Number(profile.height) > 0) {
+      return Number(profile.height);
+    }
+    const logWithHeight = activeLogs.find(
+      (l) =>
+        l.measurements &&
+        typeof l.measurements.height_cm === "number" &&
+        Number(l.measurements.height_cm) > 0
+    );
+    if (logWithHeight) {
+      return Number(logWithHeight.measurements.height_cm);
+    }
+    return null;
+  }, [profile?.height, activeLogs]);
+
+  const activeGoal = useMemo(() => {
+    return (
+      goals.find(
+        (g) =>
+          g.status === "active" &&
+          g.target_weight != null &&
+          Number(g.target_weight) > 0
+      ) ||
+      goals.find((g) => g.status === "active") ||
+      goals.find((g) => g.target_weight != null && Number(g.target_weight) > 0) ||
+      goals[0] ||
+      null
+    );
+  }, [goals]);
+
+  const targetWeight = useMemo(() => {
+    const goalWithTarget =
+      goals.find(
+        (g) =>
+          g.status === "active" &&
+          g.target_weight != null &&
+          Number(g.target_weight) > 0
+      ) ||
+      goals.find((g) => g.target_weight != null && Number(g.target_weight) > 0);
+    if (goalWithTarget?.target_weight != null) {
+      return Number(goalWithTarget.target_weight);
+    }
+    const logWithTarget = activeLogs.find(
+      (l) =>
+        l.measurements &&
+        l.measurements.target_weight != null &&
+        Number(l.measurements.target_weight) > 0
+    );
+    if (logWithTarget) {
+      return Number(logWithTarget.measurements.target_weight);
+    }
+    return null;
+  }, [goals, activeLogs]);
+
+  const weightLogs = useMemo(
+    () => activeLogs.filter((l) => l.weight != null && Number(l.weight) > 0),
+    [activeLogs]
+  );
+  const bodyFatLogs = useMemo(
+    () =>
+      activeLogs.filter(
+        (l) => l.body_fat_percentage != null && Number(l.body_fat_percentage) > 0
+      ),
+    [activeLogs]
+  );
+
+  const latestWeightLog = weightLogs[0] ?? null;
+  const oldestWeightLog =
+    weightLogs.length > 0 ? weightLogs[weightLogs.length - 1] : null;
+
+  const currentWeight: number | null =
+    latestWeightLog?.weight != null
+      ? Number(latestWeightLog.weight)
+      : profile?.weight != null && Number(profile.weight) > 0
+        ? Number(profile.weight)
+        : null;
+
+  const currentBmi: number | null = useMemo(() => {
+    if (latestWeightLog?.bmi != null && Number(latestWeightLog.bmi) > 0) {
+      return Number(Number(latestWeightLog.bmi).toFixed(1));
+    }
+    const fromWeightAndHeight = computeMobileBmi(currentWeight, heightCm);
+    if (fromWeightAndHeight != null) {
+      return fromWeightAndHeight;
+    }
+    const logWithBmi = activeLogs.find((l) => l.bmi != null && Number(l.bmi) > 0);
+    if (logWithBmi?.bmi != null) {
+      return Number(Number(logWithBmi.bmi).toFixed(1));
+    }
+    if (profile?.bmi != null && Number(profile.bmi) > 0) {
+      return Number(Number(profile.bmi).toFixed(1));
+    }
+    return null;
+  }, [latestWeightLog, currentWeight, heightCm, activeLogs, profile?.bmi]);
+
+  const latestBodyFatLog = bodyFatLogs[0] ?? null;
+  const currentBodyFat: number | null =
+    latestBodyFatLog?.body_fat_percentage != null
+      ? Number(latestBodyFatLog.body_fat_percentage)
+      : null;
+
+  const goalProgress: number = useMemo(() => {
+    const latestLoggedGoalPct = activeLogs.find(
+      (l) => l.goal_progress_percentage != null
+    )?.goal_progress_percentage;
+
+    if (targetWeight != null && currentWeight != null) {
+      if (Math.abs(currentWeight - targetWeight) < 0.05) {
+        return 100;
+      }
+      const startWeight =
+        oldestWeightLog?.weight != null
+          ? Number(oldestWeightLog.weight)
+          : profile?.weight != null && Number(profile.weight) > 0
+            ? Number(profile.weight)
+            : null;
+      if (
+        startWeight != null &&
+        Math.abs(startWeight - targetWeight) >= 0.05 &&
+        Math.abs(startWeight - currentWeight) >= 0.05
+      ) {
+        const totalSpan = Math.abs(startWeight - targetWeight);
+        const covered =
+          targetWeight < startWeight
+            ? startWeight - currentWeight
+            : currentWeight - startWeight;
+        return Math.round(Math.max(0, Math.min(100, (covered / totalSpan) * 100)));
+      }
+      if (latestLoggedGoalPct != null) {
+        return Math.round(Number(latestLoggedGoalPct));
+      }
+      if (activeGoal?.progress_percentage != null) {
+        return Math.round(Number(activeGoal.progress_percentage));
+      }
+      return 0;
+    }
+
+    if (latestLoggedGoalPct != null) {
+      return Math.round(Number(latestLoggedGoalPct));
+    }
+    if (activeGoal?.progress_percentage != null) {
+      return Math.round(Number(activeGoal.progress_percentage));
+    }
+    return 0;
+  }, [targetWeight, currentWeight, oldestWeightLog, profile?.weight, activeLogs, activeGoal]);
+
+  const bmiBadge = useMemo(() => getMobileBmiBadge(currentBmi, isDark), [currentBmi, isDark]);
+  const bodyFatRangeLabel = useMemo(
+    () => getMobileBodyFatRangeLabel(currentBodyFat),
+    [currentBodyFat]
+  );
+
+  // Active log date badge in header
+  const activeLogDateLabel = useMemo(() => {
+    const refDateStr = activeLogs[0]?.logged_at;
+    const dt = refDateStr ? new Date(refDateStr) : new Date();
+    const validDt = !Number.isNaN(dt.getTime()) ? dt : new Date();
+    return validDt.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+  }, [activeLogs]);
+
+  // Weight Trend Chart Data (1W, 1M, 6M, 1Y)
+  const trendData = useMemo(() => {
+    const nowMs = Date.now();
+    const rangeDays: Record<MobileWeightTimeRange, number> = {
+      "1W": 7,
+      "1M": 30,
+      "6M": 180,
+      "1Y": 365,
+    };
+    const cutoffMs = nowMs - rangeDays[timeRange] * 24 * 60 * 60 * 1000;
+
+    let inRange = weightLogs.filter((l) => {
+      const t = new Date(l.logged_at).getTime();
+      return Number.isFinite(t) && t >= cutoffMs;
+    });
+
+    // If no logs fall in the narrow window, fall back to available weight logs
+    if (inRange.length === 0 && weightLogs.length > 0) {
+      inRange = weightLogs;
+    }
+
+    const chronological = [...inRange]
+      .sort((a, b) => new Date(a.logged_at).getTime() - new Date(b.logged_at).getTime())
+      .slice(-8);
+
+    const rawWeights = chronological.map((l) => Number(l.weight));
+    if (rawWeights.length === 0 && currentWeight != null) {
+      rawWeights.push(currentWeight);
+    }
+
+    if (rawWeights.length === 0) {
+      return {
+        hasData: false,
+        linePath: "",
+        areaPath: "",
+        endPoint: null as { x: number; y: number } | null,
+        startWeight: null as number | null,
+        nowWeight: null as number | null,
+        delta: null as number | null,
+      };
+    }
+
+    const minW = Math.min(...rawWeights);
+    const maxW = Math.max(...rawWeights);
+    const spanW = maxW - minW;
+
+    const xStart = 12;
+    const xEnd = 308;
+    const yTop = 22;
+    const yBottom = 86;
+    const chartBaseY = 108;
+
+    const pts = rawWeights.map((w, idx) => {
+      const x =
+        rawWeights.length === 1
+          ? xEnd
+          : Math.round(xStart + (idx / (rawWeights.length - 1)) * (xEnd - xStart));
+      const y =
+        spanW < 0.05
+          ? Math.round((yTop + yBottom) / 2)
+          : Math.round(yBottom - ((w - minW) / spanW) * (yBottom - yTop));
+      return { x, y, weight: w };
+    });
+
+    const linePath = buildSmoothWeightSvgPath(pts);
+    const firstX = pts.length === 1 ? 16 : pts[0].x;
+    const lastPt = pts[pts.length - 1];
+    const areaPath = `${linePath} L ${lastPt.x},${chartBaseY} L ${firstX},${chartBaseY} Z`;
+
+    const startW = rawWeights[0];
+    const nowW = rawWeights[rawWeights.length - 1];
+    const delta = Number((nowW - startW).toFixed(1));
+
+    return {
+      hasData: true,
+      linePath,
+      areaPath,
+      endPoint: { x: lastPt.x, y: lastPt.y },
+      startWeight: startW,
+      nowWeight: nowW,
+      delta,
+    };
+  }, [weightLogs, timeRange, currentWeight]);
 
   if (model == null) return null;
   if (typeof model !== "object" || !("kind" in model)) return model;
@@ -1512,269 +1839,6 @@ export function MemberProgressScreenView({
         notes,
         setNotes,
       } = model.props;
-
-      const rawLogs: MemberProgressLog[] = Array.isArray(query?.data)
-        ? (query.data as MemberProgressLog[])
-        : [];
-      const profile: MemberProfile | undefined = profileQuery?.data;
-      const goals: MemberGoal[] = Array.isArray(goalsQuery?.data)
-        ? (goalsQuery.data as MemberGoal[])
-        : [];
-
-      const activeLogs = useMemo(() => {
-        return [...rawLogs].sort(
-          (a, b) => new Date(b.logged_at).getTime() - new Date(a.logged_at).getTime()
-        );
-      }, [rawLogs]);
-
-      const heightCm = useMemo(() => {
-        if (profile?.height != null && Number(profile.height) > 0) {
-          return Number(profile.height);
-        }
-        const logWithHeight = activeLogs.find(
-          (l) =>
-            l.measurements &&
-            typeof l.measurements.height_cm === "number" &&
-            Number(l.measurements.height_cm) > 0
-        );
-        if (logWithHeight) {
-          return Number(logWithHeight.measurements.height_cm);
-        }
-        return null;
-      }, [profile?.height, activeLogs]);
-
-      const activeGoal = useMemo(() => {
-        return (
-          goals.find(
-            (g) =>
-              g.status === "active" &&
-              g.target_weight != null &&
-              Number(g.target_weight) > 0
-          ) ||
-          goals.find((g) => g.status === "active") ||
-          goals.find((g) => g.target_weight != null && Number(g.target_weight) > 0) ||
-          goals[0] ||
-          null
-        );
-      }, [goals]);
-
-      const targetWeight = useMemo(() => {
-        const goalWithTarget =
-          goals.find(
-            (g) =>
-              g.status === "active" &&
-              g.target_weight != null &&
-              Number(g.target_weight) > 0
-          ) ||
-          goals.find((g) => g.target_weight != null && Number(g.target_weight) > 0);
-        if (goalWithTarget?.target_weight != null) {
-          return Number(goalWithTarget.target_weight);
-        }
-        const logWithTarget = activeLogs.find(
-          (l) =>
-            l.measurements &&
-            l.measurements.target_weight != null &&
-            Number(l.measurements.target_weight) > 0
-        );
-        if (logWithTarget) {
-          return Number(logWithTarget.measurements.target_weight);
-        }
-        return null;
-      }, [goals, activeLogs]);
-
-      const weightLogs = useMemo(
-        () => activeLogs.filter((l) => l.weight != null && Number(l.weight) > 0),
-        [activeLogs]
-      );
-      const bodyFatLogs = useMemo(
-        () =>
-          activeLogs.filter(
-            (l) => l.body_fat_percentage != null && Number(l.body_fat_percentage) > 0
-          ),
-        [activeLogs]
-      );
-
-      const latestWeightLog = weightLogs[0] ?? null;
-      const oldestWeightLog =
-        weightLogs.length > 0 ? weightLogs[weightLogs.length - 1] : null;
-
-      const currentWeight: number | null =
-        latestWeightLog?.weight != null
-          ? Number(latestWeightLog.weight)
-          : profile?.weight != null && Number(profile.weight) > 0
-            ? Number(profile.weight)
-            : null;
-
-      const currentBmi: number | null = useMemo(() => {
-        if (latestWeightLog?.bmi != null && Number(latestWeightLog.bmi) > 0) {
-          return Number(Number(latestWeightLog.bmi).toFixed(1));
-        }
-        const fromWeightAndHeight = computeMobileBmi(currentWeight, heightCm);
-        if (fromWeightAndHeight != null) {
-          return fromWeightAndHeight;
-        }
-        const logWithBmi = activeLogs.find((l) => l.bmi != null && Number(l.bmi) > 0);
-        if (logWithBmi?.bmi != null) {
-          return Number(Number(logWithBmi.bmi).toFixed(1));
-        }
-        if (profile?.bmi != null && Number(profile.bmi) > 0) {
-          return Number(Number(profile.bmi).toFixed(1));
-        }
-        return null;
-      }, [latestWeightLog, currentWeight, heightCm, activeLogs, profile?.bmi]);
-
-      const latestBodyFatLog = bodyFatLogs[0] ?? null;
-      const currentBodyFat: number | null =
-        latestBodyFatLog?.body_fat_percentage != null
-          ? Number(latestBodyFatLog.body_fat_percentage)
-          : null;
-
-      const goalProgress: number = useMemo(() => {
-        const latestLoggedGoalPct = activeLogs.find(
-          (l) => l.goal_progress_percentage != null
-        )?.goal_progress_percentage;
-
-        if (targetWeight != null && currentWeight != null) {
-          if (Math.abs(currentWeight - targetWeight) < 0.05) {
-            return 100;
-          }
-          const startWeight =
-            oldestWeightLog?.weight != null
-              ? Number(oldestWeightLog.weight)
-              : profile?.weight != null && Number(profile.weight) > 0
-                ? Number(profile.weight)
-                : null;
-          if (
-            startWeight != null &&
-            Math.abs(startWeight - targetWeight) >= 0.05 &&
-            Math.abs(startWeight - currentWeight) >= 0.05
-          ) {
-            const totalSpan = Math.abs(startWeight - targetWeight);
-            const covered =
-              targetWeight < startWeight
-                ? startWeight - currentWeight
-                : currentWeight - startWeight;
-            return Math.round(Math.max(0, Math.min(100, (covered / totalSpan) * 100)));
-          }
-          if (latestLoggedGoalPct != null) {
-            return Math.round(Number(latestLoggedGoalPct));
-          }
-          if (activeGoal?.progress_percentage != null) {
-            return Math.round(Number(activeGoal.progress_percentage));
-          }
-          return 0;
-        }
-
-        if (latestLoggedGoalPct != null) {
-          return Math.round(Number(latestLoggedGoalPct));
-        }
-        if (activeGoal?.progress_percentage != null) {
-          return Math.round(Number(activeGoal.progress_percentage));
-        }
-        return 0;
-      }, [targetWeight, currentWeight, oldestWeightLog, profile?.weight, activeLogs, activeGoal]);
-
-      const bmiBadge = useMemo(() => getMobileBmiBadge(currentBmi), [currentBmi]);
-      const bodyFatRangeLabel = useMemo(
-        () => getMobileBodyFatRangeLabel(currentBodyFat),
-        [currentBodyFat]
-      );
-
-      // Active log date badge in header
-      const activeLogDateLabel = useMemo(() => {
-        const refDateStr = activeLogs[0]?.logged_at;
-        const dt = refDateStr ? new Date(refDateStr) : new Date();
-        const validDt = !Number.isNaN(dt.getTime()) ? dt : new Date();
-        return validDt.toLocaleDateString("en-US", {
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-        });
-      }, [activeLogs]);
-
-      // Weight Trend Chart Data (1W, 1M, 6M, 1Y)
-      const trendData = useMemo(() => {
-        const nowMs = Date.now();
-        const rangeDays: Record<MobileWeightTimeRange, number> = {
-          "1W": 7,
-          "1M": 30,
-          "6M": 180,
-          "1Y": 365,
-        };
-        const cutoffMs = nowMs - rangeDays[timeRange] * 24 * 60 * 60 * 1000;
-
-        let inRange = weightLogs.filter((l) => {
-          const t = new Date(l.logged_at).getTime();
-          return Number.isFinite(t) && t >= cutoffMs;
-        });
-
-        // If no logs fall in the narrow window, fall back to available weight logs
-        if (inRange.length === 0 && weightLogs.length > 0) {
-          inRange = weightLogs;
-        }
-
-        const chronological = [...inRange]
-          .sort((a, b) => new Date(a.logged_at).getTime() - new Date(b.logged_at).getTime())
-          .slice(-8);
-
-        const rawWeights = chronological.map((l) => Number(l.weight));
-        if (rawWeights.length === 0 && currentWeight != null) {
-          rawWeights.push(currentWeight);
-        }
-
-        if (rawWeights.length === 0) {
-          return {
-            hasData: false,
-            linePath: "",
-            areaPath: "",
-            endPoint: null as { x: number; y: number } | null,
-            startWeight: null as number | null,
-            nowWeight: null as number | null,
-            delta: null as number | null,
-          };
-        }
-
-        const minW = Math.min(...rawWeights);
-        const maxW = Math.max(...rawWeights);
-        const spanW = maxW - minW;
-
-        const xStart = 12;
-        const xEnd = 308;
-        const yTop = 22;
-        const yBottom = 86;
-        const chartBaseY = 108;
-
-        const pts = rawWeights.map((w, idx) => {
-          const x =
-            rawWeights.length === 1
-              ? xEnd
-              : Math.round(xStart + (idx / (rawWeights.length - 1)) * (xEnd - xStart));
-          const y =
-            spanW < 0.05
-              ? Math.round((yTop + yBottom) / 2)
-              : Math.round(yBottom - ((w - minW) / spanW) * (yBottom - yTop));
-          return { x, y, weight: w };
-        });
-
-        const linePath = buildSmoothWeightSvgPath(pts);
-        const firstX = pts.length === 1 ? 16 : pts[0].x;
-        const lastPt = pts[pts.length - 1];
-        const areaPath = `${linePath} L ${lastPt.x},${chartBaseY} L ${firstX},${chartBaseY} Z`;
-
-        const startW = rawWeights[0];
-        const nowW = rawWeights[rawWeights.length - 1];
-        const delta = Number((nowW - startW).toFixed(1));
-
-        return {
-          hasData: true,
-          linePath,
-          areaPath,
-          endPoint: { x: lastPt.x, y: lastPt.y },
-          startWeight: startW,
-          nowWeight: nowW,
-          delta,
-        };
-      }, [weightLogs, timeRange, currentWeight]);
 
       const showBanner = (text: string, tone: "success" | "error" = "success") => {
         setBannerNotice({ text, tone });
@@ -1882,12 +1946,13 @@ export function MemberProgressScreenView({
         <Screen
           scroll
           keyboard
+          style={{ backgroundColor: p.background }}
           contentContainerStyle={{
             paddingHorizontal: 16,
             paddingTop: 12,
             paddingBottom: 40,
             gap: 0,
-            backgroundColor: "#000000",
+            backgroundColor: p.background,
           }}
           refreshControl={queryRefresh(query.isRefetching, () => {
             void query.refetch();
@@ -1921,7 +1986,7 @@ export function MemberProgressScreenView({
                 style={{
                   fontSize: 32,
                   fontWeight: "900",
-                  color: "#FFFFFF",
+                  color: p.textPrimary,
                   letterSpacing: -0.5,
                 }}
               >
@@ -1930,15 +1995,16 @@ export function MemberProgressScreenView({
 
               <View
                 style={{
-                  backgroundColor: "#1C1C1E",
+                  backgroundColor: p.surface,
                   borderWidth: 1,
-                  borderColor: "rgba(255, 255, 255, 0.08)",
+                  borderColor: p.border,
                   borderRadius: 999,
                   paddingHorizontal: 13,
                   paddingVertical: 6,
+                  ...cardShadow,
                 }}
               >
-                <Text style={{ fontSize: 12, fontWeight: "700", color: "#FFFFFF" }}>
+                <Text style={{ fontSize: 12, fontWeight: "700", color: p.textPrimary }}>
                   {activeLogDateLabel}
                 </Text>
               </View>
@@ -1958,12 +2024,13 @@ export function MemberProgressScreenView({
               <View
                 style={{
                   flex: 1,
-                  backgroundColor: "#000000",
+                  backgroundColor: p.surface,
                   borderRadius: 20,
                   borderWidth: 1,
-                  borderColor: "rgba(255, 255, 255, 0.08)",
+                  borderColor: p.border,
                   padding: 14,
                   gap: 6,
+                  ...cardShadow,
                 }}
               >
                 <View
@@ -1976,9 +2043,9 @@ export function MemberProgressScreenView({
                   <Ionicons name="scale-outline" size={18} color="#E91E63" />
                   <View
                     style={{
-                      backgroundColor: "rgba(233, 30, 99, 0.16)",
+                      backgroundColor: p.accentSoft,
                       borderWidth: 1,
-                      borderColor: "rgba(233, 30, 99, 0.35)",
+                      borderColor: p.accentBorder,
                       borderRadius: 999,
                       paddingHorizontal: 8,
                       paddingVertical: 2,
@@ -1990,20 +2057,20 @@ export function MemberProgressScreenView({
                   </View>
                 </View>
 
-                <Text style={{ fontSize: 12, fontWeight: "600", color: "#F2F2F7" }}>
+                <Text style={{ fontSize: 12, fontWeight: "600", color: p.textSecondary }}>
                   Weight
                 </Text>
 
                 <Text numberOfLines={1}>
-                  <Text style={{ fontSize: 26, fontWeight: "900", color: "#FFFFFF" }}>
+                  <Text style={{ fontSize: 26, fontWeight: "900", color: p.textPrimary }}>
                     {currentWeight != null ? currentWeight.toFixed(1) : "--"}
                   </Text>
-                  <Text style={{ fontSize: 14, fontWeight: "600", color: "#F2F2F7" }}>
+                  <Text style={{ fontSize: 14, fontWeight: "600", color: p.textSecondary }}>
                     {" kg"}
                   </Text>
                 </Text>
 
-                <Text style={{ fontSize: 11, fontWeight: "500", color: "#F2F2F7" }} numberOfLines={1}>
+                <Text style={{ fontSize: 11, fontWeight: "500", color: p.textSecondary }} numberOfLines={1}>
                   {targetWeight != null ? `Target: ${targetWeight.toFixed(1)} kg` : "No target set"}
                 </Text>
               </View>
@@ -2012,12 +2079,13 @@ export function MemberProgressScreenView({
               <View
                 style={{
                   flex: 1,
-                  backgroundColor: "#000000",
+                  backgroundColor: p.surface,
                   borderRadius: 20,
                   borderWidth: 1,
-                  borderColor: "rgba(255, 255, 255, 0.08)",
+                  borderColor: p.border,
                   padding: 14,
                   gap: 6,
+                  ...cardShadow,
                 }}
               >
                 <View
@@ -2044,7 +2112,7 @@ export function MemberProgressScreenView({
                   </View>
                 </View>
 
-                <Text style={{ fontSize: 12, fontWeight: "600", color: "#F2F2F7" }}>
+                <Text style={{ fontSize: 12, fontWeight: "600", color: p.textSecondary }}>
                   Body Mass Index
                 </Text>
 
@@ -2052,14 +2120,14 @@ export function MemberProgressScreenView({
                   style={{
                     fontSize: 26,
                     fontWeight: "900",
-                    color: currentBmi != null ? bmiBadge.color : "#F2F2F7",
+                    color: currentBmi != null ? bmiBadge.color : p.textSecondary,
                   }}
                   numberOfLines={1}
                 >
                   {currentBmi != null ? currentBmi.toFixed(1) : "--"}
                 </Text>
 
-                <Text style={{ fontSize: 11, fontWeight: "500", color: "#F2F2F7" }} numberOfLines={1}>
+                <Text style={{ fontSize: 11, fontWeight: "500", color: p.textSecondary }} numberOfLines={1}>
                   Healthy: 18.5 – 24.9
                 </Text>
               </View>
@@ -2071,12 +2139,13 @@ export function MemberProgressScreenView({
               <View
                 style={{
                   flex: 1,
-                  backgroundColor: "#000000",
+                  backgroundColor: p.surface,
                   borderRadius: 20,
                   borderWidth: 1,
-                  borderColor: "rgba(255, 255, 255, 0.08)",
+                  borderColor: p.border,
                   padding: 14,
                   gap: 6,
+                  ...cardShadow,
                 }}
               >
                 <View
@@ -2089,9 +2158,9 @@ export function MemberProgressScreenView({
                   <Ionicons name="disc-outline" size={18} color="#E91E63" />
                   <View
                     style={{
-                      backgroundColor: "rgba(233, 30, 99, 0.16)",
+                      backgroundColor: p.accentSoft,
                       borderWidth: 1,
-                      borderColor: "rgba(233, 30, 99, 0.35)",
+                      borderColor: p.accentBorder,
                       borderRadius: 999,
                       paddingHorizontal: 8,
                       paddingVertical: 2,
@@ -2103,15 +2172,15 @@ export function MemberProgressScreenView({
                   </View>
                 </View>
 
-                <Text style={{ fontSize: 12, fontWeight: "600", color: "#F2F2F7" }}>
+                <Text style={{ fontSize: 12, fontWeight: "600", color: p.textSecondary }}>
                   Goal Progress
                 </Text>
 
-                <Text style={{ fontSize: 26, fontWeight: "900", color: "#FFFFFF" }} numberOfLines={1}>
+                <Text style={{ fontSize: 26, fontWeight: "900", color: p.textPrimary }} numberOfLines={1}>
                   {`${goalProgress}%`}
                 </Text>
 
-                <Text style={{ fontSize: 11, fontWeight: "500", color: "#F2F2F7" }} numberOfLines={1}>
+                <Text style={{ fontSize: 11, fontWeight: "500", color: p.textSecondary }} numberOfLines={1}>
                   {activeGoal?.goal_name?.trim() ? activeGoal.goal_name : "Target Weight Deficit"}
                 </Text>
               </View>
@@ -2120,12 +2189,13 @@ export function MemberProgressScreenView({
               <View
                 style={{
                   flex: 1,
-                  backgroundColor: "#000000",
+                  backgroundColor: p.surface,
                   borderRadius: 20,
                   borderWidth: 1,
-                  borderColor: "rgba(255, 255, 255, 0.08)",
+                  borderColor: p.border,
                   padding: 14,
                   gap: 6,
+                  ...cardShadow,
                 }}
               >
                 <View
@@ -2138,9 +2208,9 @@ export function MemberProgressScreenView({
                   <Ionicons name="stats-chart" size={16} color="#007AFF" />
                   <View
                     style={{
-                      backgroundColor: "rgba(0, 122, 255, 0.16)",
+                      backgroundColor: p.linkSoft,
                       borderWidth: 1,
-                      borderColor: "rgba(0, 122, 255, 0.35)",
+                      borderColor: p.linkBorder,
                       borderRadius: 999,
                       paddingHorizontal: 8,
                       paddingVertical: 2,
@@ -2152,7 +2222,7 @@ export function MemberProgressScreenView({
                   </View>
                 </View>
 
-                <Text style={{ fontSize: 12, fontWeight: "600", color: "#F2F2F7" }}>
+                <Text style={{ fontSize: 12, fontWeight: "600", color: p.textSecondary }}>
                   Body Fat %
                 </Text>
 
@@ -2160,7 +2230,7 @@ export function MemberProgressScreenView({
                   {currentBodyFat != null ? `${currentBodyFat.toFixed(1)}%` : "--%"}
                 </Text>
 
-                <Text style={{ fontSize: 11, fontWeight: "500", color: "#F2F2F7" }} numberOfLines={1}>
+                <Text style={{ fontSize: 11, fontWeight: "500", color: p.textSecondary }} numberOfLines={1}>
                   {bodyFatRangeLabel}
                 </Text>
               </View>
@@ -2170,13 +2240,14 @@ export function MemberProgressScreenView({
           {/* C. Log Progress & Metrics Form Card */}
           <View
             style={{
-              backgroundColor: "#000000",
+              backgroundColor: p.surface,
               borderRadius: 22,
               borderWidth: 1,
-              borderColor: "rgba(255, 255, 255, 0.08)",
+              borderColor: p.border,
               padding: 16,
               gap: 14,
               marginBottom: 16,
+              ...cardShadow,
             }}
           >
             {/* Card Header */}
@@ -2186,7 +2257,7 @@ export function MemberProgressScreenView({
                   width: 34,
                   height: 34,
                   borderRadius: 10,
-                  backgroundColor: "rgba(255, 255, 255, 0.06)",
+                  backgroundColor: p.accentSoft,
                   alignItems: "center",
                   justifyContent: "center",
                 }}
@@ -2194,10 +2265,10 @@ export function MemberProgressScreenView({
                 <Ionicons name="create-outline" size={18} color="#E91E63" />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 15, fontWeight: "800", color: "#FFFFFF" }}>
+                <Text style={{ fontSize: 15, fontWeight: "800", color: p.textPrimary }}>
                   Log Progress & Metrics
                 </Text>
-                <Text style={{ fontSize: 12, color: "#F2F2F7" }}>
+                <Text style={{ fontSize: 12, color: p.textSecondary }}>
                   {"Record today's metrics & fitness notes"}
                 </Text>
               </View>
@@ -2205,15 +2276,15 @@ export function MemberProgressScreenView({
 
             {/* 1. Active Calories Burned (kcal) */}
             <View style={{ gap: 6 }}>
-              <Text style={{ fontSize: 12, fontWeight: "600", color: "#F2F2F7" }}>
+              <Text style={{ fontSize: 12, fontWeight: "600", color: p.textSecondary }}>
                 Active Calories Burned (kcal)
               </Text>
               <View
                 style={{
-                  backgroundColor: "#000000",
+                  backgroundColor: p.surfaceInset,
                   borderRadius: 12,
                   borderWidth: 1,
-                  borderColor: "rgba(255, 255, 255, 0.08)",
+                  borderColor: p.border,
                   flexDirection: "row",
                   alignItems: "center",
                   paddingLeft: 14,
@@ -2225,18 +2296,20 @@ export function MemberProgressScreenView({
                   value={activeCalories}
                   onChangeText={setActiveCalories}
                   placeholder="Enter calories burned (optional)"
-                  placeholderTextColor="#F2F2F7"
+                  placeholderTextColor={p.textTertiary}
                   keyboardType="numeric"
                   style={{
                     flex: 1,
                     paddingVertical: 11,
                     fontSize: 14,
-                    color: "#FFFFFF",
+                    color: p.textPrimary,
                   }}
                 />
                 <View
                   style={{
-                    backgroundColor: "#FFFFFF",
+                    backgroundColor: p.surface,
+                    borderWidth: 1,
+                    borderColor: p.border,
                     borderRadius: 4,
                     width: 18,
                     height: 22,
@@ -2268,7 +2341,7 @@ export function MemberProgressScreenView({
             {/* 2. Two-Column Row: Weight (kg) * & % Body Fat (%) */}
             <View style={{ flexDirection: "row", gap: 10 }}>
               <View style={{ flex: 1, gap: 6 }}>
-                <Text style={{ fontSize: 12, fontWeight: "600", color: "#F2F2F7" }}>
+                <Text style={{ fontSize: 12, fontWeight: "600", color: p.textSecondary }}>
                   Weight (kg) *
                 </Text>
                 <TextInput
@@ -2276,23 +2349,23 @@ export function MemberProgressScreenView({
                   value={weight}
                   onChangeText={setWeight}
                   placeholder={currentWeight != null ? currentWeight.toFixed(1) : "62.0"}
-                  placeholderTextColor="#FFFFFF"
+                  placeholderTextColor={p.textTertiary}
                   keyboardType="decimal-pad"
                   style={{
-                    backgroundColor: "#000000",
+                    backgroundColor: p.surfaceInset,
                     borderRadius: 12,
                     borderWidth: 1,
-                    borderColor: "rgba(255, 255, 255, 0.08)",
+                    borderColor: p.border,
                     paddingHorizontal: 14,
                     paddingVertical: 11,
                     fontSize: 14,
-                    color: "#FFFFFF",
+                    color: p.textPrimary,
                   }}
                 />
               </View>
 
               <View style={{ flex: 1, gap: 6 }}>
-                <Text style={{ fontSize: 12, fontWeight: "600", color: "#F2F2F7" }}>
+                <Text style={{ fontSize: 12, fontWeight: "600", color: p.textSecondary }}>
                   % Body Fat (%)
                 </Text>
                 <TextInput
@@ -2300,17 +2373,17 @@ export function MemberProgressScreenView({
                   value={bodyFat}
                   onChangeText={setBodyFat}
                   placeholder="Optional (%)"
-                  placeholderTextColor="#F2F2F7"
+                  placeholderTextColor={p.textTertiary}
                   keyboardType="decimal-pad"
                   style={{
-                    backgroundColor: "#000000",
+                    backgroundColor: p.surfaceInset,
                     borderRadius: 12,
                     borderWidth: 1,
-                    borderColor: "rgba(255, 255, 255, 0.08)",
+                    borderColor: p.border,
                     paddingHorizontal: 14,
                     paddingVertical: 11,
                     fontSize: 14,
-                    color: "#FFFFFF",
+                    color: p.textPrimary,
                   }}
                 />
               </View>
@@ -2318,7 +2391,7 @@ export function MemberProgressScreenView({
 
             {/* 3. Daily Notes / Goals */}
             <View style={{ gap: 6 }}>
-              <Text style={{ fontSize: 12, fontWeight: "600", color: "#F2F2F7" }}>
+              <Text style={{ fontSize: 12, fontWeight: "600", color: p.textSecondary }}>
                 Daily Notes / Goals
               </Text>
               <TextInput
@@ -2326,20 +2399,20 @@ export function MemberProgressScreenView({
                 value={notes}
                 onChangeText={setNotes}
                 placeholder="e.g. Felt strong today, stuck to calorie targets..."
-                placeholderTextColor="#F2F2F7"
+                placeholderTextColor={p.textTertiary}
                 multiline
                 numberOfLines={3}
                 style={{
-                  backgroundColor: "#000000",
+                  backgroundColor: p.surfaceInset,
                   borderRadius: 12,
                   borderWidth: 1,
-                  borderColor: "rgba(255, 255, 255, 0.08)",
+                  borderColor: p.border,
                   paddingHorizontal: 14,
                   paddingVertical: 11,
                   minHeight: 74,
                   textAlignVertical: "top",
                   fontSize: 14,
-                  color: "#FFFFFF",
+                  color: p.textPrimary,
                 }}
               />
             </View>
@@ -2349,15 +2422,11 @@ export function MemberProgressScreenView({
               <View
                 style={{
                   backgroundColor:
-                    bannerNotice?.tone === "success"
-                      ? "rgba(52, 199, 89, 0.14)"
-                      : "rgba(233, 30, 99, 0.14)",
+                    bannerNotice?.tone === "success" ? p.successSoft : p.accentSoft,
                   borderRadius: 10,
                   borderWidth: 1,
                   borderColor:
-                    bannerNotice?.tone === "success"
-                      ? "rgba(52, 199, 89, 0.35)"
-                      : "rgba(233, 30, 99, 0.35)",
+                    bannerNotice?.tone === "success" ? p.successBorder : p.accentBorder,
                   paddingHorizontal: 12,
                   paddingVertical: 8,
                 }}
@@ -2409,12 +2478,13 @@ export function MemberProgressScreenView({
           {/* D. Weight Trend Card */}
           <View
             style={{
-              backgroundColor: "#000000",
+              backgroundColor: p.surface,
               borderRadius: 22,
               borderWidth: 1,
-              borderColor: "rgba(255, 255, 255, 0.08)",
+              borderColor: p.border,
               padding: 16,
               gap: 14,
+              ...cardShadow,
             }}
           >
             {/* Header & Time Range Filter Pills */}
@@ -2425,19 +2495,19 @@ export function MemberProgressScreenView({
                 justifyContent: "space-between",
               }}
             >
-              <Text style={{ fontSize: 15, fontWeight: "800", color: "#FFFFFF" }}>
+              <Text style={{ fontSize: 15, fontWeight: "800", color: p.textPrimary }}>
                 Weight Trend
               </Text>
 
               <View
                 style={{
-                  backgroundColor: "#000000",
+                  backgroundColor: p.surfaceInset,
                   borderRadius: 10,
                   padding: 3,
                   flexDirection: "row",
                   gap: 2,
                   borderWidth: 1,
-                  borderColor: "rgba(255, 255, 255, 0.06)",
+                  borderColor: p.hairline,
                 }}
               >
                 {TIME_RANGES.map((range) => {
@@ -2453,14 +2523,14 @@ export function MemberProgressScreenView({
                         paddingHorizontal: 10,
                         paddingVertical: 5,
                         borderRadius: 7,
-                        backgroundColor: isSelected ? "#1C1C1E" : "transparent",
+                        backgroundColor: isSelected ? p.surface : "transparent",
                       }}
                     >
                       <Text
                         style={{
                           fontSize: 11,
                           fontWeight: isSelected ? "800" : "600",
-                          color: isSelected ? "#FFFFFF" : "#F2F2F7",
+                          color: isSelected ? p.textPrimary : p.textSecondary,
                         }}
                       >
                         {range}
@@ -2495,7 +2565,7 @@ export function MemberProgressScreenView({
                       cy={trendData.endPoint.y}
                       r={5}
                       fill="#E91E63"
-                      stroke="#FFFFFF"
+                      stroke={p.surface}
                       strokeWidth={2.5}
                     />
                   ) : null}
@@ -2507,11 +2577,11 @@ export function MemberProgressScreenView({
                   height: 96,
                   alignItems: "center",
                   justifyContent: "center",
-                  backgroundColor: "#000000",
+                  backgroundColor: p.surfaceInset,
                   borderRadius: 14,
                 }}
               >
-                <Text style={{ fontSize: 12, color: "#F2F2F7", fontWeight: "600" }}>
+                <Text style={{ fontSize: 12, color: p.textSecondary, fontWeight: "600" }}>
                   Log your weight above to start tracking your trend line.
                 </Text>
               </View>
@@ -2526,7 +2596,7 @@ export function MemberProgressScreenView({
                 marginTop: 2,
               }}
             >
-              <Text style={{ fontSize: 12, fontWeight: "600", color: "#F2F2F7" }}>
+              <Text style={{ fontSize: 12, fontWeight: "600", color: p.textSecondary }}>
                 {`Start: ${trendData.startWeight != null ? `${trendData.startWeight.toFixed(1)} kg` : "--"}`}
               </Text>
 
@@ -2536,7 +2606,7 @@ export function MemberProgressScreenView({
                   : "0.0 kg overall"}
               </Text>
 
-              <Text style={{ fontSize: 12, fontWeight: "600", color: "#F2F2F7" }}>
+              <Text style={{ fontSize: 12, fontWeight: "600", color: p.textSecondary }}>
                 {`Now: ${trendData.nowWeight != null ? `${trendData.nowWeight.toFixed(1)} kg` : "--"}`}
               </Text>
             </View>
@@ -2548,7 +2618,18 @@ export function MemberProgressScreenView({
 }
 
 export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof useMemberTrainerScreenPresentation> }): React.ReactNode {
-  const { colors } = useAppTheme();
+  const theme = typeof useAppTheme === "function" ? useAppTheme() : null;
+  const isDark = theme?.isDark ?? true;
+  const p = getMobileSemanticPalette(isDark);
+  const cardShadow = isDark
+    ? {}
+    : {
+        shadowColor: "#000000",
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.05,
+        shadowRadius: 8,
+        elevation: 2,
+      };
   const [activeTab, setActiveTab] = useState<"plans" | "schedule" | "review">("plans");
   const [planFilter, setPlanFilter] = useState<"all" | "workouts" | "dietary">("all");
 
@@ -2654,17 +2735,8 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
       const unreadCount = (notificationsQuery?.data ?? []).length;
 
       // Action Handlers
-      const handleChat = () => navigation.navigate("MemberSupport");
       const handleCall = () => {
         if (trainerPhone) Linking.openURL(`tel:${trainerPhone.replace(/\s+/g, "")}`).catch(() => {});
-      };
-      const handleVideo = () => {
-        if (trainerPhone || trainerEmail) {
-          const contact = (trainerPhone || trainerEmail || "").replace(/\s+/g, "");
-          Linking.openURL(`facetime:${contact}`).catch(() => navigation.navigate("MemberSupport"));
-        } else {
-          navigation.navigate("MemberSupport");
-        }
       };
       const handleBookSlot = () => {
         setActiveTab("schedule");
@@ -2688,7 +2760,23 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
         route: string;
       };
 
-      const realWorkouts: MobilePlanItem[] = (workoutsQuery?.data ?? []).map((w: any, i: number) => {
+      const isCustomTrainerWorkout = (w: any) =>
+        w?.is_default_plan !== true &&
+        String(w?.workout_source ?? "").toLowerCase() !== "default";
+      const isCustomTrainerMeal = (m: any) =>
+        m?.is_default_plan !== true &&
+        !["default", "personal"].includes(String(m?.meal_source ?? "").toLowerCase());
+
+      const allWorkoutRecords = workoutsQuery?.data ?? [];
+      const allMealRecords = mealsQuery?.data ?? [];
+      const customWorkoutRecords = allWorkoutRecords.filter(isCustomTrainerWorkout);
+      const defaultWorkoutRecords = allWorkoutRecords.filter((w: any) => !isCustomTrainerWorkout(w));
+      const customMealRecords = allMealRecords.filter(isCustomTrainerMeal);
+      const defaultMealRecords = allMealRecords.filter(
+        (m: any) => m?.is_default_plan === true || String(m?.meal_source ?? "").toLowerCase() === "default"
+      );
+
+      const realWorkouts: MobilePlanItem[] = customWorkoutRecords.map((w: any, i: number) => {
         const estNum = w.today_workout?.estimated_duration_minutes ?? (w.sessions?.length ? w.sessions.length * 8 : 48);
         const isDone = w.completion_status?.toLowerCase() === "completed";
         const consistencyText = w.weekly_consistency > 0 ? `${Math.round(w.weekly_consistency)}% completed` : (isDone ? "100% completed" : "40% completed");
@@ -2728,12 +2816,12 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
           tagBorder,
           description: `${estNum} Mins • ${consistencyText}`,
           rightBadge: w.level ? `Level ${w.level.replace(/^level\s*/i, "")}` : "Level 1",
-          rightBadgeColor: "#F2F2F7",
+          rightBadgeColor: p.textSecondary,
           route: "MemberWorkout",
         };
       });
 
-      const realMeals: MobilePlanItem[] = (mealsQuery?.data ?? []).map((m: any, i: number) => {
+      const realMeals: MobilePlanItem[] = customMealRecords.map((m: any, i: number) => {
         const isDone = m.completion_status?.toLowerCase() === "completed";
         const titleLower = (m.meal_plan_name || "").toLowerCase();
         let cat = "DIETARY";
@@ -2808,6 +2896,14 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
       });
 
       const allPlans = [...realWorkouts, ...realMeals];
+      const activeDefaultWorkout =
+        realWorkouts.length === 0
+          ? defaultWorkoutRecords.find((w: any) => w.is_assigned_today) ?? defaultWorkoutRecords[0] ?? null
+          : null;
+      const activeDefaultMeal =
+        realMeals.length === 0
+          ? defaultMealRecords[0] ?? null
+          : null;
       const filteredPlans = planFilter === "all"
         ? allPlans
         : planFilter === "workouts"
@@ -2831,12 +2927,13 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
       return (
         <Screen
           scroll
+          style={{ backgroundColor: p.background }}
           contentContainerStyle={{
             paddingHorizontal: 16,
             paddingTop: 10,
             paddingBottom: 40,
             gap: 0,
-            backgroundColor: "#000000",
+            backgroundColor: p.background,
           }}
           refreshControl={queryRefresh(query.isRefetching, () => {
             void query.refetch();
@@ -2850,7 +2947,7 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
           <View style={{ alignItems: "center", marginBottom: 12 }}>
             <View
               style={{
-                backgroundColor: "#1C1C1E",
+                backgroundColor: p.surface,
                 borderRadius: 999,
                 paddingHorizontal: 12,
                 paddingVertical: 5,
@@ -2858,11 +2955,12 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                 alignItems: "center",
                 gap: 8,
                 borderWidth: 1,
-                borderColor: "rgba(255, 255, 255, 0.08)",
+                borderColor: p.border,
+                ...cardShadow,
               }}
             >
               <AppLogo size={16} chromeless />
-              <Text style={{ fontSize: 12, fontWeight: "800", color: "#FFFFFF", letterSpacing: 0.3 }}>
+              <Text style={{ fontSize: 12, fontWeight: "800", color: p.textPrimary, letterSpacing: 0.3 }}>
                 PulseFit
               </Text>
               <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "#34C759" }} />
@@ -2891,7 +2989,7 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                 onPress={() => navigation.navigate("MemberNotifications")}
                 style={{ position: "relative" }}
               >
-                <Ionicons name="notifications-outline" size={22} color="#F2F2F7" />
+                <Ionicons name="notifications-outline" size={22} color={p.textPrimary} />
                 {unreadCount > 0 ? (
                   <View
                     style={{
@@ -2903,7 +3001,7 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                       borderRadius: 4,
                       backgroundColor: "#FF3B30",
                       borderWidth: 1.5,
-                      borderColor: "#000000",
+                      borderColor: p.background,
                     }}
                   />
                 ) : null}
@@ -2911,7 +3009,7 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Profile"
-                onPress={() => navigation.navigate("MemberProfileHome")}
+                onPress={() => navigation.navigate("AppTabs", { screen: "MemberProfileHome" })}
                 style={{
                   width: 32,
                   height: 32,
@@ -2932,14 +3030,14 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
               CERTIFIED PERSONAL COACH
             </Text>
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-              <Text style={{ fontSize: 28, fontWeight: "900", color: "#FFFFFF", letterSpacing: -0.5 }}>
+              <Text style={{ fontSize: 28, fontWeight: "900", color: p.textPrimary, letterSpacing: -0.5 }}>
                 {trainerName}
               </Text>
               <View
                 style={{
-                  backgroundColor: "rgba(52, 199, 89, 0.15)",
+                  backgroundColor: p.successSoft,
                   borderWidth: 1,
-                  borderColor: "rgba(52, 199, 89, 0.3)",
+                  borderColor: p.successBorder,
                   borderRadius: 999,
                   paddingHorizontal: 12,
                   paddingVertical: 5,
@@ -2974,13 +3072,14 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
               {/* Profile Summary Card */}
               <View
                 style={{
-                  backgroundColor: "#000000",
+                  backgroundColor: p.surface,
                   borderRadius: 20,
                   borderWidth: 1,
-                  borderColor: "rgba(255, 255, 255, 0.08)",
+                  borderColor: p.border,
                   padding: 16,
                   gap: 16,
                   marginBottom: 16,
+                  ...cardShadow,
                 }}
               >
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
@@ -2988,7 +3087,7 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                     {trainerPhoto ? (
                       <Image
                         source={{ uri: trainerPhoto }}
-                        style={{ width: 68, height: 68, borderRadius: 18, backgroundColor: "#1C1C1E" }}
+                        style={{ width: 68, height: 68, borderRadius: 18, backgroundColor: p.surfaceInset }}
                         accessibilityLabel={trainerName}
                       />
                     ) : (
@@ -3015,21 +3114,21 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                         borderRadius: 7,
                         backgroundColor: "#34C759",
                         borderWidth: 2.5,
-                        borderColor: "#000000",
+                        borderColor: p.surface,
                       }}
                     />
                   </View>
 
                   <View style={{ flex: 1, gap: 4 }}>
                     <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-                      <Text style={{ fontSize: 17, fontWeight: "800", color: "#FFFFFF", letterSpacing: -0.2 }}>
+                      <Text style={{ fontSize: 17, fontWeight: "800", color: p.textPrimary, letterSpacing: -0.2 }}>
                         {trainerDisplayName}
                       </Text>
                       <View
                         style={{
-                          backgroundColor: "rgba(255, 59, 48, 0.15)",
+                          backgroundColor: p.accentSoft,
                           borderWidth: 1,
-                          borderColor: "rgba(255, 59, 48, 0.3)",
+                          borderColor: p.accentBorder,
                           borderRadius: 999,
                           paddingHorizontal: 8,
                           paddingVertical: 2,
@@ -3041,7 +3140,7 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                       </View>
                     </View>
 
-                    <Text style={{ fontSize: 12, fontWeight: "500", color: "#F2F2F7" }} numberOfLines={1}>
+                    <Text style={{ fontSize: 12, fontWeight: "500", color: p.textSecondary }} numberOfLines={1}>
                       {credentialsText}
                     </Text>
 
@@ -3050,42 +3149,19 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                       <Text style={{ fontSize: 13, fontWeight: "800", color: "#E91E63" }}>
                         {trainerRating.toFixed(1)}
                       </Text>
-                      <Text style={{ fontSize: 12, color: "#F2F2F7" }}>
+                      <Text style={{ fontSize: 12, color: p.textSecondary }}>
                         {`(${totalReviews})`}
                       </Text>
-                      <Text style={{ fontSize: 12, color: "#F2F2F7" }}>•</Text>
-                      <Text style={{ fontSize: 12, color: "#F2F2F7" }}>
+                      <Text style={{ fontSize: 12, color: p.textSecondary }}>•</Text>
+                      <Text style={{ fontSize: 12, color: p.textSecondary }}>
                         {`${activeClients} Active Clients`}
                       </Text>
                     </View>
                   </View>
                 </View>
 
-                {/* 4 Action Buttons Grid */}
+                {/* Action Buttons Grid (Call & Book Slot only — Message Trainer & Video Call removed) */}
                 <View style={{ flexDirection: "row", gap: 8 }}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Chat with Trainer"
-                    onPress={handleChat}
-                    style={({ pressed }) => [
-                      {
-                        flex: 1,
-                        height: 60,
-                        backgroundColor: "#1C1C1E",
-                        borderRadius: 14,
-                        borderWidth: 1,
-                        borderColor: "rgba(255, 255, 255, 0.08)",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        gap: 3,
-                      },
-                      pressed && { opacity: 0.8 },
-                    ]}
-                  >
-                    <Ionicons name="chatbubble-outline" size={17} color="#F2F2F7" />
-                    <Text style={{ fontSize: 11, fontWeight: "600", color: "#F2F2F7" }}>Chat</Text>
-                  </Pressable>
-
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Call Trainer"
@@ -3093,43 +3169,21 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                     style={({ pressed }) => [
                       {
                         flex: 1,
-                        height: 60,
-                        backgroundColor: "#1C1C1E",
+                        height: 54,
+                        backgroundColor: p.surfaceInset,
                         borderRadius: 14,
                         borderWidth: 1,
-                        borderColor: "rgba(255, 255, 255, 0.08)",
+                        borderColor: p.border,
+                        flexDirection: "row",
                         alignItems: "center",
                         justifyContent: "center",
-                        gap: 3,
+                        gap: 6,
                       },
                       pressed && { opacity: 0.8 },
                     ]}
                   >
                     <Ionicons name="call-outline" size={17} color="#34C759" />
-                    <Text style={{ fontSize: 11, fontWeight: "600", color: "#F2F2F7" }}>Call</Text>
-                  </Pressable>
-
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Video Call"
-                    onPress={handleVideo}
-                    style={({ pressed }) => [
-                      {
-                        flex: 1,
-                        height: 60,
-                        backgroundColor: "#1C1C1E",
-                        borderRadius: 14,
-                        borderWidth: 1,
-                        borderColor: "rgba(255, 255, 255, 0.08)",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        gap: 3,
-                      },
-                      pressed && { opacity: 0.8 },
-                    ]}
-                  >
-                    <Ionicons name="videocam-outline" size={17} color="#007AFF" />
-                    <Text style={{ fontSize: 11, fontWeight: "600", color: "#F2F2F7" }}>Video</Text>
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: p.textPrimary }}>Call</Text>
                   </Pressable>
 
                   <Pressable
@@ -3139,20 +3193,21 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                     style={({ pressed }) => [
                       {
                         flex: 1.3,
-                        height: 60,
-                        backgroundColor: "rgba(0, 122, 255, 0.18)",
+                        height: 54,
+                        backgroundColor: p.linkSoft,
                         borderRadius: 14,
                         borderWidth: 1,
-                        borderColor: "#007AFF",
+                        borderColor: p.linkBorder,
+                        flexDirection: "row",
                         alignItems: "center",
                         justifyContent: "center",
-                        gap: 3,
+                        gap: 6,
                       },
                       pressed && { opacity: 0.85 },
                     ]}
                   >
                     <Ionicons name="calendar-outline" size={17} color="#007AFF" />
-                    <Text style={{ fontSize: 11, fontWeight: "800", color: "#007AFF" }}>Book Slot</Text>
+                    <Text style={{ fontSize: 12, fontWeight: "800", color: "#007AFF" }}>Book Slot</Text>
                   </Pressable>
                 </View>
               </View>
@@ -3160,12 +3215,12 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
               {/* Segmented Tab Switcher */}
               <View
                 style={{
-                  backgroundColor: "#000000",
+                  backgroundColor: p.surfaceInset,
                   borderRadius: 14,
                   padding: 4,
                   flexDirection: "row",
                   borderWidth: 1,
-                  borderColor: "rgba(255, 255, 255, 0.06)",
+                  borderColor: p.border,
                   marginBottom: 16,
                   gap: 4,
                 }}
@@ -3179,7 +3234,7 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                     flex: 1,
                     paddingVertical: 9,
                     borderRadius: 10,
-                    backgroundColor: activeTab === "plans" ? "#1C1C1E" : "transparent",
+                    backgroundColor: activeTab === "plans" ? p.surface : "transparent",
                     alignItems: "center",
                     justifyContent: "center",
                   }}
@@ -3188,7 +3243,7 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                     style={{
                       fontSize: 13,
                       fontWeight: activeTab === "plans" ? "800" : "600",
-                      color: activeTab === "plans" ? "#FFFFFF" : "#F2F2F7",
+                      color: activeTab === "plans" ? p.textPrimary : p.textSecondary,
                     }}
                   >
                     {`Plans (${allPlans.length})`}
@@ -3204,7 +3259,7 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                     flex: 1,
                     paddingVertical: 9,
                     borderRadius: 10,
-                    backgroundColor: activeTab === "schedule" ? "#1C1C1E" : "transparent",
+                    backgroundColor: activeTab === "schedule" ? p.surface : "transparent",
                     alignItems: "center",
                     justifyContent: "center",
                   }}
@@ -3213,7 +3268,7 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                     style={{
                       fontSize: 13,
                       fontWeight: activeTab === "schedule" ? "800" : "600",
-                      color: activeTab === "schedule" ? "#FFFFFF" : "#F2F2F7",
+                      color: activeTab === "schedule" ? p.textPrimary : p.textSecondary,
                     }}
                   >
                     Schedule
@@ -3229,7 +3284,7 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                     flex: 1,
                     paddingVertical: 9,
                     borderRadius: 10,
-                    backgroundColor: activeTab === "review" ? "#1C1C1E" : "transparent",
+                    backgroundColor: activeTab === "review" ? p.surface : "transparent",
                     alignItems: "center",
                     justifyContent: "center",
                   }}
@@ -3238,7 +3293,7 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                     style={{
                       fontSize: 13,
                       fontWeight: activeTab === "review" ? "800" : "600",
-                      color: activeTab === "review" ? "#FFFFFF" : "#F2F2F7",
+                      color: activeTab === "review" ? p.textPrimary : p.textSecondary,
                     }}
                   >
                     {`Review (${trainerRating.toFixed(1)} ★)`}
@@ -3255,15 +3310,15 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                       accessibilityRole="button"
                       onPress={() => setPlanFilter("all")}
                       style={{
-                        backgroundColor: planFilter === "all" ? "#E91E63" : "#1C1C1E",
+                        backgroundColor: planFilter === "all" ? "#E91E63" : p.surface,
                         borderRadius: 16,
                         paddingHorizontal: 14,
                         paddingVertical: 7,
                         borderWidth: planFilter === "all" ? 0 : 1,
-                        borderColor: "rgba(255, 255, 255, 0.08)",
+                        borderColor: p.border,
                       }}
                     >
-                      <Text style={{ fontSize: 12, fontWeight: "700", color: planFilter === "all" ? "#FFFFFF" : "#F2F2F7" }}>
+                      <Text style={{ fontSize: 12, fontWeight: "700", color: planFilter === "all" ? "#FFFFFF" : p.textSecondary }}>
                         {`All Plans (${allPlans.length})`}
                       </Text>
                     </Pressable>
@@ -3272,15 +3327,15 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                       accessibilityRole="button"
                       onPress={() => setPlanFilter("workouts")}
                       style={{
-                        backgroundColor: planFilter === "workouts" ? "#E91E63" : "#1C1C1E",
+                        backgroundColor: planFilter === "workouts" ? "#E91E63" : p.surface,
                         borderRadius: 16,
                         paddingHorizontal: 14,
                         paddingVertical: 7,
                         borderWidth: planFilter === "workouts" ? 0 : 1,
-                        borderColor: "rgba(255, 255, 255, 0.08)",
+                        borderColor: p.border,
                       }}
                     >
-                      <Text style={{ fontSize: 12, fontWeight: "700", color: planFilter === "workouts" ? "#FFFFFF" : "#F2F2F7" }}>
+                      <Text style={{ fontSize: 12, fontWeight: "700", color: planFilter === "workouts" ? "#FFFFFF" : p.textSecondary }}>
                         Workouts
                       </Text>
                     </Pressable>
@@ -3289,35 +3344,39 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                       accessibilityRole="button"
                       onPress={() => setPlanFilter("dietary")}
                       style={{
-                        backgroundColor: planFilter === "dietary" ? "#E91E63" : "#1C1C1E",
+                        backgroundColor: planFilter === "dietary" ? "#E91E63" : p.surface,
                         borderRadius: 16,
                         paddingHorizontal: 14,
                         paddingVertical: 7,
                         borderWidth: planFilter === "dietary" ? 0 : 1,
-                        borderColor: "rgba(255, 255, 255, 0.08)",
+                        borderColor: p.border,
                       }}
                     >
-                      <Text style={{ fontSize: 12, fontWeight: "700", color: planFilter === "dietary" ? "#FFFFFF" : "#F2F2F7" }}>
+                      <Text style={{ fontSize: 12, fontWeight: "700", color: planFilter === "dietary" ? "#FFFFFF" : p.textSecondary }}>
                         Dietary
                       </Text>
                     </Pressable>
                   </View>
 
-                  {/* Vertical Plan List Card Grid */}
+                  {/* Vertical Plan List Card Grid — strictly custom trainer-assigned plans */}
                   {filteredPlans.length === 0 ? (
                     <View
                       style={{
-                        backgroundColor: "#000000",
+                        backgroundColor: p.surface,
                         borderRadius: 16,
-                        padding: 24,
+                        padding: 20,
                         alignItems: "center",
                         borderWidth: 1,
-                        borderColor: "rgba(255, 255, 255, 0.08)",
+                        borderColor: p.border,
+                        ...cardShadow,
                       }}
                     >
-                      <Ionicons name="folder-open-outline" size={32} color="#F2F2F7" />
-                      <Text style={{ color: "#FFFFFF", fontSize: 14, fontWeight: "700", marginTop: 8 }}>
-                        No plans found
+                      <Ionicons name="folder-open-outline" size={32} color={p.textSecondary} />
+                      <Text style={{ color: p.textPrimary, fontSize: 14, fontWeight: "700", marginTop: 8, textAlign: "center" }}>
+                        No custom plans assigned by your trainer yet
+                      </Text>
+                      <Text style={{ color: p.textSecondary, fontSize: 12, marginTop: 4, textAlign: "center" }}>
+                        Custom workouts and diet plans created by your trainer will appear here.
                       </Text>
                     </View>
                   ) : (
@@ -3330,14 +3389,15 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                           onPress={() => navigation.navigate(plan.route)}
                           style={({ pressed }) => [
                             {
-                              backgroundColor: "#000000",
+                              backgroundColor: p.surface,
                               borderRadius: 16,
                               borderWidth: 1,
-                              borderColor: "rgba(255, 255, 255, 0.08)",
+                              borderColor: p.border,
                               padding: 12,
                               flexDirection: "row",
                               alignItems: "center",
                               gap: 12,
+                              ...cardShadow,
                             },
                             pressed && { opacity: 0.85 },
                           ]}
@@ -3357,7 +3417,7 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
 
                           <View style={{ flex: 1, gap: 3 }}>
                             <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                              <Text style={{ fontSize: 14, fontWeight: "800", color: "#FFFFFF" }}>
+                              <Text style={{ fontSize: 14, fontWeight: "800", color: p.textPrimary }}>
                                 {plan.title}
                               </Text>
                               <View
@@ -3376,13 +3436,13 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                               </View>
                             </View>
 
-                            <Text style={{ fontSize: 11, color: "#F2F2F7" }} numberOfLines={1}>
+                            <Text style={{ fontSize: 11, color: p.textSecondary }} numberOfLines={1}>
                               {plan.description}
                             </Text>
                           </View>
 
                           {plan.rightBadge ? (
-                            <Text style={{ fontSize: 12, fontWeight: "700", color: plan.rightBadgeColor || "#F2F2F7" }}>
+                            <Text style={{ fontSize: 12, fontWeight: "700", color: plan.rightBadgeColor || p.textSecondary }}>
                               {plan.rightBadge}
                             </Text>
                           ) : null}
@@ -3390,6 +3450,83 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                       ))}
                     </View>
                   )}
+
+                  {activeDefaultWorkout || activeDefaultMeal ? (
+                    <View
+                      style={{
+                        backgroundColor: p.surface,
+                        borderRadius: 16,
+                        borderWidth: 1,
+                        borderColor: p.border,
+                        padding: 14,
+                        gap: 10,
+                        ...cardShadow,
+                      }}
+                    >
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                        <Ionicons name="layers-outline" size={14} color="#007AFF" />
+                        <Text style={{ fontSize: 11, fontWeight: "800", color: "#007AFF", letterSpacing: 0.4 }}>
+                          CURRENTLY USING: PULSEFIT DEFAULT
+                        </Text>
+                      </View>
+                      {activeDefaultWorkout ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Active PulseFit Default Workout: ${activeDefaultWorkout.workout_plan_name}`}
+                          onPress={() => navigation.navigate("MemberWorkout")}
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 10,
+                            backgroundColor: p.surfaceInset,
+                            borderRadius: 12,
+                            borderWidth: 1,
+                            borderColor: p.border,
+                            padding: 10,
+                          }}
+                        >
+                          <Ionicons name="barbell-outline" size={18} color="#007AFF" />
+                          <View style={{ flex: 1 }}>
+                            <Text style={{ fontSize: 13, fontWeight: "700", color: p.textPrimary }} numberOfLines={1}>
+                              {activeDefaultWorkout.workout_plan_name}
+                            </Text>
+                            <Text style={{ fontSize: 11, color: p.textSecondary }} numberOfLines={1}>
+                              {activeDefaultWorkout.program_name || "PulseFit Default Workout"}
+                            </Text>
+                          </View>
+                          <Ionicons name="chevron-forward" size={15} color={p.textSecondary} />
+                        </Pressable>
+                      ) : null}
+                      {activeDefaultMeal ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Active PulseFit Default Diet: ${activeDefaultMeal.meal_plan_name}`}
+                          onPress={() => navigation.navigate("MemberMealPlan")}
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 10,
+                            backgroundColor: p.surfaceInset,
+                            borderRadius: 12,
+                            borderWidth: 1,
+                            borderColor: p.border,
+                            padding: 10,
+                          }}
+                        >
+                          <Ionicons name="restaurant-outline" size={18} color="#E91E63" />
+                          <View style={{ flex: 1 }}>
+                            <Text style={{ fontSize: 13, fontWeight: "700", color: p.textPrimary }} numberOfLines={1}>
+                              {activeDefaultMeal.meal_plan_name}
+                            </Text>
+                            <Text style={{ fontSize: 11, color: p.textSecondary }} numberOfLines={1}>
+                              {`${Number(activeDefaultMeal.calories_per_day || 0).toLocaleString()} kcal • PulseFit Default Diet`}
+                            </Text>
+                          </View>
+                          <Ionicons name="chevron-forward" size={15} color={p.textSecondary} />
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  ) : null}
                 </View>
               ) : null}
 
@@ -3399,10 +3536,10 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                   {/* Next Available Floor Slot Banner */}
                   <View
                     style={{
-                      backgroundColor: "#007AFF",
+                      backgroundColor: p.linkSoft,
                       borderRadius: 16,
                       borderWidth: 1,
-                      borderColor: "rgba(0, 122, 255, 0.4)",
+                      borderColor: p.linkBorder,
                       padding: 14,
                       flexDirection: "row",
                       alignItems: "center",
@@ -3414,10 +3551,10 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                       <Text style={{ fontSize: 10, fontWeight: "800", color: "#007AFF", letterSpacing: 0.6 }}>
                         NEXT AVAILABLE FLOOR SLOT
                       </Text>
-                      <Text style={{ fontSize: 15, fontWeight: "800", color: "#FFFFFF" }} numberOfLines={1}>
+                      <Text style={{ fontSize: 15, fontWeight: "800", color: p.textPrimary }} numberOfLines={1}>
                         {nextAvailableSlotText}
                       </Text>
-                      <Text style={{ fontSize: 11, color: "#F2F2F7" }}>
+                      <Text style={{ fontSize: 11, color: p.textSecondary }}>
                         1-on-1 Personal Training Session
                       </Text>
                     </View>
@@ -3446,19 +3583,20 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                   {/* Weekly Working Hours Card */}
                   <View
                     style={{
-                      backgroundColor: "#000000",
+                      backgroundColor: p.surface,
                       borderRadius: 18,
                       borderWidth: 1,
-                      borderColor: "rgba(255, 255, 255, 0.08)",
+                      borderColor: p.border,
                       padding: 14,
                       gap: 12,
+                      ...cardShadow,
                     }}
                   >
                     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-                      <Text style={{ fontSize: 14, fontWeight: "800", color: "#FFFFFF" }}>
+                      <Text style={{ fontSize: 14, fontWeight: "800", color: p.textPrimary }}>
                         Weekly Working Hours
                       </Text>
-                      <Text style={{ fontSize: 12, color: "#F2F2F7" }}>
+                      <Text style={{ fontSize: 12, color: p.textSecondary }}>
                         {gymName}
                       </Text>
                     </View>
@@ -3469,28 +3607,28 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                       <View
                         style={{
                           flex: 1,
-                          backgroundColor: "#1C1C1E",
+                          backgroundColor: p.surfaceInset,
                           borderRadius: 12,
                           borderWidth: 1,
-                          borderColor: "rgba(233, 30, 99, 0.3)",
+                          borderColor: p.accentBorder,
                           padding: 10,
                           alignItems: "center",
                           gap: 3,
                         }}
                       >
                         <Text style={{ fontSize: 11, fontWeight: "800", color: "#E91E63" }}>MON-FRI</Text>
-                        <Text style={{ fontSize: 10, fontWeight: "700", color: "#FFFFFF" }}>06:00-20:00</Text>
-                        <Text style={{ fontSize: 9, color: "#F2F2F7" }}>Morning & Eve</Text>
+                        <Text style={{ fontSize: 10, fontWeight: "700", color: p.textPrimary }}>06:00-20:00</Text>
+                        <Text style={{ fontSize: 9, color: p.textSecondary }}>Morning & Eve</Text>
                       </View>
 
                       {/* Sat */}
                       <View
                         style={{
                           flex: 1,
-                          backgroundColor: "#1C1C1E",
+                          backgroundColor: p.surfaceInset,
                           borderRadius: 12,
                           borderWidth: 1,
-                          borderColor: "rgba(233, 30, 99, 0.25)",
+                          borderColor: p.accentBorder,
                           padding: 10,
                           alignItems: "center",
                           gap: 3,
@@ -3498,25 +3636,25 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                       >
                         <Text style={{ fontSize: 11, fontWeight: "800", color: "#E91E63" }}>SAT</Text>
                         <Text style={{ fontSize: 10, fontWeight: "700", color: "#E91E63" }}>07:00-18:00</Text>
-                        <Text style={{ fontSize: 9, color: "#F2F2F7" }}>Half Day</Text>
+                        <Text style={{ fontSize: 9, color: p.textSecondary }}>Half Day</Text>
                       </View>
 
                       {/* Sun */}
                       <View
                         style={{
                           flex: 1.3,
-                          backgroundColor: "#1C1C1E",
+                          backgroundColor: p.surfaceInset,
                           borderRadius: 12,
                           borderWidth: 1,
-                          borderColor: "rgba(255, 255, 255, 0.06)",
+                          borderColor: p.hairline,
                           padding: 10,
                           alignItems: "center",
                           gap: 3,
                         }}
                       >
-                        <Text style={{ fontSize: 11, fontWeight: "800", color: "#F2F2F7" }}>SUN</Text>
-                        <Text style={{ fontSize: 10, fontWeight: "600", color: "#F2F2F7" }}>Off Duty (Rest Day)</Text>
-                        <Text style={{ fontSize: 9, color: "#F2F2F7" }}>Recovery</Text>
+                        <Text style={{ fontSize: 11, fontWeight: "800", color: p.textPrimary }}>SUN</Text>
+                        <Text style={{ fontSize: 10, fontWeight: "600", color: p.textSecondary }}>Off Duty (Rest Day)</Text>
+                        <Text style={{ fontSize: 9, color: p.textSecondary }}>Recovery</Text>
                       </View>
                     </View>
                   </View>
@@ -3528,21 +3666,22 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                     onPress={() => navigation.navigate("MemberAttendance")}
                     style={({ pressed }) => [
                       {
-                        backgroundColor: "#1C1C1E",
+                        backgroundColor: p.surface,
                         borderRadius: 14,
                         borderWidth: 1,
-                        borderColor: "rgba(255, 255, 255, 0.08)",
+                        borderColor: p.border,
                         height: 46,
                         flexDirection: "row",
                         alignItems: "center",
                         justifyContent: "center",
                         gap: 8,
+                        ...cardShadow,
                       },
                       pressed && { opacity: 0.8 },
                     ]}
                   >
                     <Ionicons name="time-outline" size={16} color="#007AFF" />
-                    <Text style={{ fontSize: 13, fontWeight: "700", color: "#FFFFFF" }}>
+                    <Text style={{ fontSize: 13, fontWeight: "700", color: p.textPrimary }}>
                       {`View ${pastSessionsCount} Past Completed Sessions`}
                     </Text>
                   </Pressable>
@@ -3553,28 +3692,29 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
               {activeTab === "review" ? (
                 <View
                   style={{
-                    backgroundColor: "#000000",
+                    backgroundColor: p.surface,
                     borderRadius: 20,
                     borderWidth: 1,
-                    borderColor: "rgba(255, 255, 255, 0.08)",
+                    borderColor: p.border,
                     padding: 16,
                     gap: 14,
+                    ...cardShadow,
                   }}
                 >
                   <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
                     <View style={{ flex: 1, gap: 2 }}>
-                      <Text style={{ fontSize: 16, fontWeight: "800", color: "#FFFFFF" }}>
+                      <Text style={{ fontSize: 16, fontWeight: "800", color: p.textPrimary }}>
                         {`Rate ${trainerName}`}
                       </Text>
-                      <Text style={{ fontSize: 12, color: "#F2F2F7" }}>
+                      <Text style={{ fontSize: 12, color: p.textSecondary }}>
                         Anonymous review for coach optimization
                       </Text>
                     </View>
                     <View
                       style={{
-                        backgroundColor: "rgba(233, 30, 99, 0.15)",
+                        backgroundColor: p.accentSoft,
                         borderWidth: 1,
-                        borderColor: "rgba(233, 30, 99, 0.3)",
+                        borderColor: p.accentBorder,
                         borderRadius: 999,
                         paddingHorizontal: 10,
                         paddingVertical: 4,
@@ -3598,7 +3738,7 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                         <Ionicons
                           name={star <= rating ? "star" : "star-outline"}
                           size={26}
-                          color={star <= rating ? "#E91E63" : "rgba(255, 255, 255, 0.2)"}
+                          color={star <= rating ? "#E91E63" : p.textTertiary}
                         />
                       </Pressable>
                     ))}
@@ -3606,7 +3746,7 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
 
                   {/* Feedback Pills */}
                   <View style={{ gap: 8 }}>
-                    <Text style={{ fontSize: 12, fontWeight: "600", color: "#F2F2F7" }}>
+                    <Text style={{ fontSize: 12, fontWeight: "600", color: p.textSecondary }}>
                       What went particularly well?
                     </Text>
                     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -3626,9 +3766,9 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                             onPress={() => setFeedbackOption(isSelected ? null : opt)}
                             style={({ pressed }) => [
                               {
-                                backgroundColor: isSelected ? "rgba(233, 30, 99, 0.15)" : "#1C1C1E",
+                                backgroundColor: isSelected ? p.accentSoft : p.surfaceInset,
                                 borderWidth: 1,
-                                borderColor: isSelected ? "#E91E63" : "rgba(255, 255, 255, 0.08)",
+                                borderColor: isSelected ? "#E91E63" : p.border,
                                 borderRadius: 16,
                                 paddingHorizontal: 12,
                                 paddingVertical: 7,
@@ -3640,7 +3780,7 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                               style={{
                                 fontSize: 12,
                                 fontWeight: isSelected ? "700" : "500",
-                                color: isSelected ? "#E91E63" : "#F2F2F7",
+                                color: isSelected ? "#E91E63" : p.textPrimary,
                               }}
                             >
                               {opt}
@@ -3656,15 +3796,15 @@ export function MemberTrainerScreenView({ model }: { model: ReturnType<typeof us
                     value={customFeedback}
                     onChangeText={setCustomFeedback}
                     placeholder="Great coach! Highly recommend."
-                    placeholderTextColor="#F2F2F7"
+                    placeholderTextColor={p.textTertiary}
                     multiline
                     style={{
-                      backgroundColor: "#1C1C1E",
+                      backgroundColor: p.surfaceInset,
                       borderRadius: 14,
                       borderWidth: 1,
-                      borderColor: "rgba(255, 255, 255, 0.08)",
+                      borderColor: p.border,
                       padding: 12,
-                      color: "#FFFFFF",
+                      color: p.textPrimary,
                       fontSize: 13,
                       minHeight: 84,
                       textAlignVertical: "top",
@@ -3769,6 +3909,40 @@ function formatNotificationTime(dateString: string): string {
 function getNotificationVisuals(n: MemberNotification) {
   const text = `${n.notification_type || ""} ${n.title || ""} ${n.body || ""}`.toLowerCase();
 
+  // Membership Plan Expiry Reminders (daily 7-day countdown)
+  if (
+    n.notification_type === "membership_expiry" ||
+    text.includes("membership expiring") ||
+    text.includes("membership expires")
+  ) {
+    return {
+      category: "Payments" as const,
+      icon: "calendar-outline" as keyof typeof Ionicons.glyphMap,
+      iconColor: "#FF3B30",
+      bgColor: "rgba(255, 59, 48, 0.14)",
+      borderColor: "rgba(255, 59, 48, 0.28)",
+    };
+  }
+
+  // Nutrition / Meal / Water reminders
+  if (
+    text.includes("meal") ||
+    text.includes("diet") ||
+    text.includes("water") ||
+    text.includes("hydrat") ||
+    text.includes("nutrition") ||
+    text.includes("macro") ||
+    text.includes("calorie")
+  ) {
+    return {
+      category: "Workouts" as const,
+      icon: (text.includes("water") || text.includes("hydrat") ? "water-outline" : "restaurant-outline") as keyof typeof Ionicons.glyphMap,
+      iconColor: text.includes("water") || text.includes("hydrat") ? "#007AFF" : "#34C759",
+      bgColor: text.includes("water") || text.includes("hydrat") ? "rgba(0, 122, 255, 0.14)" : "rgba(52, 199, 89, 0.14)",
+      borderColor: text.includes("water") || text.includes("hydrat") ? "rgba(0, 122, 255, 0.28)" : "rgba(52, 199, 89, 0.28)",
+    };
+  }
+
   // Activity / Rings / Goals
   if (
     text.includes("ring") ||
@@ -3783,12 +3957,12 @@ function getNotificationVisuals(n: MemberNotification) {
       category: "Workouts" as const,
       icon: "disc-outline" as keyof typeof Ionicons.glyphMap,
       iconColor: "#007AFF",
-      bgColor: "#007AFF",
-      borderColor: "rgba(0, 122, 255, 0.35)",
+      bgColor: "rgba(0, 122, 255, 0.14)",
+      borderColor: "rgba(0, 122, 255, 0.28)",
     };
   }
 
-  // Workouts / Training / Exercise / Nutrition
+  // Workouts / Training / Exercise
   if (
     text.includes("workout") ||
     text.includes("lat") ||
@@ -3798,36 +3972,50 @@ function getNotificationVisuals(n: MemberNotification) {
     text.includes("set") ||
     text.includes("weight") ||
     text.includes("coach") ||
-    text.includes("training") ||
-    text.includes("diet") ||
-    text.includes("meal")
+    text.includes("training")
   ) {
     return {
       category: "Workouts" as const,
       icon: "barbell-outline" as keyof typeof Ionicons.glyphMap,
       iconColor: "#E91E63",
-      bgColor: "#E91E63",
-      borderColor: "rgba(233, 30, 99, 0.35)",
+      bgColor: "rgba(233, 30, 99, 0.14)",
+      borderColor: "rgba(233, 30, 99, 0.28)",
     };
   }
 
-  // Payments / Billing / RFID / Membership
+  // Attendance / Check-in / Pass
+  if (
+    text.includes("check-in") ||
+    text.includes("check in") ||
+    text.includes("attendance") ||
+    text.includes("rfid") ||
+    text.includes("qr")
+  ) {
+    return {
+      category: "System" as const,
+      icon: "qr-code-outline" as keyof typeof Ionicons.glyphMap,
+      iconColor: "#34C759",
+      bgColor: "rgba(52, 199, 89, 0.14)",
+      borderColor: "rgba(52, 199, 89, 0.28)",
+    };
+  }
+
+  // Payments / Billing / Membership
   if (
     text.includes("pay") ||
     text.includes("receipt") ||
     text.includes("bill") ||
     text.includes("membership") ||
     text.includes("access") ||
-    text.includes("rfid") ||
     text.includes("subscription") ||
     text.includes("invoice")
   ) {
     return {
       category: "Payments" as const,
       icon: "card-outline" as keyof typeof Ionicons.glyphMap,
-      iconColor: "#007AFF",
-      bgColor: "#007AFF",
-      borderColor: "rgba(0, 122, 255, 0.35)",
+      iconColor: "#34C759",
+      bgColor: "rgba(52, 199, 89, 0.14)",
+      borderColor: "rgba(52, 199, 89, 0.28)",
     };
   }
 
@@ -3843,18 +4031,18 @@ function getNotificationVisuals(n: MemberNotification) {
       category: "Announcements" as const,
       icon: "megaphone-outline" as keyof typeof Ionicons.glyphMap,
       iconColor: "#007AFF",
-      bgColor: "#007AFF",
-      borderColor: "rgba(0, 122, 255, 0.35)",
+      bgColor: "rgba(0, 122, 255, 0.14)",
+      borderColor: "rgba(0, 122, 255, 0.28)",
     };
   }
 
   // System fallback
   return {
     category: "System" as const,
-    icon: "hardware-chip-outline" as keyof typeof Ionicons.glyphMap,
+    icon: "notifications-outline" as keyof typeof Ionicons.glyphMap,
     iconColor: "#007AFF",
-    bgColor: "#1C1C1E",
-    borderColor: "rgba(0, 122, 255, 0.3)",
+    bgColor: "rgba(0, 122, 255, 0.14)",
+    borderColor: "rgba(0, 122, 255, 0.28)",
   };
 }
 
@@ -3863,8 +4051,21 @@ export function MemberNotificationsScreenView({
 }: {
   model: ReturnType<typeof useMemberNotificationsScreenPresentation>;
 }): React.ReactNode {
-  const { colors } = useAppTheme();
+  const theme = typeof useAppTheme === "function" ? useAppTheme() : null;
+  const isDark = theme?.isDark ?? true;
+  const p = getMobileSemanticPalette(isDark);
+  const cardShadow = isDark
+    ? {}
+    : {
+        shadowColor: "#000000",
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.05,
+        shadowRadius: 8,
+        elevation: 2,
+      };
   const [selectedCategory, setSelectedCategory] = useState<NotificationCategory>("All");
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
 
   if (model == null) return null;
   if (typeof model !== "object" || !("kind" in model)) return model;
@@ -3880,7 +4081,11 @@ export function MemberNotificationsScreenView({
         markRead,
         markAllRead,
         dismissNotification,
+        deleteSelected,
         clearAll,
+        resolveTarget,
+        openNotification,
+        navigation,
       } = model.props;
 
       const rawNotifications: MemberNotification[] = query.data ?? [];
@@ -3900,120 +4105,398 @@ export function MemberNotificationsScreenView({
         );
       }
 
+      const visibleIds = filtered.map((n) => n.notification_uuid);
+      const allVisibleSelected =
+        visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
+
+      const toggleSelect = (id: string) => {
+        setSelectedIds((prev) => {
+          const next = new Set(prev);
+          if (next.has(id)) next.delete(id);
+          else next.add(id);
+          return next;
+        });
+      };
+
+      const toggleSelectAll = () => {
+        if (allVisibleSelected) {
+          setSelectedIds(new Set());
+        } else {
+          setSelectedIds(new Set(visibleIds));
+        }
+      };
+
+      const handleDeleteSelected = () => {
+        const ids = [...selectedIds];
+        if (ids.length === 0) return;
+        if (deleteSelected?.mutate) {
+          deleteSelected.mutate(ids, {
+            onSuccess: () => {
+              setSelectedIds(new Set());
+              setSelectionMode(false);
+            },
+          });
+        } else {
+          ids.forEach((id) => dismissNotification.mutate(id));
+          setSelectedIds(new Set());
+          setSelectionMode(false);
+        }
+      };
+
+      const handleOpenItem = (item: MemberNotification) => {
+        if (openNotification) {
+          openNotification(item);
+          return;
+        }
+        const isUnreadItem = item.status === "unread" || !item.read_at;
+        if (isUnreadItem) {
+          markRead.mutate(item.notification_uuid);
+        }
+        const target = resolveMemberNotificationTarget(item, "ios");
+        if (navigation?.navigate) {
+          if (target.params) navigation.navigate(target.route, target.params);
+          else navigation.navigate(target.route);
+        }
+      };
+
+      const todayDateStr = new Date().toDateString();
+      const isItemToday = (item: MemberNotification) => {
+        const d = new Date(item.created_at);
+        return !Number.isNaN(d.getTime()) && d.toDateString() === todayDateStr;
+      };
+      const todayNotifications = filtered.filter(isItemToday);
+      const earlierNotifications = filtered.filter((item) => !isItemToday(item));
+
+      const renderNotificationCard = (item: MemberNotification) => {
+        const isUnread = item.status === "unread" || !item.read_at;
+        const visuals = getNotificationVisuals(item);
+        const timeText = formatNotificationTime(item.created_at);
+        const isSelected = selectedIds.has(item.notification_uuid);
+        const target = resolveTarget
+          ? resolveTarget(item)
+          : resolveMemberNotificationTarget(item, "ios");
+
+        return (
+          <View
+            key={item.notification_uuid}
+            style={{
+              backgroundColor: p.surface,
+              borderRadius: 18,
+              borderWidth: isSelected ? 1.5 : 1,
+              borderColor: isSelected ? "#007AFF" : isUnread ? p.accentBorder : p.border,
+              padding: 14,
+              marginBottom: 10,
+              gap: 10,
+              ...cardShadow,
+            }}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                selectionMode
+                  ? `${isSelected ? "Deselect" : "Select"} ${item.title}`
+                  : `Notification: ${item.title}`
+              }
+              onPress={() => {
+                if (selectionMode) {
+                  toggleSelect(item.notification_uuid);
+                } else {
+                  handleOpenItem(item);
+                }
+              }}
+              style={({ pressed }) => [
+                {
+                  flexDirection: "row",
+                  alignItems: "flex-start",
+                  gap: 12,
+                  opacity: pressed ? 0.78 : 1,
+                },
+              ]}
+            >
+              {selectionMode ? (
+                <View
+                  style={{
+                    width: 24,
+                    height: 24,
+                    borderRadius: 12,
+                    borderWidth: 2,
+                    borderColor: isSelected ? "#007AFF" : p.border,
+                    backgroundColor: isSelected ? "#007AFF" : "transparent",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    marginTop: 8,
+                  }}
+                >
+                  {isSelected ? <Ionicons name="checkmark" size={14} color="#FFFFFF" /> : null}
+                </View>
+              ) : null}
+
+              {/* Soft Tinted Squircle Icon */}
+              <View
+                style={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: 12,
+                  backgroundColor: visuals.bgColor,
+                  borderWidth: 1,
+                  borderColor: visuals.borderColor,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexShrink: 0,
+                }}
+              >
+                <Ionicons name={visuals.icon} size={19} color={visuals.iconColor} />
+              </View>
+
+              {/* Title + Time + Body */}
+              <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "flex-start",
+                    justifyContent: "space-between",
+                    gap: 8,
+                  }}
+                >
+                  <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    {isUnread ? (
+                      <View
+                        style={{
+                          width: 7,
+                          height: 7,
+                          borderRadius: 4,
+                          backgroundColor: "#E91E63",
+                          flexShrink: 0,
+                        }}
+                      />
+                    ) : null}
+                    <Text
+                      style={{
+                        flex: 1,
+                        fontSize: 15,
+                        fontWeight: isUnread ? "800" : "700",
+                        color: p.textPrimary,
+                        lineHeight: 20,
+                      }}
+                      numberOfLines={2}
+                    >
+                      {item.title}
+                    </Text>
+                  </View>
+                  <Text
+                    style={{
+                      fontSize: 11.5,
+                      fontWeight: "600",
+                      color: p.textSecondary,
+                      flexShrink: 0,
+                      marginTop: 2,
+                    }}
+                  >
+                    {timeText}
+                  </Text>
+                </View>
+
+                <Text
+                  style={{
+                    fontSize: 13,
+                    color: p.textSecondary,
+                    lineHeight: 18,
+                  }}
+                  numberOfLines={3}
+                >
+                  {item.body}
+                </Text>
+              </View>
+            </Pressable>
+
+            {/* Clean Footer Bar: Open Related Page + Single Delete */}
+            {!selectionMode ? (
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  paddingTop: 10,
+                  borderTopWidth: StyleSheet.hairlineWidth,
+                  borderTopColor: p.border,
+                  gap: 8,
+                }}
+              >
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open ${target.label}`}
+                  onPress={() => handleOpenItem(item)}
+                  style={({ pressed }) => [
+                    {
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 4,
+                      backgroundColor: p.linkSoft,
+                      borderRadius: 999,
+                      paddingHorizontal: 11,
+                      paddingVertical: 6,
+                      opacity: pressed ? 0.75 : 1,
+                    },
+                  ]}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: "700", color: "#007AFF" }}>
+                    {`Open ${target.label}`}
+                  </Text>
+                  <Ionicons name="chevron-forward" size={13} color="#007AFF" />
+                </Pressable>
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Delete ${item.title}`}
+                  disabled={dismissNotification.isPending}
+                  onPress={() => dismissNotification.mutate(item.notification_uuid)}
+                  style={({ pressed }) => [
+                    {
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 4,
+                      backgroundColor: "rgba(255, 59, 48, 0.1)",
+                      borderRadius: 999,
+                      paddingHorizontal: 10,
+                      paddingVertical: 6,
+                      opacity: dismissNotification.isPending ? 0.45 : pressed ? 0.75 : 1,
+                    },
+                  ]}
+                >
+                  <Ionicons name="trash-outline" size={13} color="#FF3B30" />
+                  <Text style={{ fontSize: 12, fontWeight: "700", color: "#FF3B30" }}>
+                    Delete
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
+          </View>
+        );
+      };
+
       return (
         <Screen
           scroll
+          style={{ backgroundColor: p.background }}
           contentContainerStyle={{
             paddingHorizontal: 16,
             paddingTop: 12,
-            paddingBottom: 40,
+            paddingBottom: 110,
             gap: 0,
-            backgroundColor: "#000000",
+            backgroundColor: p.background,
           }}
           refreshControl={queryRefresh(query.isRefetching, () => {
             void query.refetch();
           })}
         >
-          {/* Top Bar & Section Header */}
-          <View style={{ marginBottom: 16 }}>
-            <Text
-              style={{
-                fontSize: 11,
-                fontWeight: "800",
-                color: "#E91E63",
-                letterSpacing: 1.2,
-                textTransform: "uppercase",
-                marginBottom: 6,
-              }}
-            >
-              ALERTS & MESSAGES
-            </Text>
+          {/* Top Header: Back + Title + Unread Pill (never crowded on narrow phones) */}
+          <View style={{ marginBottom: 14, gap: 10 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1, minWidth: 0 }}>
+                {navigation?.canGoBack?.() ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Go back"
+                    onPress={() => navigation.goBack()}
+                    style={({ pressed }) => [
+                      {
+                        width: 36,
+                        height: 36,
+                        borderRadius: 18,
+                        backgroundColor: p.surface,
+                        borderWidth: 1,
+                        borderColor: p.border,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        opacity: pressed ? 0.7 : 1,
+                        ...cardShadow,
+                      },
+                    ]}
+                  >
+                    <Ionicons name="chevron-back" size={18} color={p.textPrimary} />
+                  </Pressable>
+                ) : null}
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text
+                    style={{
+                      fontSize: 10.5,
+                      fontWeight: "800",
+                      color: "#E91E63",
+                      letterSpacing: 1.1,
+                      textTransform: "uppercase",
+                    }}
+                  >
+                    ALERTS &amp; UPDATES
+                  </Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <Text
+                      style={{
+                        fontSize: 26,
+                        fontWeight: "900",
+                        color: p.textPrimary,
+                        letterSpacing: -0.5,
+                      }}
+                      numberOfLines={1}
+                    >
+                      Notifications
+                    </Text>
+                    {unreadCount > 0 ? (
+                      <View
+                        style={{
+                          backgroundColor: "#E91E63",
+                          borderRadius: 999,
+                          paddingHorizontal: 8,
+                          paddingVertical: 2,
+                        }}
+                      >
+                        <Text style={{ fontSize: 11, fontWeight: "800", color: "#FFFFFF" }}>
+                          {unreadCount}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                </View>
+              </View>
+            </View>
 
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "space-between",
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 32,
-                  fontWeight: "900",
-                  color: "#FFFFFF",
-                  letterSpacing: -0.5,
-                }}
-              >
-                Notifications
-              </Text>
-
-              {/* Top-Right Clear All Button */}
+            {/* Clean Second Row: Select + Mark All Read + Clear All */}
+            <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Clear all notifications"
+                accessibilityLabel={selectionMode ? "Cancel selection" : "Select notifications"}
                 onPress={() => {
-                  if (!clearAll.isPending && rawNotifications.length > 0) {
-                    clearAll.mutate();
-                  }
+                  setSelectionMode((prev) => {
+                    if (prev) setSelectedIds(new Set());
+                    return !prev;
+                  });
                 }}
-                disabled={clearAll.isPending || rawNotifications.length === 0}
+                disabled={rawNotifications.length === 0}
                 style={({ pressed }) => [
                   {
                     flexDirection: "row",
                     alignItems: "center",
-                    gap: 6,
-                    backgroundColor: "#1C1C1E",
+                    gap: 5,
+                    backgroundColor: selectionMode ? p.linkSoft : p.surface,
                     borderWidth: 1,
-                    borderColor: "rgba(255, 255, 255, 0.08)",
+                    borderColor: selectionMode ? p.linkBorder : p.border,
                     borderRadius: 999,
-                    paddingHorizontal: 12,
-                    paddingVertical: 6,
+                    paddingHorizontal: 13,
+                    paddingVertical: 7,
+                    ...cardShadow,
                   },
                   pressed && { opacity: 0.75 },
-                  (clearAll.isPending || rawNotifications.length === 0) && { opacity: 0.4 },
+                  rawNotifications.length === 0 && { opacity: 0.4 },
                 ]}
               >
-                <Ionicons name="trash-outline" size={13} color="#FF3B30" />
-                <Text style={{ fontSize: 12, fontWeight: "700", color: "#FF3B30" }}>
-                  {clearAll.isPending ? "Clearing..." : "Clear all"}
+                <Ionicons
+                  name={selectionMode ? "close-outline" : "checkbox-outline"}
+                  size={14}
+                  color={selectionMode ? "#007AFF" : p.textPrimary}
+                />
+                <Text style={{ fontSize: 12.5, fontWeight: "700", color: selectionMode ? "#007AFF" : p.textPrimary }}>
+                  {selectionMode ? "Cancel" : "Select"}
                 </Text>
               </Pressable>
-            </View>
-          </View>
-
-          {/* Notification Controls & Filter Container (Top Card) */}
-          <View
-            style={{
-              backgroundColor: "#000000",
-              borderRadius: 20,
-              borderWidth: 1,
-              borderColor: "rgba(255, 255, 255, 0.08)",
-              padding: 14,
-              gap: 14,
-              marginBottom: 16,
-            }}
-          >
-            {/* Top Row: Unread only Switch + Mark all read */}
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "space-between",
-              }}
-            >
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                <Switch
-                  value={unreadOnly}
-                  onValueChange={(val) => setUnreadOnly(val)}
-                  trackColor={{ false: "#1C1C1E", true: "#34C759" }}
-                  thumbColor="#FFFFFF"
-                  ios_backgroundColor="#1C1C1E"
-                  style={{ transform: [{ scaleX: 0.85 }, { scaleY: 0.85 }] }}
-                />
-                <Text style={{ fontSize: 14, fontWeight: "700", color: "#FFFFFF" }}>
-                  Unread only
-                </Text>
-              </View>
 
               <Pressable
                 accessibilityRole="button"
@@ -4025,19 +4508,165 @@ export function MemberNotificationsScreenView({
                 }}
                 disabled={markAllRead.isPending || unreadCount === 0}
                 style={({ pressed }) => [
-                  { flexDirection: "row", alignItems: "center", gap: 4 },
+                  {
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 5,
+                    backgroundColor: p.surface,
+                    borderWidth: 1,
+                    borderColor: p.border,
+                    borderRadius: 999,
+                    paddingHorizontal: 13,
+                    paddingVertical: 7,
+                    ...cardShadow,
+                  },
                   pressed && { opacity: 0.75 },
                   (markAllRead.isPending || unreadCount === 0) && { opacity: 0.4 },
                 ]}
               >
-                <Ionicons name="checkmark" size={15} color="#34C759" />
-                <Text style={{ fontSize: 13, fontWeight: "700", color: "#34C759" }}>
+                <Ionicons name="checkmark-done-outline" size={14} color="#34C759" />
+                <Text style={{ fontSize: 12.5, fontWeight: "700", color: "#34C759" }}>
                   {markAllRead.isPending ? "Marking..." : "Mark all read"}
                 </Text>
               </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Clear all notifications"
+                onPress={() => {
+                  if (!clearAll.isPending && rawNotifications.length > 0) {
+                    setSelectionMode(false);
+                    setSelectedIds(new Set());
+                    clearAll.mutate();
+                  }
+                }}
+                disabled={clearAll.isPending || rawNotifications.length === 0}
+                style={({ pressed }) => [
+                  {
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 5,
+                    backgroundColor: p.surface,
+                    borderWidth: 1,
+                    borderColor: p.border,
+                    borderRadius: 999,
+                    paddingHorizontal: 13,
+                    paddingVertical: 7,
+                    ...cardShadow,
+                  },
+                  pressed && { opacity: 0.75 },
+                  (clearAll.isPending || rawNotifications.length === 0) && { opacity: 0.4 },
+                ]}
+              >
+                <Ionicons name="trash-outline" size={14} color="#FF3B30" />
+                <Text style={{ fontSize: 12.5, fontWeight: "700", color: "#FF3B30" }}>
+                  {clearAll.isPending ? "Clearing..." : "Clear all"}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+
+          {/* Multi-Select Bulk Action Bar */}
+          {selectionMode ? (
+            <View
+              style={{
+                backgroundColor: p.surface,
+                borderRadius: 16,
+                borderWidth: 1.5,
+                borderColor: "#007AFF",
+                paddingHorizontal: 14,
+                paddingVertical: 10,
+                marginBottom: 14,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+                ...cardShadow,
+              }}
+            >
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={allVisibleSelected ? "Deselect all" : "Select all"}
+                onPress={toggleSelectAll}
+                style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
+              >
+                <Ionicons
+                  name={allVisibleSelected ? "checkbox" : "square-outline"}
+                  size={18}
+                  color="#007AFF"
+                />
+                <Text style={{ fontSize: 13, fontWeight: "700", color: "#007AFF" }}>
+                  {allVisibleSelected ? "Deselect all" : "Select all"}
+                </Text>
+                <Text style={{ fontSize: 12, color: p.textSecondary }}>
+                  {`(${selectedIds.size})`}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Delete selected (${selectedIds.size})`}
+                disabled={selectedIds.size === 0 || deleteSelected?.isPending}
+                onPress={handleDeleteSelected}
+                style={({ pressed }) => [
+                  {
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 5,
+                    backgroundColor: "#FF3B30",
+                    borderRadius: 999,
+                    paddingHorizontal: 14,
+                    paddingVertical: 7,
+                    opacity: selectedIds.size === 0 || deleteSelected?.isPending ? 0.4 : pressed ? 0.8 : 1,
+                  },
+                ]}
+              >
+                <Ionicons name="trash-outline" size={14} color="#FFFFFF" />
+                <Text style={{ fontSize: 12.5, fontWeight: "800", color: "#FFFFFF" }}>
+                  {`Delete (${selectedIds.size})`}
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
+
+          {/* Compact Filter Card: Unread Switch + Category Pills */}
+          <View
+            style={{
+              backgroundColor: p.surface,
+              borderRadius: 18,
+              borderWidth: 1,
+              borderColor: p.border,
+              padding: 12,
+              gap: 12,
+              marginBottom: 16,
+              ...cardShadow,
+            }}
+          >
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+              }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Switch
+                  value={unreadOnly}
+                  onValueChange={(val) => setUnreadOnly(val)}
+                  trackColor={{ false: p.track, true: "#34C759" }}
+                  thumbColor="#FFFFFF"
+                  ios_backgroundColor={p.track}
+                  style={{ transform: [{ scaleX: 0.85 }, { scaleY: 0.85 }] }}
+                />
+                <Text style={{ fontSize: 13.5, fontWeight: "700", color: p.textPrimary }}>
+                  Unread only
+                </Text>
+              </View>
+              <Text style={{ fontSize: 12, fontWeight: "600", color: p.textSecondary }}>
+                {`${filtered.length} ${filtered.length === 1 ? "alert" : "alerts"}`}
+              </Text>
             </View>
 
-            {/* Bottom Row: Filter Pills */}
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -4054,21 +4683,21 @@ export function MemberNotificationsScreenView({
                     onPress={() => setSelectedCategory(cat)}
                     style={({ pressed }) => [
                       {
-                        paddingHorizontal: 16,
+                        paddingHorizontal: 14,
                         paddingVertical: 7,
                         borderRadius: 999,
-                        backgroundColor: isSelected ? "#FFFFFF" : "#1C1C1E",
+                        backgroundColor: isSelected ? "#E91E63" : p.surfaceInset,
                         borderWidth: 1,
-                        borderColor: isSelected ? "#FFFFFF" : "rgba(255, 255, 255, 0.08)",
+                        borderColor: isSelected ? "#E91E63" : p.border,
                       },
                       pressed && { opacity: 0.8 },
                     ]}
                   >
                     <Text
                       style={{
-                        fontSize: 13,
+                        fontSize: 12.5,
                         fontWeight: isSelected ? "800" : "600",
-                        color: isSelected ? "#000000" : "#F2F2F7",
+                        color: isSelected ? "#FFFFFF" : p.textSecondary,
                       }}
                     >
                       {cat}
@@ -4100,124 +4729,39 @@ export function MemberNotificationsScreenView({
                   ? `No ${selectedCategory.toLowerCase()} notifications`
                   : "No notifications"
               }
-              message="You're all caught up! New updates regarding workouts, payments, and gym announcements will appear here."
+              message="You're all caught up! New updates regarding workouts, nutrition, payments, and gym announcements will appear here."
               icon="notifications-off-outline"
             />
           ) : null}
 
-          {/* Notifications List */}
-          {filtered.map((item) => {
-            const isUnread = item.status === "unread" || !item.read_at;
-            const visuals = getNotificationVisuals(item);
-            const timeText = formatNotificationTime(item.created_at);
+          {/* Grouped Notifications List: TODAY & EARLIER */}
+          {todayNotifications.length > 0 ? (
+            <View style={{ marginBottom: 6 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8, paddingHorizontal: 4 }}>
+                <Text style={{ fontSize: 11, fontWeight: "800", color: p.textSecondary, letterSpacing: 0.9 }}>
+                  TODAY
+                </Text>
+                <Text style={{ fontSize: 11, fontWeight: "600", color: p.textSecondary }}>
+                  {`${todayNotifications.length}`}
+                </Text>
+              </View>
+              {todayNotifications.map(renderNotificationCard)}
+            </View>
+          ) : null}
 
-            return (
-              <Pressable
-                key={item.notification_uuid}
-                accessibilityRole="button"
-                accessibilityLabel={`Notification: ${item.title}`}
-                onPress={() => {
-                  if (isUnread) {
-                    markRead.mutate(item.notification_uuid);
-                  }
-                }}
-                style={({ pressed }) => [
-                  {
-                    backgroundColor: "#000000",
-                    borderRadius: 18,
-                    borderWidth: 1,
-                    borderColor: isUnread
-                      ? "rgba(255, 255, 255, 0.12)"
-                      : "rgba(255, 255, 255, 0.06)",
-                    padding: 14,
-                    marginBottom: 10,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 12,
-                  },
-                  pressed && { opacity: 0.85 },
-                ]}
-              >
-                {/* Category-specific Circular Icon Badge */}
-                <View
-                  style={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: 22,
-                    backgroundColor: visuals.bgColor,
-                    borderWidth: 1,
-                    borderColor: visuals.borderColor,
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <Ionicons name={visuals.icon} size={20} color={visuals.iconColor} />
-                </View>
-
-                {/* Content */}
-                <View style={{ flex: 1, gap: 4 }}>
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: 8,
-                    }}
-                  >
-                    <View
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        flex: 1,
-                        gap: 6,
-                      }}
-                    >
-                      <Text
-                        style={{
-                          fontSize: 15,
-                          fontWeight: "700",
-                          color: "#FFFFFF",
-                        }}
-                        numberOfLines={1}
-                      >
-                        {item.title}
-                      </Text>
-                      {isUnread ? (
-                        <View
-                          style={{
-                            width: 6,
-                            height: 6,
-                            borderRadius: 3,
-                            backgroundColor: "#E91E63",
-                          }}
-                        />
-                      ) : null}
-                    </View>
-                    <Text
-                      style={{
-                        fontSize: 12,
-                        fontWeight: "500",
-                        color: "#F2F2F7",
-                      }}
-                    >
-                      {timeText}
-                    </Text>
-                  </View>
-
-                  <Text
-                    style={{
-                      fontSize: 13,
-                      color: "#F2F2F7",
-                      lineHeight: 18,
-                    }}
-                    numberOfLines={2}
-                  >
-                    {item.body}
-                  </Text>
-                </View>
-              </Pressable>
-            );
-          })}
+          {earlierNotifications.length > 0 ? (
+            <View style={{ marginTop: todayNotifications.length > 0 ? 6 : 0 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8, paddingHorizontal: 4 }}>
+                <Text style={{ fontSize: 11, fontWeight: "800", color: p.textSecondary, letterSpacing: 0.9 }}>
+                  EARLIER
+                </Text>
+                <Text style={{ fontSize: 11, fontWeight: "600", color: p.textSecondary }}>
+                  {`${earlierNotifications.length}`}
+                </Text>
+              </View>
+              {earlierNotifications.map(renderNotificationCard)}
+            </View>
+          ) : null}
         </Screen>
       );
     }
@@ -4240,6 +4784,19 @@ export function MemberGoalsScreenView({
 }: {
   model: ReturnType<typeof useMemberGoalsScreenPresentation>;
 }): React.ReactNode {
+  const theme = typeof useAppTheme === "function" ? useAppTheme() : null;
+  const isDark = theme?.isDark ?? true;
+  const p = getMobileSemanticPalette(isDark);
+  const modalScrim = isDark ? "rgba(0, 0, 0, 0.72)" : "rgba(0, 0, 0, 0.42)";
+  const cardShadow = isDark
+    ? {}
+    : {
+        shadowColor: "#000000",
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.05,
+        shadowRadius: 8,
+        elevation: 2,
+      };
   const nowDate = useMemo(() => new Date(), []);
   const todayIso = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, "0")}-${String(nowDate.getDate()).padStart(2, "0")}`;
 
@@ -4249,6 +4806,181 @@ export function MemberGoalsScreenView({
   const activityQuery = useMemberActivity(30);
   const syncActivityMutation = useSyncMemberActivity();
   const { steps: sensorSteps, hours: sensorHours, date: sensorDate, status: sensorStatus } = useDailySteps();
+
+  const isView1 = model != null && typeof model === "object" && "kind" in model && model.kind === "view1";
+  const viewProps = (isView1 ? model.props : {}) as any;
+  const goals: MemberGoal[] = Array.isArray(viewProps.query?.data)
+    ? (viewProps.query.data as MemberGoal[])
+    : [];
+  const activeGoal =
+    goals.find((g) => g.status === "active" && g.calories_goal != null) ||
+    goals.find((g) => g.calories_goal != null) ||
+    goals.find((g) => g.status === "active") ||
+    goals[0];
+
+  const activityData = activityQuery.data;
+  const realDailyTarget =
+    activeGoal?.calories_goal != null && Number(activeGoal.calories_goal) > 0
+      ? Number(activeGoal.calories_goal)
+      : activityData?.today?.calories_target && Number(activityData.today.calories_target) > 0
+        ? Number(activityData.today.calories_target)
+        : 250;
+
+  const [dailyTargetKcal, setDailyTargetKcal] = useState<number>(realDailyTarget);
+  const [tempTargetKcal, setTempTargetKcal] = useState<string>(String(realDailyTarget));
+  const [isGoalPaused, setIsGoalPaused] = useState<boolean>(activeGoal?.status === "paused");
+
+  useEffect(() => {
+    if (!isView1) return;
+    if (realDailyTarget > 0) {
+      setDailyTargetKcal(realDailyTarget);
+      setTempTargetKcal(String(realDailyTarget));
+    }
+  }, [isView1, realDailyTarget]);
+
+  useEffect(() => {
+    if (!isView1) return;
+    if (activeGoal?.status) {
+      setIsGoalPaused(activeGoal.status === "paused");
+    }
+  }, [isView1, activeGoal?.status]);
+
+  useActivitySync({
+    date: sensorDate,
+    hours: sensorHours,
+    status: sensorStatus,
+    calories: activityData?.today?.calories_completed ?? 0,
+    target: dailyTargetKcal || 250,
+  });
+
+  // Compute 7 week days dynamically (Mon -> Sun)
+  const weekDays: MobileDayOverview[] = useMemo(() => {
+    const base = new Date();
+    const monday = new Date(base);
+    monday.setDate(base.getDate() - ((base.getDay() + 6) % 7));
+    const names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+    return names.map((dayName, idx) => {
+      const dt = new Date(monday);
+      dt.setDate(monday.getDate() + idx);
+      const dateKey = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+      const dayNum = dt.getDate();
+      const matching =
+        dateKey === activityData?.today?.activity_date
+          ? activityData.today
+          : activityData?.items?.find((item) => item.activity_date === dateKey);
+      const daySteps =
+        dateKey === todayIso
+          ? Math.max(sensorSteps, matching?.steps ?? 0)
+          : (matching?.steps ?? 0);
+      const dayKcal = Math.max(
+        matching?.calories_completed ?? 0,
+        Math.round(((daySteps * 0.75) / 1000) * 70 * 0.5)
+      );
+      const target = matching?.calories_target || dailyTargetKcal || 250;
+      const pct = target > 0 ? Math.round((dayKcal / target) * 100) : 0;
+      return {
+        dayName,
+        dayNum,
+        dateKey,
+        dateObj: dt,
+        percent: pct,
+        status: pct >= 100 ? "complete" : pct > 0 ? "partial" : "empty",
+        isSelected: dayNum === selectedDayNum,
+      };
+    });
+  }, [activityData, selectedDayNum, sensorSteps, todayIso, dailyTargetKcal]);
+
+  // Dynamic Week Range Header Label (e.g. "2 Nov – 8 Nov 2026")
+  const weekRangeLabel = useMemo(() => {
+    if (weekDays.length < 7) return "";
+    const first = weekDays[0].dateObj;
+    const last = weekDays[6].dateObj;
+    const firstMonth = first.toLocaleDateString("en-GB", { month: "short" });
+    const lastMonth = last.toLocaleDateString("en-GB", { month: "short" });
+    const year = last.getFullYear();
+    return `${first.getDate()} ${firstMonth} – ${last.getDate()} ${lastMonth} ${year}`;
+  }, [weekDays]);
+
+  // Selected day activity details
+  const selectedDayObj = weekDays.find((d) => d.dayNum === selectedDayNum) ?? weekDays[0];
+  const selectedDateKey = selectedDayObj?.dateKey ?? todayIso;
+  const selectedDayActivity =
+    selectedDateKey === activityData?.today?.activity_date
+      ? activityData.today
+      : activityData?.items?.find((i) => i.activity_date === selectedDateKey);
+
+  const isSelectedToday = selectedDateKey === todayIso;
+
+  const realHourlySteps = useMemo(() => {
+    const saved =
+      Array.isArray(selectedDayActivity?.hourly_steps) &&
+      selectedDayActivity.hourly_steps.length === 24
+        ? selectedDayActivity.hourly_steps
+        : Array(24).fill(0);
+    if (isSelectedToday && Array.isArray(sensorHours) && sensorHours.length === 24) {
+      return Array.from({ length: 24 }, (_, idx) =>
+        Math.max(saved[idx] ?? 0, sensorHours[idx] ?? 0)
+      );
+    }
+    return saved;
+  }, [selectedDayActivity, isSelectedToday, sensorHours]);
+
+  const todayHourlyStepsSum = realHourlySteps.reduce((acc, v) => acc + v, 0);
+
+  const totalSteps = Math.max(
+    selectedDayActivity?.steps ?? 0,
+    todayHourlyStepsSum,
+    isSelectedToday ? sensorSteps : 0
+  );
+
+  const currentKcal = Math.max(
+    selectedDayActivity?.calories_completed ?? 0,
+    Math.round(
+      ((totalSteps * 0.75) / 1000) *
+        (selectedDayActivity?.calorie_estimate_weight_kg || 70) *
+        0.5
+    )
+  );
+
+  const movePercentage = Math.min(
+    100,
+    Math.round((currentKcal / Math.max(1, dailyTargetKcal)) * 100)
+  );
+  const kcalRemaining = Math.max(0, dailyTargetKcal - currentKcal);
+
+  // Aggregate 24 hourly steps into 12 two-hour bars for the chart
+  const chartBars = useMemo(() => {
+    const buckets: number[] = [];
+    for (let i = 0; i < 12; i++) {
+      const h1 = realHourlySteps[i * 2] ?? 0;
+      const h2 = realHourlySteps[i * 2 + 1] ?? 0;
+      buckets.push(h1 + h2);
+    }
+    const maxBucket = Math.max(1, ...buckets);
+    return buckets.map((val) => ({
+      value: val,
+      ratio: val / maxBucket,
+    }));
+  }, [realHourlySteps]);
+
+  const distanceKmText = useMemo(() => {
+    if (
+      selectedDayActivity?.distance_km != null &&
+      Number(selectedDayActivity.distance_km) > 0
+    ) {
+      return Number(selectedDayActivity.distance_km).toFixed(2);
+    }
+    return ((totalSteps * 0.75) / 1000).toFixed(2);
+  }, [selectedDayActivity?.distance_km, totalSteps]);
+
+  const flightsClimbedCount = useMemo(() => {
+    const rawFlights = (selectedDayActivity as any)?.flights_climbed;
+    if (typeof rawFlights === "number" && rawFlights >= 0) {
+      return rawFlights;
+    }
+    return Math.max(0, Math.round(totalSteps / 600));
+  }, [selectedDayActivity, totalSteps]);
 
   if (model == null) return null;
   if (typeof model !== "object" || !("kind" in model)) return model;
@@ -4261,177 +4993,6 @@ export function MemberGoalsScreenView({
         createGoal,
         updateGoal,
       } = model.props;
-
-      const goals: MemberGoal[] = Array.isArray(query?.data)
-        ? (query.data as MemberGoal[])
-        : [];
-      const activeGoal =
-        goals.find((g) => g.status === "active" && g.calories_goal != null) ||
-        goals.find((g) => g.calories_goal != null) ||
-        goals.find((g) => g.status === "active") ||
-        goals[0];
-
-      const activityData = activityQuery.data;
-      const realDailyTarget =
-        activeGoal?.calories_goal != null && Number(activeGoal.calories_goal) > 0
-          ? Number(activeGoal.calories_goal)
-          : activityData?.today?.calories_target && Number(activityData.today.calories_target) > 0
-            ? Number(activityData.today.calories_target)
-            : 250;
-
-      const [dailyTargetKcal, setDailyTargetKcal] = useState<number>(realDailyTarget);
-      const [tempTargetKcal, setTempTargetKcal] = useState<string>(String(realDailyTarget));
-      const [isGoalPaused, setIsGoalPaused] = useState<boolean>(activeGoal?.status === "paused");
-
-      useEffect(() => {
-        if (realDailyTarget > 0) {
-          setDailyTargetKcal(realDailyTarget);
-          setTempTargetKcal(String(realDailyTarget));
-        }
-      }, [realDailyTarget]);
-
-      useEffect(() => {
-        if (activeGoal?.status) {
-          setIsGoalPaused(activeGoal.status === "paused");
-        }
-      }, [activeGoal?.status]);
-
-      useActivitySync({
-        date: sensorDate,
-        hours: sensorHours,
-        status: sensorStatus,
-        calories: activityData?.today?.calories_completed ?? 0,
-        target: dailyTargetKcal || 250,
-      });
-
-      // Compute 7 week days dynamically (Mon -> Sun)
-      const weekDays: MobileDayOverview[] = useMemo(() => {
-        const base = new Date();
-        const monday = new Date(base);
-        monday.setDate(base.getDate() - ((base.getDay() + 6) % 7));
-        const names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
-        return names.map((dayName, idx) => {
-          const dt = new Date(monday);
-          dt.setDate(monday.getDate() + idx);
-          const dateKey = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
-          const dayNum = dt.getDate();
-          const matching =
-            dateKey === activityData?.today?.activity_date
-              ? activityData.today
-              : activityData?.items?.find((item) => item.activity_date === dateKey);
-          const daySteps =
-            dateKey === todayIso
-              ? Math.max(sensorSteps, matching?.steps ?? 0)
-              : (matching?.steps ?? 0);
-          const dayKcal = Math.max(
-            matching?.calories_completed ?? 0,
-            Math.round(((daySteps * 0.75) / 1000) * 70 * 0.5)
-          );
-          const target = matching?.calories_target || dailyTargetKcal || 250;
-          const pct = target > 0 ? Math.round((dayKcal / target) * 100) : 0;
-          return {
-            dayName,
-            dayNum,
-            dateKey,
-            dateObj: dt,
-            percent: pct,
-            status: pct >= 100 ? "complete" : pct > 0 ? "partial" : "empty",
-            isSelected: dayNum === selectedDayNum,
-          };
-        });
-      }, [activityData, selectedDayNum, sensorSteps, todayIso, dailyTargetKcal]);
-
-      // Dynamic Week Range Header Label (e.g. "2 Nov – 8 Nov 2026")
-      const weekRangeLabel = useMemo(() => {
-        if (weekDays.length < 7) return "";
-        const first = weekDays[0].dateObj;
-        const last = weekDays[6].dateObj;
-        const firstMonth = first.toLocaleDateString("en-GB", { month: "short" });
-        const lastMonth = last.toLocaleDateString("en-GB", { month: "short" });
-        const year = last.getFullYear();
-        return `${first.getDate()} ${firstMonth} – ${last.getDate()} ${lastMonth} ${year}`;
-      }, [weekDays]);
-
-      // Selected day activity details
-      const selectedDayObj = weekDays.find((d) => d.dayNum === selectedDayNum) ?? weekDays[0];
-      const selectedDateKey = selectedDayObj?.dateKey ?? todayIso;
-      const selectedDayActivity =
-        selectedDateKey === activityData?.today?.activity_date
-          ? activityData.today
-          : activityData?.items?.find((i) => i.activity_date === selectedDateKey);
-
-      const isSelectedToday = selectedDateKey === todayIso;
-
-      const realHourlySteps = useMemo(() => {
-        const saved =
-          Array.isArray(selectedDayActivity?.hourly_steps) &&
-          selectedDayActivity.hourly_steps.length === 24
-            ? selectedDayActivity.hourly_steps
-            : Array(24).fill(0);
-        if (isSelectedToday && Array.isArray(sensorHours) && sensorHours.length === 24) {
-          return Array.from({ length: 24 }, (_, idx) =>
-            Math.max(saved[idx] ?? 0, sensorHours[idx] ?? 0)
-          );
-        }
-        return saved;
-      }, [selectedDayActivity, isSelectedToday, sensorHours]);
-
-      const todayHourlyStepsSum = realHourlySteps.reduce((acc, v) => acc + v, 0);
-
-      const totalSteps = Math.max(
-        selectedDayActivity?.steps ?? 0,
-        todayHourlyStepsSum,
-        isSelectedToday ? sensorSteps : 0
-      );
-
-      const currentKcal = Math.max(
-        selectedDayActivity?.calories_completed ?? 0,
-        Math.round(
-          ((totalSteps * 0.75) / 1000) *
-            (selectedDayActivity?.calorie_estimate_weight_kg || 70) *
-            0.5
-        )
-      );
-
-      const movePercentage = Math.min(
-        100,
-        Math.round((currentKcal / Math.max(1, dailyTargetKcal)) * 100)
-      );
-      const kcalRemaining = Math.max(0, dailyTargetKcal - currentKcal);
-
-      // Aggregate 24 hourly steps into 12 two-hour bars for the chart
-      const chartBars = useMemo(() => {
-        const buckets: number[] = [];
-        for (let i = 0; i < 12; i++) {
-          const h1 = realHourlySteps[i * 2] ?? 0;
-          const h2 = realHourlySteps[i * 2 + 1] ?? 0;
-          buckets.push(h1 + h2);
-        }
-        const maxBucket = Math.max(1, ...buckets);
-        return buckets.map((val) => ({
-          value: val,
-          ratio: val / maxBucket,
-        }));
-      }, [realHourlySteps]);
-
-      const distanceKmText = useMemo(() => {
-        if (
-          selectedDayActivity?.distance_km != null &&
-          Number(selectedDayActivity.distance_km) > 0
-        ) {
-          return Number(selectedDayActivity.distance_km).toFixed(2);
-        }
-        return ((totalSteps * 0.75) / 1000).toFixed(2);
-      }, [selectedDayActivity?.distance_km, totalSteps]);
-
-      const flightsClimbedCount = useMemo(() => {
-        const rawFlights = (selectedDayActivity as any)?.flights_climbed;
-        if (typeof rawFlights === "number" && rawFlights >= 0) {
-          return rawFlights;
-        }
-        return Math.max(0, Math.round(totalSteps / 600));
-      }, [selectedDayActivity, totalSteps]);
 
       const handleTogglePauseGoal = () => {
         const nextPaused = !isGoalPaused;
@@ -4478,12 +5039,13 @@ export function MemberGoalsScreenView({
       return (
         <Screen
           scroll
+          style={{ backgroundColor: p.background }}
           contentContainerStyle={{
             paddingHorizontal: 16,
             paddingTop: 12,
             paddingBottom: 40,
             gap: 0,
-            backgroundColor: "#000000",
+            backgroundColor: p.background,
           }}
           refreshControl={queryRefresh(
             query.isRefetching || activityQuery.isRefetching,
@@ -4519,7 +5081,7 @@ export function MemberGoalsScreenView({
                 style={{
                   fontSize: 30,
                   fontWeight: "900",
-                  color: "#FFFFFF",
+                  color: p.textPrimary,
                   letterSpacing: -0.5,
                 }}
               >
@@ -4538,12 +5100,13 @@ export function MemberGoalsScreenView({
                     flexDirection: "row",
                     alignItems: "center",
                     gap: 6,
-                    backgroundColor: "#1C1C1E",
+                    backgroundColor: p.surface,
                     borderWidth: 1,
-                    borderColor: "rgba(255, 255, 255, 0.08)",
+                    borderColor: p.border,
                     borderRadius: 999,
                     paddingHorizontal: 13,
                     paddingVertical: 7,
+                    ...cardShadow,
                   },
                   pressed && { opacity: 0.8 },
                 ]}
@@ -4563,13 +5126,14 @@ export function MemberGoalsScreenView({
           {/* B. Weekly Overview Date Selector Card */}
           <View
             style={{
-              backgroundColor: "#000000",
+              backgroundColor: p.surface,
               borderRadius: 20,
               borderWidth: 1,
-              borderColor: "rgba(255, 255, 255, 0.08)",
+              borderColor: p.border,
               padding: 14,
               gap: 12,
               marginBottom: 16,
+              ...cardShadow,
             }}
           >
             <View
@@ -4579,10 +5143,10 @@ export function MemberGoalsScreenView({
                 justifyContent: "space-between",
               }}
             >
-              <Text style={{ fontSize: 15, fontWeight: "800", color: "#FFFFFF" }}>
+              <Text style={{ fontSize: 15, fontWeight: "800", color: p.textPrimary }}>
                 Weekly Overview
               </Text>
-              <Text style={{ fontSize: 12, fontWeight: "600", color: "#F2F2F7" }}>
+              <Text style={{ fontSize: 12, fontWeight: "600", color: p.textSecondary }}>
                 {weekRangeLabel}
               </Text>
             </View>
@@ -4607,13 +5171,9 @@ export function MemberGoalsScreenView({
                         alignItems: "center",
                         justifyContent: "center",
                         gap: 5,
-                        backgroundColor: isSelected
-                          ? "rgba(233, 30, 99, 0.12)"
-                          : "#000000",
+                        backgroundColor: isSelected ? p.accentSoft : p.surfaceInset,
                         borderWidth: isSelected ? 1.5 : 1,
-                        borderColor: isSelected
-                          ? "#E91E63"
-                          : "rgba(255, 255, 255, 0.06)",
+                        borderColor: isSelected ? "#E91E63" : p.hairline,
                       },
                       pressed && { opacity: 0.85 },
                     ]}
@@ -4625,8 +5185,8 @@ export function MemberGoalsScreenView({
                         color: isSelected
                           ? "#E91E63"
                           : hasActivity
-                            ? "#F2F2F7"
-                            : "#1C1C1E",
+                            ? p.textSecondary
+                            : p.textTertiary,
                       }}
                     >
                       {day.dayName}
@@ -4636,7 +5196,7 @@ export function MemberGoalsScreenView({
                       style={{
                         fontSize: 15,
                         fontWeight: "900",
-                        color: isSelected || hasActivity ? "#FFFFFF" : "#F2F2F7",
+                        color: isSelected || hasActivity ? p.textPrimary : p.textSecondary,
                       }}
                     >
                       {day.dayNum}
@@ -4654,7 +5214,7 @@ export function MemberGoalsScreenView({
                           ? "#E91E63"
                           : hasActivity
                             ? "#E91E63"
-                            : "rgba(255, 255, 255, 0.12)",
+                            : p.border,
                       }}
                     />
                   </Pressable>
@@ -4666,13 +5226,14 @@ export function MemberGoalsScreenView({
           {/* C. Daily Move Goal Card */}
           <View
             style={{
-              backgroundColor: "#000000",
+              backgroundColor: p.surface,
               borderRadius: 22,
               borderWidth: 1,
-              borderColor: "rgba(255, 255, 255, 0.08)",
+              borderColor: p.border,
               padding: 18,
               gap: 16,
               marginBottom: 16,
+              ...cardShadow,
             }}
           >
             {/* Header Row */}
@@ -4692,20 +5253,16 @@ export function MemberGoalsScreenView({
                     backgroundColor: "#E91E63",
                   }}
                 />
-                <Text style={{ fontSize: 15, fontWeight: "800", color: "#FFFFFF" }}>
+                <Text style={{ fontSize: 15, fontWeight: "800", color: p.textPrimary }}>
                   Daily Move Goal
                 </Text>
               </View>
 
               <View
                 style={{
-                  backgroundColor: isGoalPaused
-                    ? "rgba(233, 30, 99, 0.14)"
-                    : "rgba(233, 30, 99, 0.14)",
+                  backgroundColor: p.accentSoft,
                   borderWidth: 1,
-                  borderColor: isGoalPaused
-                    ? "rgba(233, 30, 99, 0.35)"
-                    : "rgba(233, 30, 99, 0.35)",
+                  borderColor: p.accentBorder,
                   borderRadius: 999,
                   paddingHorizontal: 10,
                   paddingVertical: 3,
@@ -4715,7 +5272,7 @@ export function MemberGoalsScreenView({
                   style={{
                     fontSize: 11,
                     fontWeight: "700",
-                    color: isGoalPaused ? "#E91E63" : "#E91E63",
+                    color: "#E91E63",
                   }}
                 >
                   {isGoalPaused ? "Paused" : "Active"}
@@ -4762,7 +5319,7 @@ export function MemberGoalsScreenView({
                     gap: 2,
                   }}
                 >
-                  <Text style={{ fontSize: 28, fontWeight: "900", color: "#FFFFFF" }}>
+                  <Text style={{ fontSize: 28, fontWeight: "900", color: p.textPrimary }}>
                     {`${movePercentage}%`}
                   </Text>
                   <Text
@@ -4785,7 +5342,7 @@ export function MemberGoalsScreenView({
                 <Text style={{ fontSize: 30, fontWeight: "900", color: "#E91E63" }}>
                   {currentKcal.toLocaleString()}
                 </Text>
-                <Text style={{ fontSize: 16, fontWeight: "600", color: "#F2F2F7" }}>
+                <Text style={{ fontSize: 16, fontWeight: "600", color: p.textSecondary }}>
                   {` / ${dailyTargetKcal.toLocaleString()} kcal`}
                 </Text>
               </Text>
@@ -4807,11 +5364,11 @@ export function MemberGoalsScreenView({
               disabled={updateGoal.isPending}
               style={({ pressed }) => [
                 {
-                  backgroundColor: "#1C1C1E",
+                  backgroundColor: p.surfaceInset,
                   borderRadius: 14,
                   paddingVertical: 13,
                   borderWidth: 1,
-                  borderColor: "rgba(255, 255, 255, 0.06)",
+                  borderColor: p.border,
                   flexDirection: "row",
                   alignItems: "center",
                   justifyContent: "center",
@@ -4826,7 +5383,7 @@ export function MemberGoalsScreenView({
                 size={14}
                 color="#007AFF"
               />
-              <Text style={{ fontSize: 13, fontWeight: "800", color: "#FFFFFF" }}>
+              <Text style={{ fontSize: 13, fontWeight: "800", color: p.textPrimary }}>
                 {isGoalPaused ? "Resume Goal" : "Pause Goal"}
               </Text>
             </Pressable>
@@ -4835,12 +5392,13 @@ export function MemberGoalsScreenView({
           {/* D. Activity Throughout the Day Card */}
           <View
             style={{
-              backgroundColor: "#000000",
+              backgroundColor: p.surface,
               borderRadius: 22,
               borderWidth: 1,
-              borderColor: "rgba(255, 255, 255, 0.08)",
+              borderColor: p.border,
               padding: 18,
               gap: 16,
+              ...cardShadow,
             }}
           >
             {/* Header Row */}
@@ -4852,10 +5410,10 @@ export function MemberGoalsScreenView({
               }}
             >
               <View style={{ gap: 2 }}>
-                <Text style={{ fontSize: 15, fontWeight: "800", color: "#FFFFFF" }}>
+                <Text style={{ fontSize: 15, fontWeight: "800", color: p.textPrimary }}>
                   Activity Throughout the Day
                 </Text>
-                <Text style={{ fontSize: 12, color: "#F2F2F7" }}>
+                <Text style={{ fontSize: 12, color: p.textSecondary }}>
                   Hourly steps distribution
                 </Text>
               </View>
@@ -4875,7 +5433,7 @@ export function MemberGoalsScreenView({
                   justifyContent: "space-between",
                   paddingHorizontal: 4,
                   borderBottomWidth: 1,
-                  borderBottomColor: "rgba(255, 255, 255, 0.07)",
+                  borderBottomColor: p.hairline,
                   paddingBottom: 6,
                 }}
               >
@@ -4886,13 +5444,7 @@ export function MemberGoalsScreenView({
                     : idx % 3 === 0
                       ? 8
                       : 4;
-                  const barColor = !hasVal
-                    ? "#1C1C1E"
-                    : bar.ratio >= 0.75
-                      ? "#E91E63"
-                      : bar.ratio >= 0.4
-                        ? "#E91E63"
-                        : "#E91E63";
+                  const barColor = !hasVal ? p.track : "#E91E63";
 
                   return (
                     <View
@@ -4919,7 +5471,7 @@ export function MemberGoalsScreenView({
                 {["00:00", "06:00", "12:00", "18:00", "24:00"].map((label) => (
                   <Text
                     key={label}
-                    style={{ fontSize: 11, fontWeight: "600", color: "#F2F2F7" }}
+                    style={{ fontSize: 11, fontWeight: "600", color: p.textSecondary }}
                   >
                     {label}
                   </Text>
@@ -4933,21 +5485,21 @@ export function MemberGoalsScreenView({
               <View
                 style={{
                   flex: 1,
-                  backgroundColor: "#000000",
+                  backgroundColor: p.surfaceInset,
                   borderRadius: 14,
                   borderWidth: 1,
-                  borderColor: "rgba(255, 255, 255, 0.06)",
+                  borderColor: p.hairline,
                   paddingVertical: 12,
                   paddingHorizontal: 8,
                   alignItems: "center",
                   gap: 4,
                 }}
               >
-                <Text style={{ fontSize: 11, fontWeight: "600", color: "#F2F2F7" }}>
+                <Text style={{ fontSize: 11, fontWeight: "600", color: p.textSecondary }}>
                   Steps
                 </Text>
                 <Text
-                  style={{ fontSize: 15, fontWeight: "900", color: "#FFFFFF" }}
+                  style={{ fontSize: 15, fontWeight: "900", color: p.textPrimary }}
                   numberOfLines={1}
                 >
                   {totalSteps.toLocaleString()}
@@ -4958,17 +5510,17 @@ export function MemberGoalsScreenView({
               <View
                 style={{
                   flex: 1,
-                  backgroundColor: "#000000",
+                  backgroundColor: p.surfaceInset,
                   borderRadius: 14,
                   borderWidth: 1,
-                  borderColor: "rgba(255, 255, 255, 0.06)",
+                  borderColor: p.hairline,
                   paddingVertical: 12,
                   paddingHorizontal: 8,
                   alignItems: "center",
                   gap: 4,
                 }}
               >
-                <Text style={{ fontSize: 11, fontWeight: "600", color: "#F2F2F7" }}>
+                <Text style={{ fontSize: 11, fontWeight: "600", color: p.textSecondary }}>
                   Distance
                 </Text>
                 <Text
@@ -4983,17 +5535,17 @@ export function MemberGoalsScreenView({
               <View
                 style={{
                   flex: 1,
-                  backgroundColor: "#000000",
+                  backgroundColor: p.surfaceInset,
                   borderRadius: 14,
                   borderWidth: 1,
-                  borderColor: "rgba(255, 255, 255, 0.06)",
+                  borderColor: p.hairline,
                   paddingVertical: 12,
                   paddingHorizontal: 8,
                   alignItems: "center",
                   gap: 4,
                 }}
               >
-                <Text style={{ fontSize: 11, fontWeight: "600", color: "#F2F2F7" }}>
+                <Text style={{ fontSize: 11, fontWeight: "600", color: p.textSecondary }}>
                   Flights
                 </Text>
                 <Text
@@ -5016,7 +5568,7 @@ export function MemberGoalsScreenView({
             <View
               style={{
                 flex: 1,
-                backgroundColor: "rgba(0, 0, 0, 0.72)",
+                backgroundColor: modalScrim,
                 alignItems: "center",
                 justifyContent: "center",
                 padding: 20,
@@ -5026,10 +5578,10 @@ export function MemberGoalsScreenView({
                 style={{
                   width: "100%",
                   maxWidth: 360,
-                  backgroundColor: "#000000",
+                  backgroundColor: p.surface,
                   borderRadius: 22,
                   borderWidth: 1,
-                  borderColor: "rgba(255, 255, 255, 0.12)",
+                  borderColor: p.border,
                   padding: 20,
                   gap: 14,
                 }}
@@ -5041,7 +5593,7 @@ export function MemberGoalsScreenView({
                     justifyContent: "space-between",
                   }}
                 >
-                  <Text style={{ fontSize: 17, fontWeight: "800", color: "#FFFFFF" }}>
+                  <Text style={{ fontSize: 17, fontWeight: "800", color: p.textPrimary }}>
                     Edit Daily Move Goal
                   </Text>
                   <Pressable
@@ -5049,11 +5601,11 @@ export function MemberGoalsScreenView({
                     accessibilityLabel="Close modal"
                     onPress={() => setEditGoalModalVisible(false)}
                   >
-                    <Ionicons name="close" size={20} color="#F2F2F7" />
+                    <Ionicons name="close" size={20} color={p.textPrimary} />
                   </Pressable>
                 </View>
 
-                <Text style={{ fontSize: 12, color: "#F2F2F7" }}>
+                <Text style={{ fontSize: 12, color: p.textSecondary }}>
                   Set your daily active calorie burn target (kcal).
                 </Text>
 
@@ -5063,17 +5615,17 @@ export function MemberGoalsScreenView({
                   onChangeText={setTempTargetKcal}
                   keyboardType="numeric"
                   placeholder="250"
-                  placeholderTextColor="#F2F2F7"
+                  placeholderTextColor={p.textTertiary}
                   style={{
-                    backgroundColor: "#000000",
+                    backgroundColor: p.surfaceInset,
                     borderRadius: 12,
                     borderWidth: 1,
-                    borderColor: "rgba(255, 255, 255, 0.12)",
+                    borderColor: p.border,
                     paddingHorizontal: 14,
                     paddingVertical: 12,
                     fontSize: 18,
                     fontWeight: "800",
-                    color: "#FFFFFF",
+                    color: p.textPrimary,
                   }}
                 />
 
@@ -5084,7 +5636,9 @@ export function MemberGoalsScreenView({
                     onPress={() => setEditGoalModalVisible(false)}
                     style={{
                       flex: 1,
-                      backgroundColor: "#1C1C1E",
+                      backgroundColor: p.surfaceInset,
+                      borderWidth: 1,
+                      borderColor: p.border,
                       borderRadius: 12,
                       paddingVertical: 12,
                       alignItems: "center",
@@ -5122,7 +5676,19 @@ export function MemberGoalsScreenView({
 }
 
 export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof useMemberRewardsScreenPresentation> }): React.ReactNode {
-  const { colors } = useAppTheme();
+  const theme = typeof useAppTheme === "function" ? useAppTheme() : null;
+  const isDark = theme?.isDark ?? true;
+  const p = getMobileSemanticPalette(isDark);
+  const modalScrim = isDark ? "rgba(0, 0, 0, 0.72)" : "rgba(0, 0, 0, 0.42)";
+  const cardShadow = isDark
+    ? {}
+    : {
+        shadowColor: "#000000",
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.05,
+        shadowRadius: 8,
+        elevation: 2,
+      };
   const [activeTab, setActiveTab] = useState<"badges" | "challenges" | "perks">("badges");
   const [selectedBadge, setSelectedBadge] = useState<any>(null);
   const [selectedChallenge, setSelectedChallenge] = useState<any>(null);
@@ -5191,12 +5757,13 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
       return (
         <Screen
           scroll
+          style={{ backgroundColor: p.background }}
           contentContainerStyle={{
             paddingHorizontal: 16,
             paddingTop: 10,
             paddingBottom: 40,
             gap: 0,
-            backgroundColor: "#000000",
+            backgroundColor: p.background,
           }}
           refreshControl={queryRefresh(gamificationQuery.isRefetching, () => {
             void gamificationQuery.refetch();
@@ -5246,7 +5813,7 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
               >
                 APPLE FITNESS AWARDS
               </Text>
-              <Text style={{ fontSize: 18, fontWeight: "800", color: "#FFFFFF" }}>Awards & Badges</Text>
+              <Text style={{ fontSize: 18, fontWeight: "800", color: p.textPrimary }}>Awards & Badges</Text>
             </View>
 
             {/* Right: Quick Redeem Action */}
@@ -5269,27 +5836,28 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
           {/* Reward Balance & Streak Header Card */}
           <View
             style={{
-              backgroundColor: "#000000",
+              backgroundColor: p.surface,
               borderRadius: 20,
               borderWidth: 1,
-              borderColor: "rgba(255, 255, 255, 0.08)",
+              borderColor: p.border,
               padding: 16,
               gap: 16,
               marginBottom: 16,
+              ...cardShadow,
             }}
           >
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
               {/* Left Column: Reward Balance */}
               <View style={{ gap: 4, flex: 1 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                  <Text style={{ fontSize: 12, fontWeight: "800", color: "#F2F2F7", letterSpacing: 0.5 }}>
+                  <Text style={{ fontSize: 12, fontWeight: "800", color: p.textSecondary, letterSpacing: 0.5 }}>
                     REWARD BALANCE
                   </Text>
                   <View
                     style={{
-                      backgroundColor: "rgba(233, 30, 99, 0.15)",
+                      backgroundColor: p.accentSoft,
                       borderWidth: 1,
-                      borderColor: "rgba(233, 30, 99, 0.3)",
+                      borderColor: p.accentBorder,
                       borderRadius: 999,
                       paddingHorizontal: 8,
                       paddingVertical: 2,
@@ -5300,8 +5868,8 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                 </View>
 
                 <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6, marginVertical: 2 }}>
-                  <Text style={{ fontSize: 36, fontWeight: "900", color: "#FFFFFF" }}>{points}</Text>
-                  <Text style={{ fontSize: 16, fontWeight: "700", color: "#F2F2F7" }}>PTS</Text>
+                  <Text style={{ fontSize: 36, fontWeight: "900", color: p.textPrimary }}>{points}</Text>
+                  <Text style={{ fontSize: 16, fontWeight: "700", color: p.textSecondary }}>PTS</Text>
                 </View>
 
                 <Pressable
@@ -5321,19 +5889,19 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                     width: 52,
                     height: 52,
                     borderRadius: 26,
-                    backgroundColor: "#1C1C1E",
+                    backgroundColor: p.surfaceInset,
                     borderWidth: 3,
-                    borderColor: streakDays > 0 ? "#E91E63" : "rgba(255, 255, 255, 0.1)",
+                    borderColor: streakDays > 0 ? "#E91E63" : p.border,
                     alignItems: "center",
                     justifyContent: "center",
                   }}
                 >
-                  <Ionicons name="flame" size={24} color={streakDays > 0 ? "#E91E63" : "#F2F2F7"} />
+                  <Ionicons name="flame" size={24} color={streakDays > 0 ? "#E91E63" : p.textSecondary} />
                 </View>
-                <Text style={{ fontSize: 13, fontWeight: "800", color: "#FFFFFF", textAlign: "center" }}>
+                <Text style={{ fontSize: 13, fontWeight: "800", color: p.textPrimary, textAlign: "center" }}>
                   {`${streakDays} Day Streak`}
                 </Text>
-                <Text style={{ fontSize: 10, fontWeight: "500", color: "#F2F2F7", textAlign: "center" }}>
+                <Text style={{ fontSize: 10, fontWeight: "500", color: p.textSecondary, textAlign: "center" }}>
                   Check-in daily
                 </Text>
               </View>
@@ -5347,16 +5915,16 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                 justifyContent: "space-between",
                 paddingTop: 12,
                 borderTopWidth: 1,
-                borderTopColor: "rgba(255, 255, 255, 0.06)",
+                borderTopColor: p.hairline,
               }}
             >
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                 <Ionicons name="trophy-outline" size={16} color="#E91E63" />
-                <Text style={{ fontSize: 13, fontWeight: "600", color: "#F2F2F7" }}>
+                <Text style={{ fontSize: 13, fontWeight: "600", color: p.textSecondary }}>
                   Metallic Awards Progress
                 </Text>
               </View>
-              <Text style={{ fontSize: 13, fontWeight: "800", color: "#FFFFFF" }}>
+              <Text style={{ fontSize: 13, fontWeight: "800", color: p.textPrimary }}>
                 {`${unlockedBadgesCount} / ${badges.length || 6} Unlocked`}
               </Text>
             </View>
@@ -5365,12 +5933,12 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
           {/* 3-Tab Segmented Switcher */}
           <View
             style={{
-              backgroundColor: "#000000",
+              backgroundColor: p.surfaceInset,
               borderRadius: 14,
               padding: 4,
               flexDirection: "row",
               borderWidth: 1,
-              borderColor: "rgba(255, 255, 255, 0.06)",
+              borderColor: p.border,
               marginBottom: 16,
               gap: 4,
             }}
@@ -5384,7 +5952,7 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                 flex: 1,
                 paddingVertical: 9,
                 borderRadius: 10,
-                backgroundColor: activeTab === "badges" ? "#1C1C1E" : "transparent",
+                backgroundColor: activeTab === "badges" ? p.surface : "transparent",
                 alignItems: "center",
                 justifyContent: "center",
               }}
@@ -5393,7 +5961,7 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                 style={{
                   fontSize: 13,
                   fontWeight: activeTab === "badges" ? "800" : "600",
-                  color: activeTab === "badges" ? "#FFFFFF" : "#F2F2F7",
+                  color: activeTab === "badges" ? p.textPrimary : p.textSecondary,
                 }}
               >
                 {`Badges (${badges.length})`}
@@ -5409,7 +5977,7 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                 flex: 1,
                 paddingVertical: 9,
                 borderRadius: 10,
-                backgroundColor: activeTab === "challenges" ? "#1C1C1E" : "transparent",
+                backgroundColor: activeTab === "challenges" ? p.surface : "transparent",
                 alignItems: "center",
                 justifyContent: "center",
               }}
@@ -5418,7 +5986,7 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                 style={{
                   fontSize: 13,
                   fontWeight: activeTab === "challenges" ? "800" : "600",
-                  color: activeTab === "challenges" ? "#FFFFFF" : "#F2F2F7",
+                  color: activeTab === "challenges" ? p.textPrimary : p.textSecondary,
                 }}
               >
                 {`Challenges (${challenges.length})`}
@@ -5434,7 +6002,7 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                 flex: 1,
                 paddingVertical: 9,
                 borderRadius: 10,
-                backgroundColor: activeTab === "perks" ? "#1C1C1E" : "transparent",
+                backgroundColor: activeTab === "perks" ? p.surface : "transparent",
                 alignItems: "center",
                 justifyContent: "center",
               }}
@@ -5443,7 +6011,7 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                 style={{
                   fontSize: 13,
                   fontWeight: activeTab === "perks" ? "800" : "600",
-                  color: activeTab === "perks" ? "#FFFFFF" : "#F2F2F7",
+                  color: activeTab === "perks" ? p.textPrimary : p.textSecondary,
                 }}
               >
                 Perks Store
@@ -5463,25 +6031,25 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
               <View>
                 <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                    <Ionicons name="sparkles" size={16} color="#E91E63" />
-                    <Text style={{ fontSize: 13, fontWeight: "900", color: "#FFFFFF", letterSpacing: 0.5 }}>
+                    <Ionicons name="ribbon-outline" size={16} color="#E91E63" />
+                    <Text style={{ fontSize: 13, fontWeight: "900", color: p.textPrimary, letterSpacing: 0.5 }}>
                       ACTIVITY AWARDS SHOWCASE
                     </Text>
                   </View>
                   <View
                     style={{
-                      backgroundColor: "#1C1C1E",
+                      backgroundColor: p.surface,
                       borderWidth: 1,
-                      borderColor: "rgba(255, 255, 255, 0.08)",
+                      borderColor: p.border,
                       borderRadius: 999,
                       paddingHorizontal: 8,
                       paddingVertical: 3,
                     }}
                   >
-                    <Text style={{ fontSize: 10, fontWeight: "700", color: "#F2F2F7" }}>Tap to Inspect</Text>
+                    <Text style={{ fontSize: 10, fontWeight: "700", color: p.textSecondary }}>Tap to Inspect</Text>
                   </View>
                 </View>
-                <Text style={{ fontSize: 11, color: "#F2F2F7", marginTop: 2 }}>
+                <Text style={{ fontSize: 11, color: p.textSecondary, marginTop: 2 }}>
                   Realistic Apple Fitness styled metallic medals
                 </Text>
               </View>
@@ -5505,13 +6073,14 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                         style={({ pressed }) => [
                           {
                             width: "48%",
-                            backgroundColor: "#000000",
+                            backgroundColor: p.surface,
                             borderRadius: 18,
                             borderWidth: 1,
-                            borderColor: "rgba(255, 255, 255, 0.08)",
+                            borderColor: p.border,
                             padding: 16,
                             alignItems: "center",
                             gap: 6,
+                            ...cardShadow,
                           },
                           pressed && { opacity: 0.85 },
                         ]}
@@ -5531,7 +6100,7 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                             shadowRadius: 10,
                             elevation: 4,
                             borderWidth: 2,
-                            borderColor: "rgba(255, 255, 255, 0.35)",
+                            borderColor: isDark ? "rgba(255, 255, 255, 0.35)" : "rgba(0, 0, 0, 0.12)",
                           }}
                         >
                           <Ionicons
@@ -5545,7 +6114,7 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                           style={{
                             fontSize: 14,
                             fontWeight: "800",
-                            color: "#FFFFFF",
+                            color: p.textPrimary,
                             textAlign: "center",
                             marginTop: 4,
                           }}
@@ -5553,7 +6122,7 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                           {badge.title}
                         </Text>
 
-                        <Text style={{ fontSize: 11, color: "#F2F2F7", textAlign: "center" }}>
+                        <Text style={{ fontSize: 11, color: p.textSecondary, textAlign: "center" }}>
                           {badge.category}
                         </Text>
 
@@ -5561,9 +6130,9 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                         <View
                           style={{
                             marginTop: 4,
-                            backgroundColor: badge.is_locked ? "#1C1C1E" : "rgba(52, 199, 89, 0.15)",
+                            backgroundColor: badge.is_locked ? p.surfaceInset : p.successSoft,
                             borderWidth: 1,
-                            borderColor: badge.is_locked ? "rgba(255, 255, 255, 0.1)" : "rgba(52, 199, 89, 0.3)",
+                            borderColor: badge.is_locked ? p.border : p.successBorder,
                             borderRadius: 999,
                             paddingHorizontal: 10,
                             paddingVertical: 4,
@@ -5575,13 +6144,13 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                           <Ionicons
                             name={badge.is_locked ? "lock-closed" : "checkmark-circle"}
                             size={10}
-                            color={badge.is_locked ? "#F2F2F7" : "#34C759"}
+                            color={badge.is_locked ? p.textSecondary : "#34C759"}
                           />
                           <Text
                             style={{
                               fontSize: 10,
                               fontWeight: "700",
-                              color: badge.is_locked ? "#F2F2F7" : "#34C759",
+                              color: badge.is_locked ? p.textSecondary : "#34C759",
                             }}
                           >
                             {badge.is_locked ? "LOCKED" : "UNLOCKED"}
@@ -5601,11 +6170,11 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
               <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 2 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                   <Ionicons name="flag-outline" size={16} color="#E91E63" />
-                  <Text style={{ fontSize: 13, fontWeight: "900", color: "#FFFFFF", letterSpacing: 0.5 }}>
+                  <Text style={{ fontSize: 13, fontWeight: "900", color: p.textPrimary, letterSpacing: 0.5 }}>
                     MONTHLY & CONSISTENCY CHALLENGES
                   </Text>
                 </View>
-                <Text style={{ fontSize: 11, fontWeight: "600", color: "#F2F2F7" }}>Earn Points</Text>
+                <Text style={{ fontSize: 11, fontWeight: "600", color: p.textSecondary }}>Earn Points</Text>
               </View>
 
               {challenges.length === 0 ? (
@@ -5620,19 +6189,19 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                     const isCompleted = ch.badge_tag === "COMPLETED";
                     const isInProgress = ch.badge_tag === "IN_PROGRESS";
                     const tagBg = isCompleted
-                      ? "rgba(52, 199, 89, 0.15)"
+                      ? p.successSoft
                       : isInProgress
                       ? ch.id === "ch-strength"
-                        ? "rgba(0, 122, 255, 0.15)"
-                        : "rgba(233, 30, 99, 0.15)"
-                      : "rgba(0, 122, 255, 0.15)";
+                        ? p.linkSoft
+                        : p.accentSoft
+                      : p.linkSoft;
                     const tagBorder = isCompleted
-                      ? "rgba(52, 199, 89, 0.3)"
+                      ? p.successBorder
                       : isInProgress
                       ? ch.id === "ch-strength"
-                        ? "rgba(0, 122, 255, 0.3)"
-                        : "rgba(233, 30, 99, 0.3)"
-                      : "rgba(0, 122, 255, 0.3)";
+                        ? p.linkBorder
+                        : p.accentBorder
+                      : p.linkBorder;
                     const tagColor = isCompleted
                       ? "#34C759"
                       : isInProgress
@@ -5645,12 +6214,13 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                       <View
                         key={ch.id}
                         style={{
-                          backgroundColor: "#000000",
+                          backgroundColor: p.surface,
                           borderRadius: 16,
                           borderWidth: 1,
-                          borderColor: "rgba(255, 255, 255, 0.08)",
+                          borderColor: p.border,
                           padding: 14,
                           gap: 10,
+                          ...cardShadow,
                         }}
                       >
                         {/* Top row */}
@@ -5672,7 +6242,7 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
 
                           <View style={{ flex: 1, gap: 4 }}>
                             <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
-                              <Text style={{ fontSize: 14, fontWeight: "800", color: "#FFFFFF" }}>{ch.title}</Text>
+                              <Text style={{ fontSize: 14, fontWeight: "800", color: p.textPrimary }}>{ch.title}</Text>
                               <View
                                 style={{
                                   backgroundColor: tagBg,
@@ -5686,7 +6256,7 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                                 <Text style={{ fontSize: 9, fontWeight: "800", color: tagColor }}>{ch.badge_tag}</Text>
                               </View>
                             </View>
-                            <Text style={{ fontSize: 12, color: "#F2F2F7" }}>{ch.description}</Text>
+                            <Text style={{ fontSize: 12, color: p.textSecondary }}>{ch.description}</Text>
                           </View>
 
                           {/* Points pill */}
@@ -5706,10 +6276,10 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                             justifyContent: "space-between",
                             paddingTop: 8,
                             borderTopWidth: 1,
-                            borderTopColor: "rgba(255, 255, 255, 0.05)",
+                            borderTopColor: p.hairline,
                           }}
                         >
-                          <Text style={{ fontSize: 12, color: "#F2F2F7" }}>
+                          <Text style={{ fontSize: 12, color: p.textSecondary }}>
                             {`${ch.current_progress} / ${ch.total_progress} ${ch.progress_label || ch.unit}`}
                           </Text>
 
@@ -5746,7 +6316,7 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
             <View style={{ gap: 12 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 2 }}>
                 <Ionicons name="bag-handle-outline" size={18} color="#E91E63" />
-                <Text style={{ fontSize: 13, fontWeight: "900", color: "#FFFFFF", letterSpacing: 0.5 }}>
+                <Text style={{ fontSize: 13, fontWeight: "900", color: p.textPrimary, letterSpacing: 0.5 }}>
                   REDEEM GYM REWARDS
                 </Text>
               </View>
@@ -5773,20 +6343,21 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                       <View
                         key={perk.id}
                         style={{
-                          backgroundColor: "#000000",
+                          backgroundColor: p.surface,
                           borderRadius: 16,
                           borderWidth: 1,
-                          borderColor: "rgba(255, 255, 255, 0.08)",
+                          borderColor: p.border,
                           padding: 14,
                           flexDirection: "row",
                           alignItems: "center",
                           justifyContent: "space-between",
                           gap: 12,
+                          ...cardShadow,
                         }}
                       >
                         <View style={{ flex: 1, gap: 3 }}>
-                          <Text style={{ fontSize: 14, fontWeight: "800", color: "#FFFFFF" }}>{perk.title}</Text>
-                          <Text style={{ fontSize: 12, color: "#F2F2F7" }}>{perk.description}</Text>
+                          <Text style={{ fontSize: 14, fontWeight: "800", color: p.textPrimary }}>{perk.title}</Text>
+                          <Text style={{ fontSize: 12, color: p.textSecondary }}>{perk.description}</Text>
                         </View>
 
                         <Pressable
@@ -5796,9 +6367,9 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                           onPress={() => handleRedeem(perk)}
                           style={({ pressed }) => [
                             {
-                              backgroundColor: canAfford ? "rgba(233, 30, 99, 0.15)" : "#1C1C1E",
+                              backgroundColor: canAfford ? p.accentSoft : p.surfaceInset,
                               borderWidth: 1,
-                              borderColor: canAfford ? "rgba(233, 30, 99, 0.4)" : "rgba(255, 255, 255, 0.08)",
+                              borderColor: canAfford ? p.accentBorder : p.border,
                               borderRadius: 999,
                               paddingHorizontal: 16,
                               paddingVertical: 9,
@@ -5810,7 +6381,7 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                             style={{
                               fontSize: 13,
                               fontWeight: "800",
-                              color: canAfford ? "#E91E63" : "#F2F2F7",
+                              color: canAfford ? "#E91E63" : p.textSecondary,
                             }}
                           >
                             {`${perk.cost_pts} PTS`}
@@ -5835,7 +6406,7 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
               <Pressable
                 style={{
                   flex: 1,
-                  backgroundColor: "rgba(0, 0, 0, 0.75)",
+                  backgroundColor: modalScrim,
                   alignItems: "center",
                   justifyContent: "center",
                   padding: 24,
@@ -5846,10 +6417,10 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                   style={{
                     width: "100%",
                     maxWidth: 340,
-                    backgroundColor: "#000000",
+                    backgroundColor: p.surface,
                     borderRadius: 20,
                     borderWidth: 1,
-                    borderColor: "rgba(255, 255, 255, 0.12)",
+                    borderColor: p.border,
                     padding: 20,
                     alignItems: "center",
                     gap: 12,
@@ -5865,7 +6436,7 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                       alignItems: "center",
                       justifyContent: "center",
                       borderWidth: 3,
-                      borderColor: "rgba(255, 255, 255, 0.4)",
+                      borderColor: isDark ? "rgba(255, 255, 255, 0.4)" : "rgba(0, 0, 0, 0.14)",
                       shadowColor: selectedBadge.theme_color,
                       shadowOffset: { width: 0, height: 6 },
                       shadowOpacity: 0.4,
@@ -5880,15 +6451,15 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                     />
                   </View>
 
-                  <Text style={{ fontSize: 18, fontWeight: "900", color: "#FFFFFF", textAlign: "center" }}>
+                  <Text style={{ fontSize: 18, fontWeight: "900", color: p.textPrimary, textAlign: "center" }}>
                     {selectedBadge.title}
                   </Text>
 
                   <View
                     style={{
-                      backgroundColor: selectedBadge.is_locked ? "#1C1C1E" : "rgba(52, 199, 89, 0.15)",
+                      backgroundColor: selectedBadge.is_locked ? p.surfaceInset : p.successSoft,
                       borderWidth: 1,
-                      borderColor: selectedBadge.is_locked ? "rgba(255, 255, 255, 0.1)" : "rgba(52, 199, 89, 0.3)",
+                      borderColor: selectedBadge.is_locked ? p.border : p.successBorder,
                       borderRadius: 999,
                       paddingHorizontal: 12,
                       paddingVertical: 5,
@@ -5898,14 +6469,14 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                       style={{
                         fontSize: 11,
                         fontWeight: "800",
-                        color: selectedBadge.is_locked ? "#F2F2F7" : "#34C759",
+                        color: selectedBadge.is_locked ? p.textSecondary : "#34C759",
                       }}
                     >
                       {selectedBadge.is_locked ? "🔒 CURRENTLY LOCKED" : "✓ UNLOCKED"}
                     </Text>
                   </View>
 
-                  <Text style={{ fontSize: 13, color: "#F2F2F7", textAlign: "center", lineHeight: 18 }}>
+                  <Text style={{ fontSize: 13, color: p.textSecondary, textAlign: "center", lineHeight: 18 }}>
                     {selectedBadge.description}
                   </Text>
 
@@ -5915,15 +6486,15 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                     style={{
                       marginTop: 8,
                       width: "100%",
-                      backgroundColor: "#1C1C1E",
+                      backgroundColor: p.surfaceInset,
                       borderRadius: 12,
                       paddingVertical: 11,
                       alignItems: "center",
                       borderWidth: 1,
-                      borderColor: "rgba(255, 255, 255, 0.08)",
+                      borderColor: p.border,
                     }}
                   >
-                    <Text style={{ fontSize: 13, fontWeight: "700", color: "#FFFFFF" }}>Close</Text>
+                    <Text style={{ fontSize: 13, fontWeight: "700", color: p.textPrimary }}>Close</Text>
                   </Pressable>
                 </Pressable>
               </Pressable>
@@ -5941,7 +6512,7 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
               <Pressable
                 style={{
                   flex: 1,
-                  backgroundColor: "rgba(0, 0, 0, 0.75)",
+                  backgroundColor: modalScrim,
                   alignItems: "center",
                   justifyContent: "center",
                   padding: 24,
@@ -5952,31 +6523,33 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                   style={{
                     width: "100%",
                     maxWidth: 340,
-                    backgroundColor: "#000000",
+                    backgroundColor: p.surface,
                     borderRadius: 20,
                     borderWidth: 1,
-                    borderColor: "rgba(255, 255, 255, 0.12)",
+                    borderColor: p.border,
                     padding: 20,
                     gap: 14,
                   }}
                   onPress={(e) => e.stopPropagation()}
                 >
                   <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-                    <Text style={{ fontSize: 16, fontWeight: "900", color: "#FFFFFF", flex: 1 }}>
+                    <Text style={{ fontSize: 16, fontWeight: "900", color: p.textPrimary, flex: 1 }}>
                       {selectedChallenge.title}
                     </Text>
                     <Pressable onPress={() => setSelectedChallenge(null)}>
-                      <Ionicons name="close" size={20} color="#F2F2F7" />
+                      <Ionicons name="close" size={20} color={p.textPrimary} />
                     </Pressable>
                   </View>
 
-                  <Text style={{ fontSize: 13, color: "#F2F2F7", lineHeight: 18 }}>
+                  <Text style={{ fontSize: 13, color: p.textSecondary, lineHeight: 18 }}>
                     {selectedChallenge.description}
                   </Text>
 
                   <View
                     style={{
-                      backgroundColor: "#1C1C1E",
+                      backgroundColor: p.surfaceInset,
+                      borderWidth: 1,
+                      borderColor: p.hairline,
                       borderRadius: 12,
                       padding: 12,
                       flexDirection: "row",
@@ -5984,7 +6557,7 @@ export function MemberRewardsScreenView({ model }: { model: ReturnType<typeof us
                       justifyContent: "space-between",
                     }}
                   >
-                    <Text style={{ fontSize: 12, color: "#F2F2F7" }}>Reward on completion:</Text>
+                    <Text style={{ fontSize: 12, color: p.textSecondary }}>Reward on completion:</Text>
                     <Text style={{ fontSize: 14, fontWeight: "900", color: "#E91E63" }}>
                       {`+${selectedChallenge.reward_points} PTS`}
                     </Text>

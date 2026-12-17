@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
 import type { TextInputProps } from "react-native";
-import { StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { Platform, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useAppTheme } from "../../../theme/AppThemeProvider";
 import { getResponsiveFontSize, radius, spacing, typography } from "../theme/theme";
 import type { ThemeColors } from "../theme/theme";
@@ -29,14 +29,28 @@ export function FormTextField({
   onBlur,
   ...inputProps
 }: FormTextFieldProps) {
-  const { colors } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
   const [focused, setFocused] = useState(false);
   const { width } = useWindowDimensions();
-  const styles = useMemo(() => createStyles(colors), [colors]);
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const compact = width < 390;
-  const inputHeight = compact ? 54 : 56;
-  const inputPadding = compact ? 14 : 16;
-  const inputFontSize = getResponsiveFontSize(width, 15, 14, 16);
+  const inputHeight = compact ? 46 : 48;
+  const inputPadding = compact ? 12 : 14;
+  const inputFontSize = getResponsiveFontSize(width, 15, 14, 15);
+  const webRingStyle = useMemo(() => {
+    if (Platform.OS !== "web") return null;
+    if (error) {
+      return { boxShadow: "inset 0 0 0 1.5px #FF3B30, 0 0 0 3px rgba(255, 59, 48, 0.16)" } as any;
+    }
+    if (focused) {
+      return { boxShadow: "inset 0 0 0 1.5px #E91E63, 0 0 0 3px rgba(233, 30, 99, 0.16)" } as any;
+    }
+    return {
+      boxShadow: isDark
+        ? "inset 0 0 0 1px rgba(255, 255, 255, 0.16)"
+        : "inset 0 0 0 1px rgba(0, 0, 0, 0.14)",
+    } as any;
+  }, [error, focused, isDark]);
 
   return (
     <View style={styles.wrap}>
@@ -50,15 +64,30 @@ export function FormTextField({
           </Text>
         ) : null}
       </View>
-      <View style={[styles.inputWrap, { minHeight: inputHeight, paddingHorizontal: inputPadding }, focused && { borderColor: colors.primary }, multiline && styles.multilineWrap, error && styles.inputError]}>
-        {leftIcon ? <Ionicons name={leftIcon} size={20} color={colors.muted} /> : null}
+      <View
+        style={[
+          styles.inputWrap,
+          { minHeight: inputHeight, paddingHorizontal: inputPadding },
+          webRingStyle,
+          focused && { borderColor: colors.primary },
+          multiline && styles.multilineWrap,
+          error && styles.inputError,
+        ]}
+      >
+        {leftIcon ? <Ionicons name={leftIcon} size={18} color={focused ? colors.primary : colors.placeholder} /> : null}
         <TextInput
           accessibilityLabel={inputProps.accessibilityLabel ?? label}
           accessibilityHint={inputProps.accessibilityHint ?? error ?? helper}
           multiline={multiline}
-          placeholderTextColor={colors.subtle}
+          placeholderTextColor={colors.placeholder}
           selectionColor={colors.primary}
-          style={[styles.input, { fontSize: inputFontSize }, multiline && styles.multilineInput, style]}
+          style={[
+            styles.input,
+            { fontSize: inputFontSize },
+            Platform.OS === "web" ? ({ outlineStyle: "none" } as any) : null,
+            multiline && styles.multilineInput,
+            style,
+          ]}
           {...inputProps}
           onFocus={(event) => { setFocused(true); onFocus?.(event); }}
           onBlur={(event) => { setFocused(false); onBlur?.(event); }}
@@ -78,10 +107,10 @@ export function FormTextField({
   );
 }
 
-const createStyles = (colors: ThemeColors) =>
+const createStyles = (colors: ThemeColors, isDark: boolean) =>
   StyleSheet.create({
   wrap: {
-    gap: spacing.sm,
+    gap: 6,
     width: "100%",
     minWidth: 0,
     alignSelf: "stretch"
@@ -94,47 +123,50 @@ const createStyles = (colors: ThemeColors) =>
   },
   label: {
     flex: 1,
-    ...typography.small,
-    fontWeight: "500",
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "600",
     color: colors.ink
   },
   required: {
-    ...typography.small,
-    color: colors.muted
+    fontSize: 11.5,
+    lineHeight: 16,
+    fontWeight: "600",
+    color: colors.primary
   },
   inputWrap: {
-    minHeight: 54,
+    minHeight: 48,
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.sm,
-    borderRadius: radius.sm,
+    gap: 10,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: colors.surfaceMuted,
-    paddingHorizontal: spacing.md
+    backgroundColor: isDark ? "rgba(255, 255, 255, 0.05)" : colors.background,
+    paddingHorizontal: 14
   },
   multilineWrap: {
-    minHeight: 108,
+    minHeight: 104,
     alignItems: "flex-start",
     paddingTop: spacing.md
   },
   input: {
     flex: 1,
     minWidth: 0,
-    minHeight: 52,
+    minHeight: 44,
     includeFontPadding: false,
     paddingVertical: 0,
     color: colors.ink,
     ...typography.body
   },
   multilineInput: {
-    minHeight: 92,
+    minHeight: 88,
     paddingTop: 0,
     textAlignVertical: "top"
   },
   inputError: {
     borderColor: colors.danger,
-    borderWidth: 2,
+    borderWidth: 1.5,
     backgroundColor: colors.dangerSoft
   },
   helper: {
@@ -143,6 +175,7 @@ const createStyles = (colors: ThemeColors) =>
   },
   error: {
     ...typography.small,
+    fontWeight: "500",
     color: colors.danger
   }
   });

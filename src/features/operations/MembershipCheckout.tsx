@@ -79,6 +79,15 @@ function QrPreview({ settings, amount }: { settings: PaymentQrSettings; amount?:
   );
 }
 
+function localIsoDateOffset(daysOffset: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + daysOffset);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 function useCheckoutRefresh() {
   const client = useQueryClient();
   return async () => { await Promise.all([
@@ -86,6 +95,9 @@ function useCheckoutRefresh() {
     client.invalidateQueries({ queryKey: ["member"] }),
     client.invalidateQueries({ queryKey: ["operations", "payments"] }),
     client.invalidateQueries({ queryKey: ["members"] }),
+    client.invalidateQueries({ queryKey: ["existing-member-claims"] }),
+    client.invalidateQueries({ queryKey: ["member-inquiries"] }),
+    client.invalidateQueries({ queryKey: ["notifications"] }),
   ]); };
 }
 
@@ -210,6 +222,7 @@ export function OwnerMembershipPayments() {
   const [editing, setEditing] = useState(false);
   const [verifiedReference, setVerifiedReference] = useState("");
   const [verifiedAmount, setVerifiedAmount] = useState("");
+  const [startDate, setStartDate] = useState(() => localIsoDateOffset(0));
   const [reviewing, setReviewing] = useState<MembershipCheckoutPayment | null>(null);
   const [note, setNote] = useState("");
   const upload = useMutation({ mutationFn: async () => {
@@ -224,7 +237,32 @@ export function OwnerMembershipPayments() {
     if (image) setDraft(current => ({ ...current, qr_image_url: image.qr_image_url, upi_id: image.upi_id, payee_name: current.payee_name || image.payee_name }));
   } });
   const save = useMutation({ mutationFn: api.saveSettings, onSuccess: async () => { setEditing(false); await refresh(); } });
-  const review = useMutation({ mutationFn: ({ id, decision, note }: { id: string; decision: "approve" | "reject"; note: string }) => api.review(id, decision, note, verifiedReference, /^\d+(\.\d{1,2})?$/.test(verifiedAmount.trim()) ? Math.round(Number(verifiedAmount) * 100) : null), onSuccess: async () => { setReviewing(null); setNote(""); await refresh(); } });
+  const review = useMutation({
+    mutationFn: ({ id, decision, note }: { id: string; decision: "approve" | "reject"; note: string }) =>
+      api.review(
+        id,
+        decision,
+        note,
+        verifiedReference,
+        /^\d+(\.\d{1,2})?$/.test(verifiedAmount.trim()) ? Math.round(Number(verifiedAmount) * 100) : null,
+        /^\d{4}-\d{2}-\d{2}$/.test(startDate.trim()) ? startDate.trim() : null,
+      ),
+    onSuccess: async () => {
+      setReviewing(null);
+      setNote("");
+      await refresh();
+    },
+  });
+  const isManualQrReview = reviewing ? (reviewing.requires_reference_match ?? reviewing.method === "manual_qr") : true;
+  const openReviewModal = (payment: MembershipCheckoutPayment) => {
+    const requiresRef = payment.requires_reference_match ?? payment.method === "manual_qr";
+    setReviewing(payment);
+    setVerifiedReference("");
+    setVerifiedAmount(requiresRef ? "" : (payment.amount_cents % 100 === 0 ? String(payment.amount_cents / 100) : (payment.amount_cents / 100).toFixed(2)));
+    setStartDate(localIsoDateOffset(0));
+    setNote("");
+    review.reset();
+  };
   const panel = { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 18, padding: 18, gap: 10 } as const;
   const text = { color: colors.textSecondary, fontSize: 13, lineHeight: 20 };
   return <View style={{ gap: 16 }}>
@@ -264,30 +302,71 @@ export function OwnerMembershipPayments() {
           <Text style={{ color: colors.primary, fontSize: 13, fontWeight: "600" }}>{reviews.isFetching ? "Refreshing..." : "Refresh requests"}</Text>
         </Pressable>
       </View>
-      <Text style={text}>Check the reference and amount in your bank or UPI app before confirming receipt.</Text>
+      <Text style={text}>Verify new member activation requests and UPI/QR payments before activating membership access.</Text>
       {reviews.error ? <><NoticeBanner tone="error" message={getApiErrorMessage(reviews.error)} /><PrimaryButton title="Retry payment reviews" variant="secondary" onPress={() => reviews.refetch()} /></> : reviews.isLoading ? <Text style={text}>Loading...</Text> : !reviews.data?.length ? (
         <View style={{ height: 64, borderRadius: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center", marginTop: 4 }}>
           <Text style={{ color: colors.textSecondary, fontSize: 13 }}>No payments awaiting review.</Text>
         </View>
-      ) : reviews.data.map(payment => <View key={payment.id} style={{ borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingTop: 14, gap: 8 }}>
-        <Text style={{ color: colors.ink, fontSize: 16, fontWeight: "600" }}>{payment.member_name ?? "Member"} - {payment.plan_name}</Text>
-        <Text style={text}>{formatCurrency(payment.amount_cents, payment.currency)}</Text>
-        <Text selectable style={text}>Reference: {payment.transaction_reference}</Text>
-        <PrimaryButton title="Review payment" variant="secondary" onPress={() => { setReviewing(payment); setVerifiedReference(""); setVerifiedAmount(""); setNote(""); review.reset(); }} />
-      </View>)}
+      ) : reviews.data.map(payment => {
+        const isOnboarding = payment.method === "invitation_checkout" || payment.request_type === "new_member_approval";
+        return (
+          <View key={payment.id} style={{ borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingTop: 14, gap: 8 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+              <Text style={{ color: colors.ink, fontSize: 16, fontWeight: "700" }}>{payment.member_name ?? "Member"} · {payment.plan_name}</Text>
+              <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: isOnboarding ? `${colors.primary}1A` : `${colors.info}1A` }}>
+                <Text style={{ color: isOnboarding ? colors.primary : colors.info, fontSize: 11, fontWeight: "700" }}>
+                  {isOnboarding ? "PENDING PAYMENT & APPROVAL" : "UPI / QR VERIFICATION"}
+                </Text>
+              </View>
+            </View>
+            <Text style={{ color: colors.textPrimary, fontSize: 15, fontWeight: "600" }}>{formatCurrency(payment.amount_cents, payment.currency)}</Text>
+            {isOnboarding ? (
+              <Text style={text}>New member account awaiting payment confirmation and activation approval.{payment.transaction_reference ? ` Request ID: ${payment.transaction_reference}` : ""}</Text>
+            ) : (
+              <Text selectable style={text}>Reference: {payment.transaction_reference}</Text>
+            )}
+            <PrimaryButton title="Review & Approve" variant="secondary" onPress={() => openReviewModal(payment)} />
+          </View>
+        );
+      })}
     </View>
     <Modal visible={Boolean(reviewing)} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => { if (!review.isPending) setReviewing(null); }}>
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}><ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: 20, gap: 16 }}>
-        <Text style={{ color: colors.ink, fontSize: 23, fontWeight: "600" }}>Verify payment</Text>
-        <Text style={text}>{reviewing?.member_name} - {reviewing?.plan_name}</Text>
-        <Text style={{ color: colors.ink, fontSize: 22 }}>{reviewing ? formatCurrency(reviewing.amount_cents, reviewing.currency) : ""}</Text>
-        <Text selectable style={text}>Reference: {reviewing?.transaction_reference}</Text>
-        <FormTextField label="Bank transaction reference / UTR" value={verifiedReference} onChangeText={setVerifiedReference} placeholder="Enter reference from your bank" />
-        <FormTextField label="Amount received" value={verifiedAmount} onChangeText={setVerifiedAmount} keyboardType="decimal-pad" placeholder="Enter amount from your bank" />
+        <Text style={{ color: colors.ink, fontSize: 23, fontWeight: "700" }}>{isManualQrReview ? "Verify UPI / QR Payment" : "Approve New Member & Payment"}</Text>
+        <Text style={text}>{reviewing?.member_name} · {reviewing?.plan_name}</Text>
+        <Text style={{ color: colors.ink, fontSize: 22, fontWeight: "700" }}>{reviewing ? formatCurrency(reviewing.amount_cents, reviewing.currency) : ""}</Text>
+        {reviewing?.transaction_reference ? <Text selectable style={text}>{isManualQrReview ? "Submitted UTR / Reference" : "Request ID"}: {reviewing.transaction_reference}</Text> : null}
+        <View style={{ gap: 8 }}>
+          <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: "600" }}>Membership Start Date (End date auto-calculates from plan)</Text>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setStartDate(localIsoDateOffset(0))}
+              style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: startDate === localIsoDateOffset(0) ? colors.primary : colors.border, backgroundColor: startDate === localIsoDateOffset(0) ? `${colors.primary}18` : colors.surface }}
+            >
+              <Text style={{ color: startDate === localIsoDateOffset(0) ? colors.primary : colors.textPrimary, fontSize: 13, fontWeight: "600" }}>Start Today</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setStartDate(localIsoDateOffset(1))}
+              style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: startDate === localIsoDateOffset(1) ? colors.primary : colors.border, backgroundColor: startDate === localIsoDateOffset(1) ? `${colors.primary}18` : colors.surface }}
+            >
+              <Text style={{ color: startDate === localIsoDateOffset(1) ? colors.primary : colors.textPrimary, fontSize: 13, fontWeight: "600" }}>Start Tomorrow</Text>
+            </Pressable>
+          </View>
+          <FormTextField label="Start Date (YYYY-MM-DD)" value={startDate} onChangeText={setStartDate} placeholder="YYYY-MM-DD" />
+        </View>
+        <FormTextField
+          label={isManualQrReview ? "Bank transaction reference / UTR" : "Payment / Receipt Reference (optional)"}
+          value={verifiedReference}
+          onChangeText={setVerifiedReference}
+          placeholder={isManualQrReview ? "Enter matching reference from your bank" : "e.g. Cash or UPI receipt reference"}
+        />
+        <FormTextField label="Amount received" value={verifiedAmount} onChangeText={setVerifiedAmount} keyboardType="decimal-pad" placeholder="Enter amount received" />
         <FormTextField label="Review note" placeholder="Optional explanation for the member" value={note} onChangeText={setNote} maxLength={500} />
         <NoticeBanner tone="error" message={review.error ? getApiErrorMessage(review.error) : null} />
-        <PrimaryButton title="Confirm receipt and activate plan" disabled={review.isPending} loading={review.isPending && review.variables?.decision === "approve"} onPress={() => showAlert("Confirm payment received?", "Only confirm after checking this transaction in your gym's bank account. This activates the member's plan.", [{ text: "Cancel", style: "cancel" }, { text: "Confirm received", onPress: () => reviewing && review.mutate({ id: reviewing.id, decision: "approve", note }) }])} />
-        <PrimaryButton title="Reject payment" variant="secondary" disabled={review.isPending} onPress={() => showAlert("Reject this payment?", "The member will see the payment as not approved. No membership will be activated.", [{ text: "Cancel", style: "cancel" }, { text: "Reject", style: "destructive", onPress: () => reviewing && review.mutate({ id: reviewing.id, decision: "reject", note }) }])} />
+        <PrimaryButton title="Confirm payment and activate member" disabled={review.isPending} loading={review.isPending && review.variables?.decision === "approve"} onPress={() => showAlert("Confirm payment received?", "Confirming payment activates this member's profile and unlocks all gym features automatically.", [{ text: "Cancel", style: "cancel" }, { text: "Confirm & Activate", onPress: () => reviewing && review.mutate({ id: reviewing.id, decision: "approve", note }) }])} />
+        <PrimaryButton title="Reject request" variant="secondary" disabled={review.isPending} onPress={() => showAlert("Reject this payment request?", "The member will remain locked and see the payment as not approved.", [{ text: "Cancel", style: "cancel" }, { text: "Reject", style: "destructive", onPress: () => reviewing && review.mutate({ id: reviewing.id, decision: "reject", note }) }])} />
         <PrimaryButton title="Close" variant="secondary" disabled={review.isPending} onPress={() => setReviewing(null)} />
       </ScrollView></SafeAreaView>
     </Modal>

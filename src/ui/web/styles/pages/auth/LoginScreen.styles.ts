@@ -6,7 +6,7 @@ export const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     page: {
       flexGrow: 1,
-      backgroundColor: "#000000"
+      backgroundColor: colors.background
     },
     pageWide: {
       flexDirection: "row"
@@ -77,7 +77,7 @@ export const createStyles = (colors: ThemeColors) =>
     },
     heroTitle: {
       ...typography.title,
-      color: colors.ink,
+      color: "#FFFFFF",
       marginTop: spacing.lg,
       fontSize: 44,
       lineHeight: 50
@@ -117,7 +117,7 @@ export const createStyles = (colors: ThemeColors) =>
     },
     heroStatText: {
       ...typography.small,
-      color: colors.ink
+      color: "#FFFFFF"
     },
     content: {
       alignSelf: "center",
@@ -126,7 +126,7 @@ export const createStyles = (colors: ThemeColors) =>
       paddingHorizontal: spacing.lg,
       paddingTop: spacing.xxl,
       paddingBottom: spacing.xxl,
-      backgroundColor: "#000000"
+      backgroundColor: colors.background
     },
     contentCompact: {
       gap: spacing.md,
@@ -149,8 +149,8 @@ export const createStyles = (colors: ThemeColors) =>
       gap: spacing.lg,
       borderRadius: radius.container,
       borderWidth: 1,
-      borderColor: "rgba(233,30,99,0.18)",
-      backgroundColor: "#1C1C1E",
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
       padding: spacing.xxl,
       ...shadows.card
     },
@@ -210,8 +210,8 @@ export const createStyles = (colors: ThemeColors) =>
       gap: spacing.sm,
       borderRadius: radius.sm,
       borderWidth: 1,
-      borderColor: "rgba(233,30,99,0.16)",
-      backgroundColor: "#1C1C1E"
+      borderColor: colors.border,
+      backgroundColor: colors.surface
     },
     footerWide: {
       width: "100%",

@@ -40,9 +40,18 @@ type PlanCardItem = {
   route?: string;
 };
 
-const createTrainerStyles = (colors: ThemeColors, width: number) => {
+const createTrainerStyles = (colors: ThemeColors, isDark: boolean, width: number) => {
   const isNarrow = width < 768;
   const isMedium = width < 1024;
+  const subtleCardShadow = isDark
+    ? {}
+    : {
+        shadowColor: "#000000",
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.05,
+        shadowRadius: 8,
+        elevation: 1,
+      };
 
   return StyleSheet.create({
     screen: {
@@ -70,7 +79,7 @@ const createTrainerStyles = (colors: ThemeColors, width: number) => {
     headerTitle: {
       fontSize: isNarrow ? 26 : 30,
       fontWeight: "800",
-      color: "#F2F2F7",
+      color: colors.ink,
       letterSpacing: -0.5,
     },
     headerActions: {
@@ -83,9 +92,9 @@ const createTrainerStyles = (colors: ThemeColors, width: number) => {
       flexDirection: "row",
       alignItems: "center",
       gap: 8,
-      backgroundColor: "#1C1C1E",
+      backgroundColor: colors.surface,
       borderWidth: 1,
-      borderColor: "rgba(255, 255, 255, 0.12)",
+      borderColor: colors.border,
       borderRadius: 12,
       paddingHorizontal: 16,
       height: 42,
@@ -93,7 +102,7 @@ const createTrainerStyles = (colors: ThemeColors, width: number) => {
     pastSessionsText: {
       fontSize: 13,
       fontWeight: "600",
-      color: "#F2F2F7",
+      color: colors.ink,
     },
     leaveReviewButton: {
       flexDirection: "row",
@@ -115,15 +124,16 @@ const createTrainerStyles = (colors: ThemeColors, width: number) => {
       color: "#FFFFFF",
     },
     trainerHeroCard: {
-      backgroundColor: "#1C1C1E",
+      backgroundColor: colors.surface,
       borderRadius: 20,
       borderWidth: 1,
-      borderColor: "rgba(255, 255, 255, 0.08)",
+      borderColor: colors.border,
       padding: isNarrow ? 18 : 24,
       flexDirection: width < 960 ? "column" : "row",
       justifyContent: "space-between",
       alignItems: width < 960 ? "flex-start" : "center",
       gap: 24,
+      ...subtleCardShadow,
     },
     heroLeftSection: {
       flexDirection: isNarrow ? "column" : "row",
@@ -142,7 +152,7 @@ const createTrainerStyles = (colors: ThemeColors, width: number) => {
       width: 88,
       height: 88,
       borderRadius: 18,
-      backgroundColor: "#1C1C1E",
+      backgroundColor: colors.surfaceSecondary,
     },
     onlineIndicator: {
       position: "absolute",
@@ -153,7 +163,7 @@ const createTrainerStyles = (colors: ThemeColors, width: number) => {
       borderRadius: 7,
       backgroundColor: "#34C759",
       borderWidth: 2.5,
-      borderColor: "#1C1C1E",
+      borderColor: colors.surface,
     },
     heroDetails: {
       flex: 1,
@@ -169,13 +179,13 @@ const createTrainerStyles = (colors: ThemeColors, width: number) => {
     trainerNameText: {
       fontSize: isNarrow ? 20 : 23,
       fontWeight: "800",
-      color: "#FFFFFF",
+      color: colors.ink,
       letterSpacing: -0.3,
     },
     roleBadge: {
-      backgroundColor: "rgba(255, 59, 48, 0.14)",
+      backgroundColor: "rgba(233, 30, 99, 0.12)",
       borderWidth: 1,
-      borderColor: "rgba(255, 59, 48, 0.3)",
+      borderColor: "rgba(233, 30, 99, 0.28)",
       borderRadius: 999,
       paddingHorizontal: 10,
       paddingVertical: 3,
@@ -193,7 +203,7 @@ const createTrainerStyles = (colors: ThemeColors, width: number) => {
     },
     metaText: {
       fontSize: 13,
-      color: "#F2F2F7",
+      color: colors.textSecondary,
       fontWeight: "400",
     },
     statsRow: {
@@ -205,16 +215,16 @@ const createTrainerStyles = (colors: ThemeColors, width: number) => {
     statsRating: {
       fontSize: 13,
       fontWeight: "700",
-      color: "#F2F2F7",
+      color: colors.ink,
       marginRight: 8,
     },
     statsDivider: {
-      color: "#F2F2F7",
+      color: colors.muted,
       marginRight: 8,
     },
     statsClients: {
       fontSize: 13,
-      color: "#F2F2F7",
+      color: colors.textSecondary,
     },
     heroRightSection: {
       alignItems: width < 960 ? "flex-start" : "flex-end",
@@ -234,50 +244,78 @@ const createTrainerStyles = (colors: ThemeColors, width: number) => {
       width: 32,
       height: 32,
       borderRadius: 9,
-      backgroundColor: "rgba(255, 255, 255, 0.05)",
+      backgroundColor: isDark ? "rgba(255, 255, 255, 0.06)" : "rgba(233, 30, 99, 0.08)",
       alignItems: "center",
       justifyContent: "center",
     },
     contactText: {
       fontSize: 13,
       fontWeight: "500",
-      color: "#F2F2F7",
+      color: colors.ink,
     },
-    actionButtonsRow: {
+    defaultFallbackCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 16,
+      gap: 12,
+      ...subtleCardShadow,
+    },
+    defaultFallbackHeader: {
       flexDirection: "row",
       alignItems: "center",
+      justifyContent: "space-between",
+      flexWrap: "wrap",
+      gap: 8,
+    },
+    defaultFallbackBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      backgroundColor: "rgba(0, 122, 255, 0.12)",
+      borderWidth: 1,
+      borderColor: "rgba(0, 122, 255, 0.28)",
+      borderRadius: 999,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+    },
+    defaultFallbackBadgeText: {
+      fontSize: 11,
+      fontWeight: "800",
+      color: "#007AFF",
+      letterSpacing: 0.4,
+      textTransform: "uppercase",
+    },
+    defaultFallbackSubtitle: {
+      fontSize: 12.5,
+      color: colors.textSecondary,
+    },
+    defaultFallbackRow: {
+      flexDirection: isNarrow ? "column" : "row",
       gap: 10,
-      width: width < 960 ? "100%" : "auto",
     },
-    messageTrainerButton: {
+    defaultFallbackItem: {
+      flex: 1,
+      minWidth: isNarrow ? "100%" : 220,
       flexDirection: "row",
       alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: "#FF3B30",
+      gap: 12,
+      backgroundColor: isDark ? "rgba(255, 255, 255, 0.04)" : colors.background,
+      borderWidth: 1,
+      borderColor: colors.border,
       borderRadius: 12,
-      paddingHorizontal: 20,
-      height: 44,
-      flex: width < 960 ? 1 : undefined,
-      shadowColor: "#FF3B30",
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.25,
-      shadowRadius: 10,
-      elevation: 3,
+      padding: 12,
     },
-    messageTrainerText: {
+    defaultFallbackItemTitle: {
       fontSize: 14,
       fontWeight: "700",
-      color: "#FFFFFF",
+      color: colors.ink,
     },
-    videoCallButton: {
-      width: 44,
-      height: 44,
-      borderRadius: 12,
-      backgroundColor: "rgba(255, 255, 255, 0.06)",
-      borderWidth: 1,
-      borderColor: "rgba(255, 255, 255, 0.12)",
-      alignItems: "center",
-      justifyContent: "center",
+    defaultFallbackItemMeta: {
+      fontSize: 12,
+      color: colors.textSecondary,
+      marginTop: 2,
     },
     plansSection: {
       gap: 16,
@@ -299,18 +337,18 @@ const createTrainerStyles = (colors: ThemeColors, width: number) => {
     plansHeading: {
       fontSize: 20,
       fontWeight: "800",
-      color: "#F2F2F7",
+      color: colors.ink,
       letterSpacing: -0.3,
     },
     plansSubheading: {
       fontSize: 13,
-      color: "#F2F2F7",
+      color: colors.textSecondary,
       marginTop: 2,
     },
     plansCountBadge: {
       fontSize: 13,
       fontWeight: "600",
-      color: "#F2F2F7",
+      color: colors.textSecondary,
     },
     plansGrid: {
       flexDirection: "row",
@@ -318,12 +356,13 @@ const createTrainerStyles = (colors: ThemeColors, width: number) => {
       gap: 14,
     },
     availabilityCard: {
-      backgroundColor: "#1C1C1E",
+      backgroundColor: colors.surface,
       borderRadius: 18,
       borderWidth: 1,
-      borderColor: "rgba(255, 255, 255, 0.08)",
+      borderColor: colors.border,
       padding: isNarrow ? 18 : 22,
       gap: 16,
+      ...subtleCardShadow,
     },
     availabilityHeaderRow: {
       flexDirection: isNarrow ? "column" : "row",
@@ -341,12 +380,12 @@ const createTrainerStyles = (colors: ThemeColors, width: number) => {
     availabilityHeading: {
       fontSize: 18,
       fontWeight: "800",
-      color: "#F2F2F7",
+      color: colors.ink,
       letterSpacing: -0.2,
     },
     availabilitySubheading: {
       fontSize: 13,
-      color: "#F2F2F7",
+      color: colors.textSecondary,
     },
     availabilityStatusBadge: {
       flexDirection: "row",
@@ -385,13 +424,13 @@ const createTrainerStyles = (colors: ThemeColors, width: number) => {
       gap: 4,
     },
     scheduleDayActive: {
-      backgroundColor: "rgba(255, 255, 255, 0.03)",
-      borderColor: "rgba(255, 255, 255, 0.08)",
+      backgroundColor: isDark ? "rgba(255, 255, 255, 0.04)" : colors.background,
+      borderColor: colors.border,
     },
     scheduleDayOff: {
-      backgroundColor: "rgba(255, 255, 255, 0.01)",
-      borderColor: "rgba(255, 255, 255, 0.04)",
-      opacity: 0.6,
+      backgroundColor: isDark ? "rgba(255, 255, 255, 0.015)" : colors.surfaceSecondary,
+      borderColor: colors.border,
+      opacity: 0.65,
     },
     dayLabel: {
       fontSize: 13,
@@ -399,20 +438,20 @@ const createTrainerStyles = (colors: ThemeColors, width: number) => {
       textTransform: "uppercase",
     },
     dayLabelActive: {
-      color: "#F2F2F7",
+      color: colors.ink,
     },
     dayLabelOff: {
-      color: "#F2F2F7",
+      color: colors.muted,
     },
     hoursLabel: {
       fontSize: 12,
       fontWeight: "600",
-      color: "#F2F2F7",
+      color: colors.ink,
       fontVariant: ["tabular-nums"],
     },
     slotLabel: {
       fontSize: 11,
-      color: "#F2F2F7",
+      color: colors.textSecondary,
       marginTop: 2,
     },
     availabilityFooterRow: {
@@ -421,7 +460,7 @@ const createTrainerStyles = (colors: ThemeColors, width: number) => {
       justifyContent: "space-between",
       paddingTop: 12,
       borderTopWidth: 1,
-      borderTopColor: "rgba(255, 255, 255, 0.05)",
+      borderTopColor: colors.border,
       gap: 12,
     },
     nextSessionBadge: {
@@ -431,7 +470,7 @@ const createTrainerStyles = (colors: ThemeColors, width: number) => {
     nextSessionText: {
       fontSize: 13,
       fontWeight: "600",
-      color: "#F2F2F7",
+      color: colors.ink,
     },
     bookSessionButton: {
       flexDirection: "row",
@@ -453,16 +492,17 @@ const createTrainerStyles = (colors: ThemeColors, width: number) => {
       color: "#FFFFFF",
     },
     planCard: {
-      backgroundColor: "#1C1C1E",
+      backgroundColor: colors.surface,
       borderRadius: 18,
       borderWidth: 1,
-      borderColor: "rgba(255, 255, 255, 0.08)",
+      borderColor: colors.border,
       padding: 20,
       gap: 14,
       width: isNarrow ? "100%" : isMedium ? "48%" : "31.8%",
       minWidth: isNarrow ? "100%" : 280,
       flexGrow: 1,
       justifyContent: "space-between",
+      ...subtleCardShadow,
     },
     planCardTop: {
       flexDirection: "row",
@@ -491,12 +531,12 @@ const createTrainerStyles = (colors: ThemeColors, width: number) => {
     planTitleText: {
       fontSize: 17,
       fontWeight: "800",
-      color: "#FFFFFF",
+      color: colors.ink,
       letterSpacing: -0.2,
     },
     planDescriptionText: {
       fontSize: 13,
-      color: "#F2F2F7",
+      color: colors.textSecondary,
       lineHeight: 18,
     },
     planMetricsRow: {
@@ -505,7 +545,7 @@ const createTrainerStyles = (colors: ThemeColors, width: number) => {
       gap: 16,
       paddingTop: 10,
       borderTopWidth: 1,
-      borderTopColor: "rgba(255, 255, 255, 0.05)",
+      borderTopColor: colors.border,
     },
     metricItem: {
       flexDirection: "row",
@@ -514,16 +554,17 @@ const createTrainerStyles = (colors: ThemeColors, width: number) => {
     metricText: {
       fontSize: 12,
       fontWeight: "600",
-      color: "#F2F2F7",
+      color: colors.textSecondary,
     },
     reviewPanel: {
-      backgroundColor: "#1C1C1E",
+      backgroundColor: colors.surface,
       borderRadius: 20,
       borderWidth: 1,
-      borderColor: "rgba(255, 255, 255, 0.08)",
+      borderColor: colors.border,
       padding: isNarrow ? 18 : 24,
       gap: 20,
       marginTop: 4,
+      ...subtleCardShadow,
     },
     reviewHeaderRow: {
       flexDirection: "row",
@@ -545,12 +586,12 @@ const createTrainerStyles = (colors: ThemeColors, width: number) => {
     reviewTitleText: {
       fontSize: 19,
       fontWeight: "800",
-      color: "#FFFFFF",
+      color: colors.ink,
       letterSpacing: -0.3,
     },
     reviewSubtitleText: {
       fontSize: 13,
-      color: "#F2F2F7",
+      color: colors.textSecondary,
       lineHeight: 18,
     },
     reviewSubSection: {
@@ -559,7 +600,7 @@ const createTrainerStyles = (colors: ThemeColors, width: number) => {
     subSectionLabel: {
       fontSize: 11,
       fontWeight: "800",
-      color: "#F2F2F7",
+      color: colors.muted,
       letterSpacing: 0.8,
       textTransform: "uppercase",
     },
@@ -583,33 +624,33 @@ const createTrainerStyles = (colors: ThemeColors, width: number) => {
       gap: 8,
     },
     chipButton: {
-      backgroundColor: "#1C1C1E",
+      backgroundColor: isDark ? colors.surfaceSecondary : colors.background,
       borderRadius: 999,
       paddingHorizontal: 14,
       paddingVertical: 8,
       borderWidth: 1,
-      borderColor: "rgba(255, 255, 255, 0.08)",
+      borderColor: colors.border,
     },
     chipButtonSelected: {
-      backgroundColor: "rgba(233, 30, 99, 0.15)",
+      backgroundColor: "rgba(233, 30, 99, 0.14)",
       borderColor: "#E91E63",
     },
     chipText: {
       fontSize: 12.5,
       fontWeight: "600",
-      color: "#F2F2F7",
+      color: colors.ink,
     },
     chipTextSelected: {
-      color: "#FFFFFF",
+      color: isDark ? "#FFFFFF" : "#E91E63",
       fontWeight: "700",
     },
     feedbackTextInput: {
-      backgroundColor: "#000000",
+      backgroundColor: isDark ? "#000000" : colors.background,
       borderRadius: 14,
       borderWidth: 1,
-      borderColor: "rgba(255, 255, 255, 0.08)",
+      borderColor: colors.border,
       padding: 14,
-      color: "#FFFFFF",
+      color: colors.ink,
       fontSize: 13.5,
       minHeight: 88,
       textAlignVertical: "top",
@@ -644,9 +685,9 @@ export function MemberTrainerScreenView({
 }: {
   model: ReturnType<typeof useMemberTrainerScreenPresentation>;
 }): React.ReactNode {
-  const { colors } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
   const { width } = useWindowDimensions();
-  const trainerStyles = useMemo(() => createTrainerStyles(colors, width), [colors, width]);
+  const trainerStyles = useMemo(() => createTrainerStyles(colors, isDark, width), [colors, isDark, width]);
   const scrollViewRef = useRef<any>(null);
   const reviewSectionRef = useRef<any>(null);
 
@@ -852,7 +893,7 @@ export function MemberTrainerScreenView({
     let tagBorder = "rgba(233, 30, 99, 0.25)";
     let metric2 = waterMl ? `${waterMl} ml water` : "Daily update";
     let metric2Icon: keyof typeof Ionicons.glyphMap = waterMl ? "water-outline" : "calendar-outline";
-    let metric2IconColor: string | undefined = waterMl ? "#007AFF" : "#F2F2F7";
+    let metric2IconColor: string | undefined = waterMl ? "#007AFF" : colors.muted;
 
     if (
       titleLower.includes("gain") ||
@@ -937,8 +978,27 @@ export function MemberTrainerScreenView({
     };
   };
 
-  // Real assigned workouts from workoutsQuery (strictly real data)
-  const realWorkouts: PlanCardItem[] = (workoutsQuery?.data ?? []).map((w) =>
+  // Strictly separate custom trainer-assigned plans from PulseFit Default / personal fallback plans
+  const isCustomTrainerWorkout = (w: any) =>
+    w?.is_default_plan !== true &&
+    String(w?.workout_source ?? "").toLowerCase() !== "default";
+  const isCustomTrainerMeal = (m: any) =>
+    m?.is_default_plan !== true &&
+    !["default", "personal"].includes(String(m?.meal_source ?? "").toLowerCase());
+
+  const allWorkoutRecords = workoutsQuery?.data ?? [];
+  const allMealRecords = mealsQuery?.data ?? [];
+
+  const customWorkoutRecords = allWorkoutRecords.filter(isCustomTrainerWorkout);
+  const defaultWorkoutRecords = allWorkoutRecords.filter((w) => !isCustomTrainerWorkout(w));
+
+  const customMealRecords = allMealRecords.filter(isCustomTrainerMeal);
+  const defaultMealRecords = allMealRecords.filter(
+    (m) => m?.is_default_plan === true || String(m?.meal_source ?? "").toLowerCase() === "default"
+  );
+
+  // Real custom trainer-assigned workouts ONLY
+  const realWorkouts: PlanCardItem[] = customWorkoutRecords.map((w) =>
     buildWorkoutCard(
       w.workout_plan_name,
       w.goal,
@@ -952,8 +1012,8 @@ export function MemberTrainerScreenView({
     )
   );
 
-  // Real assigned meals from mealsQuery (strictly real data)
-  const realMeals: PlanCardItem[] = (mealsQuery?.data ?? []).map((m) =>
+  // Real custom trainer-assigned meals ONLY
+  const realMeals: PlanCardItem[] = customMealRecords.map((m) =>
     buildMealCard(
       m.meal_plan_name,
       m.category,
@@ -965,7 +1025,7 @@ export function MemberTrainerScreenView({
     )
   );
 
-  // Include supplementary assigned plan titles from query.data if not already present
+  // Include supplementary trainer-assigned plan titles from query.data if not already present
   const existingTitles = new Set(
     [...realWorkouts, ...realMeals].map((p) => p.title.trim().toLowerCase())
   );
@@ -1001,13 +1061,22 @@ export function MemberTrainerScreenView({
       );
     });
 
-  // ONLY real assigned workout & diet plans - strictly no mock or default filler
+  // ONLY custom workout & diet plans explicitly provided by the trainer
   const plansToDisplay: PlanCardItem[] = [
     ...realWorkouts,
     ...realMeals,
     ...assignedWorkoutsOnly,
     ...assignedMealsOnly,
   ];
+
+  const hasCustomTrainerWorkout = realWorkouts.length + assignedWorkoutsOnly.length > 0;
+  const hasCustomTrainerMeal = realMeals.length + assignedMealsOnly.length > 0;
+  const activeDefaultWorkout = !hasCustomTrainerWorkout
+    ? defaultWorkoutRecords.find((w) => w.is_assigned_today) ?? defaultWorkoutRecords[0] ?? null
+    : null;
+  const activeDefaultMeal = !hasCustomTrainerMeal
+    ? defaultMealRecords[0] ?? null
+    : null;
 
   const handleScrollToReview = () => {
     if (reviewSectionRef.current) {
@@ -1050,7 +1119,7 @@ export function MemberTrainerScreenView({
               pressed && { opacity: 0.8 },
             ]}
           >
-            <Ionicons name="time-outline" size={17} color="#F2F2F7" />
+            <Ionicons name="time-outline" size={17} color={colors.ink} />
             <Text style={trainerStyles.pastSessionsText}>Past Sessions</Text>
           </Pressable>
           <Pressable
@@ -1115,7 +1184,7 @@ export function MemberTrainerScreenView({
               <Ionicons
                 name="people-outline"
                 size={15}
-                color="#F2F2F7"
+                color={colors.muted}
                 style={{ marginRight: 5 }}
               />
               <Text style={trainerStyles.statsClients}>
@@ -1145,38 +1214,6 @@ export function MemberTrainerScreenView({
               </Text>
             </View>
           </View>
-
-          <View style={trainerStyles.actionButtonsRow}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Message Trainer"
-              onPress={() => navigation.navigate("MemberSupport")}
-              style={({ pressed }) => [
-                trainerStyles.messageTrainerButton,
-                pressed && { opacity: 0.85 },
-              ]}
-            >
-              <Ionicons
-                name="chatbubble-outline"
-                size={16}
-                color="#FFFFFF"
-                style={{ marginRight: 8 }}
-              />
-              <Text style={trainerStyles.messageTrainerText}>Message Trainer</Text>
-            </Pressable>
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Video Call"
-              onPress={() => {}}
-              style={({ pressed }) => [
-                trainerStyles.videoCallButton,
-                pressed && { opacity: 0.75 },
-              ]}
-            >
-              <Ionicons name="videocam-outline" size={19} color="#FFFFFF" />
-            </Pressable>
-          </View>
         </View>
       </View>
 
@@ -1203,7 +1240,7 @@ export function MemberTrainerScreenView({
             <View
               style={[
                 trainerStyles.liveDot,
-                !isAvailableToday && { backgroundColor: "#F2F2F7" },
+                !isAvailableToday && { backgroundColor: colors.muted },
               ]}
             />
             <Text style={trainerStyles.availabilityStatusText}>
@@ -1302,13 +1339,13 @@ export function MemberTrainerScreenView({
         {workoutsQuery?.isLoading || mealsQuery?.isLoading ? (
           <LoadingSkeleton rows={2} />
         ) : plansToDisplay.length === 0 ? (
-          <View style={{ padding: 28, alignItems: "center", justifyContent: "center" }}>
-            <Ionicons name="folder-open-outline" size={40} color="#F2F2F7" />
-            <Text style={{ color: "#FFFFFF", fontSize: 16, fontWeight: "700", marginTop: 8 }}>
-              No plans assigned yet
+          <View style={{ padding: 24, alignItems: "center", justifyContent: "center" }}>
+            <Ionicons name="folder-open-outline" size={38} color={colors.muted} />
+            <Text style={{ color: colors.ink, fontSize: 16, fontWeight: "700", marginTop: 8 }}>
+              No custom plans assigned by your trainer yet
             </Text>
-            <Text style={{ color: "#F2F2F7", fontSize: 13, textAlign: "center", marginTop: 4 }}>
-              Your trainer has not assigned any workout or diet plans to your profile yet. Check back soon.
+            <Text style={{ color: colors.textSecondary, fontSize: 13, textAlign: "center", marginTop: 4 }}>
+              Custom workouts and diet plans created by your trainer will appear here once assigned.
             </Text>
           </View>
         ) : (
@@ -1326,7 +1363,7 @@ export function MemberTrainerScreenView({
                 style={({ pressed, hovered }: any) => [
                   trainerStyles.planCard,
                   hovered && {
-                    borderColor: "rgba(255, 255, 255, 0.22)",
+                    borderColor: isDark ? "rgba(255, 255, 255, 0.22)" : "rgba(0, 0, 0, 0.2)",
                     transform: [{ translateY: -2 }],
                   },
                   pressed && { opacity: 0.9 },
@@ -1370,7 +1407,7 @@ export function MemberTrainerScreenView({
                     <Ionicons
                       name={plan.metric1Icon}
                       size={14}
-                      color={plan.metric1IconColor || "#F2F2F7"}
+                      color={plan.metric1IconColor || colors.muted}
                       style={{ marginRight: 5 }}
                     />
                     <Text style={trainerStyles.metricText}>{plan.metric1}</Text>
@@ -1379,7 +1416,7 @@ export function MemberTrainerScreenView({
                     <Ionicons
                       name={plan.metric2Icon}
                       size={14}
-                      color={plan.metric2IconColor || "#F2F2F7"}
+                      color={plan.metric2IconColor || colors.muted}
                       style={{ marginRight: 5 }}
                     />
                     <Text style={trainerStyles.metricText}>{plan.metric2}</Text>
@@ -1389,6 +1426,74 @@ export function MemberTrainerScreenView({
             ))}
           </View>
         )}
+
+        {activeDefaultWorkout || activeDefaultMeal ? (
+          <View style={trainerStyles.defaultFallbackCard}>
+            <View style={trainerStyles.defaultFallbackHeader}>
+              <View style={trainerStyles.defaultFallbackBadge}>
+                <Ionicons name="layers-outline" size={14} color="#007AFF" />
+                <Text style={trainerStyles.defaultFallbackBadgeText}>Currently Using: PulseFit Default</Text>
+              </View>
+              <Text style={trainerStyles.defaultFallbackSubtitle}>
+                Active automatically while no custom trainer plan is assigned
+              </Text>
+            </View>
+            <View style={trainerStyles.defaultFallbackRow}>
+              {activeDefaultWorkout ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Active PulseFit Default Workout: ${activeDefaultWorkout.workout_plan_name}`}
+                  onPress={() => navigation.navigate("MemberWorkout")}
+                  style={({ pressed }) => [
+                    trainerStyles.defaultFallbackItem,
+                    pressed && { opacity: 0.85 },
+                  ]}
+                >
+                  <View style={[trainerStyles.planIconBox, { backgroundColor: "rgba(0, 122, 255, 0.12)" }]}>
+                    <Ionicons name="barbell-outline" size={19} color="#007AFF" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={trainerStyles.defaultFallbackItemTitle} numberOfLines={1}>
+                      {activeDefaultWorkout.workout_plan_name}
+                    </Text>
+                    <Text style={trainerStyles.defaultFallbackItemMeta} numberOfLines={1}>
+                      {activeDefaultWorkout.program_name
+                        ? `Default Workout • ${activeDefaultWorkout.program_name}`
+                        : "PulseFit Default Workout"}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+                </Pressable>
+              ) : null}
+              {activeDefaultMeal ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Active PulseFit Default Diet: ${activeDefaultMeal.meal_plan_name}`}
+                  onPress={() => navigation.navigate("MemberMealPlan")}
+                  style={({ pressed }) => [
+                    trainerStyles.defaultFallbackItem,
+                    pressed && { opacity: 0.85 },
+                  ]}
+                >
+                  <View style={[trainerStyles.planIconBox, { backgroundColor: "rgba(233, 30, 99, 0.12)" }]}>
+                    <Ionicons name="restaurant-outline" size={19} color="#E91E63" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={trainerStyles.defaultFallbackItemTitle} numberOfLines={1}>
+                      {activeDefaultMeal.meal_plan_name}
+                    </Text>
+                    <Text style={trainerStyles.defaultFallbackItemMeta} numberOfLines={1}>
+                      {`Default Diet • ${Number(activeDefaultMeal.calories_per_day || 0).toLocaleString()} kcal${
+                        activeDefaultMeal.water_target_ml ? ` • ${activeDefaultMeal.water_target_ml} ml water` : ""
+                      }`}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
+        ) : null}
       </View>
 
       {/* Rate Your Trainer Review Panel */}
@@ -1419,7 +1524,7 @@ export function MemberTrainerScreenView({
                 <Ionicons
                   name={star <= rating ? "star" : "star-outline"}
                   size={26}
-                  color={star <= rating ? "#E91E63" : "rgba(255, 255, 255, 0.2)"}
+                  color={star <= rating ? "#E91E63" : isDark ? "rgba(255, 255, 255, 0.22)" : "rgba(0, 0, 0, 0.22)"}
                 />
               </Pressable>
             ))}
@@ -1479,7 +1584,7 @@ export function MemberTrainerScreenView({
             value={customFeedback}
             onChangeText={setCustomFeedback}
             placeholder="Write additional feedback or comments..."
-            placeholderTextColor="#F2F2F7"
+            placeholderTextColor={colors.muted}
             multiline
             style={trainerStyles.feedbackTextInput}
           />

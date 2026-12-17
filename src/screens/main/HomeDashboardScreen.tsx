@@ -82,7 +82,7 @@ export function HomeDashboardScreen() {
 
       <View style={styles.quickGrid}>
         <QuickAction
-          icon="sparkles"
+          icon="flash-outline"
           title="Generate Plan"
           subtitle="AI workout"
           tone="primary"
@@ -164,7 +164,7 @@ export function HomeDashboardScreen() {
 
       <View style={styles.aiStrip}>
         <View style={styles.aiIcon}>
-          <Ionicons name="sparkles" size={22} color={colors.white} />
+          <Ionicons name="barbell-outline" size={22} color={colors.white} />
         </View>
         <View style={styles.aiCopy}>
           <Text style={styles.aiTitle}>AI coach is tuned for {profile.level.toLowerCase()}</Text>

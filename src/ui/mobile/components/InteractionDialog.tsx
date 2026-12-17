@@ -1,10 +1,17 @@
 import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
 import { AccessibilityInfo, findNodeHandle, Modal, StyleSheet, View } from "react-native";
-import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import Animated, {
+  runOnJS,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 
 import { useAppTheme } from "../../../theme/AppThemeProvider";
-import { radius, spacing } from "../theme/theme";
+import { getMobileGlassTokens, radius, spacing } from "../theme/theme";
 import { Pressable } from "./NativePressable";
 
 type InteractionDialogProps = {
@@ -16,8 +23,14 @@ type InteractionDialogProps = {
 
 const spring = { damping: 28, stiffness: 360, mass: 0.8, overshootClamping: true };
 
-export function InteractionDialog({ visible, onClose, accessibilityLabel, children }: InteractionDialogProps) {
-  const { colors } = useAppTheme();
+export function InteractionDialog({
+  visible,
+  onClose,
+  accessibilityLabel,
+  children,
+}: InteractionDialogProps) {
+  const { colors, isDark } = useAppTheme();
+  const glass = getMobileGlassTokens(isDark);
   const reduceMotion = useReducedMotion();
   const surfaceRef = useRef<any>(null);
   const progress = useSharedValue(reduceMotion ? 1 : 0);
@@ -32,7 +45,9 @@ export function InteractionDialog({ visible, onClose, accessibilityLabel, childr
     opacity: reduceMotion ? 1 : progress.value,
     transform: [{ scale: reduceMotion ? 1 : 0.96 + progress.value * 0.04 }],
   }));
-  const scrimStyle = useAnimatedStyle(() => ({ opacity: reduceMotion ? 1 : progress.value }));
+  const scrimStyle = useAnimatedStyle(() => ({
+    opacity: reduceMotion ? 1 : progress.value,
+  }));
 
   const close = () => {
     if (reduceMotion) {
@@ -50,10 +65,22 @@ export function InteractionDialog({ visible, onClose, accessibilityLabel, childr
   };
 
   return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={close} onShow={focusDialog} statusBarTranslucent>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="none"
+      onRequestClose={close}
+      onShow={focusDialog}
+      statusBarTranslucent
+    >
       <View style={styles.root}>
-        <Animated.View style={[styles.scrim, scrimStyle]}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Close ${accessibilityLabel}`} onPress={close} style={StyleSheet.absoluteFill} />
+        <Animated.View style={[styles.scrim, { backgroundColor: glass.scrim }, scrimStyle]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Close ${accessibilityLabel}`}
+            onPress={close}
+            style={StyleSheet.absoluteFill}
+          />
         </Animated.View>
         <Animated.View
           ref={surfaceRef}
@@ -61,7 +88,15 @@ export function InteractionDialog({ visible, onClose, accessibilityLabel, childr
           accessibilityRole="alert"
           accessibilityLabel={accessibilityLabel}
           accessibilityViewIsModal
-          style={[styles.surface, { backgroundColor: colors.background, borderColor: colors.border }, surfaceStyle]}
+          style={[
+            styles.surface,
+            {
+              backgroundColor: colors.surface,
+              borderColor: glass.rimBorder,
+            },
+            glass.floatingShadow,
+            surfaceStyle,
+          ]}
         >
           {children}
         </Animated.View>
@@ -72,6 +107,14 @@ export function InteractionDialog({ visible, onClose, accessibilityLabel, childr
 
 const styles = StyleSheet.create({
   root: { flex: 1, alignItems: "center", justifyContent: "center", padding: spacing.lg },
-  scrim: { ...(StyleSheet as any).absoluteFillObject, backgroundColor: "rgba(0,0,0,0.48)" },
-  surface: { width: "100%", maxWidth: 520, maxHeight: "86%", borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.xl, padding: spacing.lg, gap: spacing.md },
+  scrim: { ...(StyleSheet as any).absoluteFillObject },
+  surface: {
+    width: "100%",
+    maxWidth: 460,
+    maxHeight: "86%",
+    borderWidth: 1,
+    borderRadius: radius.container + 2,
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
 });

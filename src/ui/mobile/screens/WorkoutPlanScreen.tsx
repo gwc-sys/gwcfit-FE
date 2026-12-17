@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { Pressable } from "../components/NativePressable";
 import { ScrollView, Text, View } from "react-native";
 import { CalendarDays, Dumbbell, MoreVertical } from "../components/icons";
@@ -6,19 +7,22 @@ import { ExerciseListItem } from "../components/ExerciseListItem";
 import { Header } from "../components/Header";
 import { PrimaryButton } from "../components/PrimaryButton";
 import { WorkoutCard } from "../components/WorkoutCard";
-import { palette } from "../theme/theme";
+import { useAppTheme } from "../../../theme/AppThemeProvider";
+import { createStyles } from "../styles/screens/WorkoutPlanScreen.styles";
 import type * as React from "react";
 import type { useWorkoutPlanScreenPresentation } from "../../../screens/WorkoutPlanScreen";
 
 export function WorkoutPlanScreenView({ model }: { model: ReturnType<typeof useWorkoutPlanScreenPresentation> }): React.ReactNode {
+  const { colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   if (model == null) return null;
   if (typeof model !== "object" || !("kind" in model)) return model;
   switch (model.kind) {
     case "view1": {
-      const { plan, styles, weeks, navigation } = model.props;
+      const { plan, weeks, navigation } = model.props;
       return ((
     <AppScreen>
-      <Header title={plan.title} right={<MoreVertical color={palette.text} size={30} />} />
+      <Header title={plan.title} right={<MoreVertical color={colors.ink} size={30} />} />
       <WorkoutCard plan={plan} />
       <Text style={styles.summary}>{plan.summary}</Text>
 
@@ -32,12 +36,12 @@ export function WorkoutPlanScreenView({ model }: { model: ReturnType<typeof useW
 
       <View style={styles.planStats}>
         <View style={styles.stat}>
-          <Dumbbell color={palette.green} size={24} />
+          <Dumbbell color={colors.primary} size={24} />
           <Text style={styles.statValue}>{plan.sessionsPerWeek}x</Text>
           <Text style={styles.statLabel}>per week</Text>
         </View>
         <View style={styles.stat}>
-          <CalendarDays color={palette.green} size={24} />
+          <CalendarDays color={colors.primary} size={24} />
           <Text style={styles.statValue}>{plan.durationWeeks}</Text>
           <Text style={styles.statLabel}>weeks</Text>
         </View>

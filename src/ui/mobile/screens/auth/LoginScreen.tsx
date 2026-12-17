@@ -1,15 +1,19 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { Controller } from "react-hook-form";
 
+import { AdaptiveGlassSurface } from "../../components/AdaptiveGlassSurface";
 import { Pressable } from "../../components/NativePressable";
 import { NoticeBanner } from "../../components/NoticeBanner";
 import { Screen } from "../../components/Screen";
 import { AppLogo } from "../../../../components/AppLogo";
-import { getMobileViewportMetrics } from "../../theme/theme";
+import {
+  getMobileSemanticPalette,
+  getMobileViewportMetrics,
+  type MobileSemanticPalette,
+} from "../../theme/theme";
 import { getApiErrorMessage } from "../../../../services/api/client";
 import { showAlert } from "../../../../utils/appAlert";
 import type { useLoginScreenPresentation } from "../../../../screens/auth/LoginScreen";
@@ -27,6 +31,7 @@ export function LoginScreenView({ model }: { model: ReturnType<typeof useLoginSc
     toggleColorScheme,
     loginMutation,
     submit,
+    sessionNotice,
   } = model.props;
 
   const [emailFocused, setEmailFocused] = useState(false);
@@ -34,6 +39,8 @@ export function LoginScreenView({ model }: { model: ReturnType<typeof useLoginSc
   const { width, height } = useWindowDimensions();
   const rawInsets = typeof useSafeAreaInsets === "function" ? useSafeAreaInsets() : null;
   const vp = getMobileViewportMetrics(width, height, rawInsets);
+  const palette = useMemo(() => getMobileSemanticPalette(Boolean(isDark)), [isDark]);
+  const styles = useMemo(() => createStyles(palette), [palette]);
 
   const handleAppleSignIn = () => {
     showAlert(
@@ -71,33 +78,30 @@ export function LoginScreenView({ model }: { model: ReturnType<typeof useLoginSc
         },
       ]}
     >
-      {/* ── Top Navigation Bar ── */}
+      {/* ── Top Navigation Bar (Floating Liquid Glass Actions) ── */}
       <View style={styles.topNav}>
-        {/* Left Status Pill */}
-        <View style={styles.nodeStatusPill}>
-          <View style={styles.nodeStatusDot} />
-          <Text style={styles.nodeStatusText} numberOfLines={1}>All Gym Nodes Active</Text>
-        </View>
-
-        {/* Right Action Cluster: Theme Toggle + Close */}
         <View style={styles.topNavActions}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Toggle Theme"
-            onPress={toggleColorScheme}
-            style={({ pressed }) => [styles.themeToggleBtn, pressed && { opacity: 0.7 }]}
-          >
-            <Ionicons name="sunny-outline" size={16} color="#E91E63" />
-          </Pressable>
+          <AdaptiveGlassSurface variant="regular" shape="circle" interactive>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Toggle Theme"
+              onPress={toggleColorScheme}
+              style={({ pressed }) => [styles.themeToggleBtn, pressed && { opacity: 0.7 }]}
+            >
+              <Ionicons name={isDark ? "sunny-outline" : "moon-outline"} size={18} color={palette.accent} />
+            </Pressable>
+          </AdaptiveGlassSurface>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Close"
-            onPress={handleClose}
-            style={({ pressed }) => [styles.closeBtn, pressed && { opacity: 0.7 }]}
-          >
-            <Text style={styles.closeBtnText}>Close ×</Text>
-          </Pressable>
+          <AdaptiveGlassSurface variant="regular" shape="capsule" interactive>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              onPress={handleClose}
+              style={({ pressed }) => [styles.closeBtn, pressed && { opacity: 0.7 }]}
+            >
+              <Text style={styles.closeBtnText}>Close</Text>
+            </Pressable>
+          </AdaptiveGlassSurface>
         </View>
       </View>
 
@@ -147,7 +151,7 @@ export function LoginScreenView({ model }: { model: ReturnType<typeof useLoginSc
         <View style={styles.formHeaders}>
           <Text style={styles.formCategoryLabel}>WELCOME BACK</Text>
           <Text style={styles.formTitle}>Sign in to PulseFit</Text>
-          <Text style={styles.formSubtext}>Use the email and password registered with ZD Fitness.</Text>
+          <Text style={styles.formSubtext}>Use your registered gym email and password.</Text>
         </View>
 
         {/* EMAIL Field */}
@@ -172,7 +176,7 @@ export function LoginScreenView({ model }: { model: ReturnType<typeof useLoginSc
                     autoCorrect={false}
                     keyboardType="email-address"
                     placeholder="you@example.com"
-                    placeholderTextColor="#1C1C1E"
+                    placeholderTextColor={palette.textTertiary}
                     style={styles.textInput}
                     value={value}
                     onChangeText={onChange}
@@ -222,7 +226,7 @@ export function LoginScreenView({ model }: { model: ReturnType<typeof useLoginSc
                     accessibilityLabel="Password, required"
                     autoComplete="password"
                     placeholder="••••••••"
-                    placeholderTextColor="#1C1C1E"
+                    placeholderTextColor={palette.textTertiary}
                     secureTextEntry={!passwordVisible}
                     maxLength={72}
                     style={styles.textInput}
@@ -253,9 +257,11 @@ export function LoginScreenView({ model }: { model: ReturnType<typeof useLoginSc
           />
         </View>
 
-        {/* Notice Banner Error */}
+        {/* Notice Banner Error / Session Expired */}
         {loginMutation.error ? (
           <NoticeBanner message={getApiErrorMessage(loginMutation.error)} tone="error" />
+        ) : sessionNotice ? (
+          <NoticeBanner message={sessionNotice} tone="error" />
         ) : null}
 
         {/* Primary Action Button: -> Sign In */}
@@ -285,7 +291,7 @@ export function LoginScreenView({ model }: { model: ReturnType<typeof useLoginSc
           onPress={handleAppleSignIn}
           style={({ pressed }) => [styles.appleButton, pressed && { opacity: 0.85 }]}
         >
-          <Ionicons name="logo-apple" size={18} color="#000000" />
+          <Ionicons name="logo-apple" size={18} color={palette.isDark ? "#000000" : "#FFFFFF"} />
           <Text style={styles.appleButtonText}>Sign in with Apple</Text>
         </Pressable>
 
@@ -320,7 +326,8 @@ export function LoginScreenView({ model }: { model: ReturnType<typeof useLoginSc
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (p: MobileSemanticPalette) =>
+  StyleSheet.create({
   page: {
     flexGrow: 1,
     maxWidth: 480,
@@ -329,94 +336,54 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 12,
     paddingBottom: 32,
-    backgroundColor: "#000000",
+    backgroundColor: p.background,
   },
   topNav: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 24,
-  },
-  nodeStatusPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: "rgba(52, 199, 89, 0.12)",
-    borderWidth: 1,
-    borderColor: "rgba(52, 199, 89, 0.35)",
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-  },
-  nodeStatusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: "#34C759",
-  },
-  nodeStatusText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#34C759",
+    justifyContent: "flex-end",
+    marginBottom: 20,
   },
   topNavActions: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: 10,
   },
   themeToggleBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: "#1C1C1E",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
   },
   closeBtn: {
-    paddingVertical: 4,
-    paddingHorizontal: 4,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    alignItems: "center",
+    justifyContent: "center",
   },
   closeBtnText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#F2F2F7",
+    fontSize: 14,
+    fontWeight: "600",
+    color: p.textPrimary,
   },
   heroSection: {
     alignItems: "center",
     marginBottom: 20,
   },
-  logoBadge: {
-    width: 64,
-    height: 64,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#E91E63",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.55,
-    shadowRadius: 18,
-    elevation: 8,
-  },
-  logoBadgeText: {
-    fontSize: 32,
-    fontWeight: "900",
-    color: "#FFFFFF",
-  },
   taglinePill: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: p.accentSoft,
     borderRadius: 999,
     paddingHorizontal: 14,
     paddingVertical: 5,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
-    marginTop: 16,
+    borderColor: p.accentBorder,
+    marginTop: 14,
   },
   taglinePillText: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: "#E91E63",
+    fontSize: 10.5,
+    fontWeight: "700",
+    color: p.accent,
     letterSpacing: 0.8,
   },
   headingWrap: {
@@ -425,23 +392,23 @@ const styles = StyleSheet.create({
   },
   headingWhite: {
     fontSize: 32,
-    fontWeight: "900",
-    color: "#FFFFFF",
-    letterSpacing: -0.6,
+    fontWeight: "700",
+    color: p.textPrimary,
+    letterSpacing: -0.7,
     textAlign: "center",
   },
   headingGradient: {
     fontSize: 32,
-    fontWeight: "900",
-    color: "#E91E63",
-    letterSpacing: -0.6,
+    fontWeight: "700",
+    color: p.accent,
+    letterSpacing: -0.7,
     textAlign: "center",
     marginTop: 2,
   },
   bodySubtext: {
-    fontSize: 13,
-    lineHeight: 19,
-    color: "#F2F2F7",
+    fontSize: 14,
+    lineHeight: 20,
+    color: p.textSecondary,
     textAlign: "center",
     maxWidth: 320,
     marginTop: 8,
@@ -453,10 +420,10 @@ const styles = StyleSheet.create({
   },
   metricCard: {
     flex: 1,
-    backgroundColor: "#000000",
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    backgroundColor: p.surface,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: p.border,
     paddingVertical: 12,
     paddingHorizontal: 8,
     alignItems: "center",
@@ -464,50 +431,51 @@ const styles = StyleSheet.create({
   },
   metricValue: {
     fontSize: 17,
-    fontWeight: "900",
-    color: "#FFFFFF",
+    fontWeight: "700",
+    color: p.textPrimary,
+    fontVariant: ["tabular-nums"],
   },
   metricLabel: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "500",
-    color: "#F2F2F7",
+    color: p.textSecondary,
   },
   formCard: {
-    backgroundColor: "#000000",
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    backgroundColor: p.surface,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: p.border,
     padding: 20,
     gap: 16,
   },
   formHeaders: {
-    gap: 2,
+    gap: 3,
   },
   formCategoryLabel: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: "#F2F2F7",
-    letterSpacing: 0.8,
+    fontSize: 11,
+    fontWeight: "700",
+    color: p.textSecondary,
+    letterSpacing: 0.7,
   },
   formTitle: {
-    fontSize: 20,
-    fontWeight: "800",
-    color: "#FFFFFF",
-    letterSpacing: -0.3,
+    fontSize: 22,
+    fontWeight: "700",
+    color: p.textPrimary,
+    letterSpacing: -0.35,
     marginTop: 2,
   },
   formSubtext: {
-    fontSize: 12,
-    color: "#F2F2F7",
+    fontSize: 13.5,
+    color: p.textSecondary,
     marginTop: 2,
   },
   fieldGroup: {
     gap: 6,
   },
   fieldLabel: {
-    fontSize: 11,
-    fontWeight: "800",
-    color: "#F2F2F7",
+    fontSize: 11.5,
+    fontWeight: "700",
+    color: p.textSecondary,
     letterSpacing: 0.5,
   },
   passwordLabelRow: {
@@ -516,69 +484,64 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   forgotPasswordLink: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: "#E91E63",
+    fontSize: 13,
+    fontWeight: "600",
+    color: p.accent,
   },
   inputContainer: {
-    backgroundColor: "#000000",
-    borderRadius: 12,
+    backgroundColor: p.surfaceInset,
+    borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.08)",
-    height: 48,
+    borderColor: p.border,
+    minHeight: 50,
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 14,
   },
   inputFocused: {
-    borderColor: "#E91E63",
+    borderColor: p.accent,
   },
   inputError: {
-    borderColor: "#E91E63",
+    borderColor: p.error,
   },
   textInput: {
     flex: 1,
-    color: "#FFFFFF",
-    fontSize: 14,
+    color: p.textPrimary,
+    fontSize: 16,
   },
   trailingIcon: {
-    color: "#F2F2F7",
+    color: p.textTertiary,
     fontSize: 15,
     fontWeight: "600",
   },
   visibilityToggleText: {
-    color: "#F2F2F7",
-    fontSize: 12,
-    fontWeight: "700",
+    color: p.accent,
+    fontSize: 13,
+    fontWeight: "600",
   },
   fieldErrorText: {
-    color: "#E91E63",
-    fontSize: 11,
+    color: p.error,
+    fontSize: 12,
     fontWeight: "600",
     marginTop: 2,
   },
   primaryButton: {
-    backgroundColor: "#E91E63",
-    height: 48,
+    backgroundColor: p.accent,
+    minHeight: 50,
     borderRadius: 14,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    shadowColor: "#E91E63",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.45,
-    shadowRadius: 12,
-    elevation: 4,
   },
   primaryButtonText: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: "#FFFFFF",
+    fontSize: 16,
+    fontWeight: "700",
+    color: p.white,
   },
   appleButton: {
-    backgroundColor: "#FFFFFF",
-    height: 46,
+    backgroundColor: p.isDark ? "#FFFFFF" : "#000000",
+    minHeight: 48,
     borderRadius: 14,
     flexDirection: "row",
     alignItems: "center",
@@ -586,15 +549,15 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   appleButtonText: {
-    fontSize: 14,
-    fontWeight: "800",
-    color: "#000000",
+    fontSize: 15,
+    fontWeight: "700",
+    color: p.isDark ? "#000000" : "#FFFFFF",
   },
   faceIdButton: {
-    backgroundColor: "#1C1C1E",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
-    height: 46,
+    backgroundColor: p.surfaceInset,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: p.border,
+    minHeight: 48,
     borderRadius: 14,
     flexDirection: "row",
     alignItems: "center",
@@ -602,28 +565,29 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   faceIdButtonText: {
-    fontSize: 14,
-    fontWeight: "800",
-    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: "600",
+    color: p.textPrimary,
   },
   createAccountWrap: {
     alignItems: "center",
     justifyContent: "center",
     marginTop: 4,
+    minHeight: 44,
   },
   createAccountText: {
-    fontSize: 13,
-    color: "#F2F2F7",
+    fontSize: 14,
+    color: p.textSecondary,
   },
   createAccountLink: {
-    color: "#E91E63",
-    fontWeight: "800",
+    color: p.accent,
+    fontWeight: "700",
   },
   securityFooterText: {
-    fontSize: 11,
-    color: "#F2F2F7",
+    fontSize: 11.5,
+    color: p.textTertiary,
     textAlign: "center",
     marginTop: 24,
     marginBottom: 12,
   },
-});
+  });

@@ -5,9 +5,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { NavigationContainer, DefaultTheme, DarkTheme } from "@react-navigation/native";
 import { BottomTabBar, createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentType } from "react";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SplashScreen } from "../screens/auth/SplashScreen";
@@ -17,9 +17,8 @@ import { InvitationSignUpScreen } from "../screens/auth/InvitationSignUpScreen";
 import { AccountRecoveryScreen } from "../screens/auth/AccountRecoveryScreen";
 import { RoleDashboardScreen } from "../screens/saas/RoleDashboardScreen";
 import { RatingsFeedbackScreen } from "../screens/saas/RatingsFeedbackScreen";
-import { ManageGymsScreen } from "../screens/saas/ManageGymsScreen";
-import { CreateGymAdminScreen } from "../screens/saas/CreateGymAdminScreen";
 import { InvitationManagementScreen } from "../screens/saas/InvitationManagementScreen";
+import { GymInquiriesScreen } from "../screens/saas/GymInquiriesScreen";
 import { MemberListScreen } from "../screens/saas/MemberListScreen";
 import { ExistingMemberClaimsScreen } from "../screens/saas/ExistingMemberClaimsScreen";
 import { MemberFormScreen } from "../screens/saas/MemberFormScreen";
@@ -33,7 +32,7 @@ import { WorkoutPlansScreen } from "../screens/saas/WorkoutPlansScreen";
 import { DietPlansScreen } from "../screens/saas/DietPlansScreen";
 import { ReportsScreen } from "../screens/saas/ReportsScreen";
 import { NotificationsScreen } from "../screens/saas/NotificationsScreen";
-import { GymOwnerSettingsScreen, SettingsScreen } from "../screens/saas/SettingsScreen";
+import { GymOwnerSettingsScreen } from "../screens/saas/SettingsScreen";
 import { ProfileScreen } from "../screens/saas/ProfileScreen";
 import { OperationsHubScreen } from "../screens/saas/OperationsHubScreen";
 import { AIWorkoutGeneratorScreen } from "../screens/AIWorkoutGeneratorScreen";
@@ -41,9 +40,11 @@ import { WorkoutPlanScreen } from "../screens/WorkoutPlanScreen";
 import { ExerciseDetailScreen } from "../screens/ExerciseDetailScreen";
 import { FeaturePlaceholderScreen } from "../screens/saas/FeaturePlaceholderScreen";
 import { AccessDeniedScreen } from "../screens/saas/AccessDeniedScreen";
+import { OwnerPlanActivationScreen } from "../screens/saas/OwnerPlanActivationScreen";
 import { MemberDashboardScreen } from "../screens/member/MemberDashboardScreen";
 import { MemberProfileScreen } from "../screens/member/MemberProfileScreen";
 import { MemberMembershipScreen } from "../screens/member/MemberMembershipScreen";
+import { MemberPlanActivationScreen } from "../screens/member/MemberPlanActivationScreen";
 
 import { MemberAttendanceScreen } from "../screens/member/MemberAttendanceScreen";
 import { MemberWorkoutScreen } from "../screens/member/MemberWorkoutScreen";
@@ -60,7 +61,9 @@ import { MemberRewardsScreen } from "../screens/member/MemberRewardsScreen";
 import { MemberSupportScreen } from "../screens/member/MemberSupportScreen";
 import { MemberSettingsScreen } from "../screens/member/MemberSettingsScreen";
 import { MemberDesktopLayout } from "../components/member/MemberDesktopLayout";
-import { PulseDashboardLayout, type PulseNavItem } from "../components/dashboard/PulseDashboardLayout";
+import { PulseDashboardLayout } from "../components/dashboard/PulseDashboardLayout";
+import { usePlanAccessGuard } from "../hooks/usePlanAccessGuard";
+import { isSessionExpired, isTokenExpired } from "../services/authSessionStorage";
 import { useAuthStore } from "../store/useAuthStore";
 import { useAppTheme } from "../theme/AppThemeProvider";
 import { getFloatingTabBarMetrics, radius, shadows } from "../theme/theme";
@@ -81,23 +84,17 @@ const memberTabNames: Array<keyof MemberTabParamList> = [
   "MemberProfileHome"
 ];
 
-function getTabIcon(routeName: keyof MainTabParamList, focused: boolean, isSuperAdmin: boolean, isMember: boolean): TabIconName {
+function getTabIcon(routeName: keyof MainTabParamList, focused: boolean, isMember: boolean): TabIconName {
   if (routeName === "Dashboard") {
     return focused ? "speedometer" : "speedometer-outline";
   }
   if (routeName === "Directory") {
-    if (isSuperAdmin) {
-      return focused ? "business" : "business-outline";
-    }
     if (isMember) {
       return focused ? "id-card" : "id-card-outline";
     }
     return focused ? "people" : "people-outline";
   }
   if (routeName === "Workflows") {
-    if (isSuperAdmin) {
-      return focused ? "person-add" : "person-add-outline";
-    }
     if (isMember) {
       return focused ? "notifications" : "notifications-outline";
     }
@@ -116,18 +113,16 @@ export function useMainTabsPresentation() {
   const styles = useMemo(() => createStyles(colors, width, insets.bottom), [colors, insets.bottom, width]);
   const user = useAuthStore((state) => state.user);
   const hasPermission = useAuthStore((state) => state.hasPermission);
-  const isSuperAdmin = user?.role === "super_admin";
-  const isPlatformAdmin = isSuperAdmin;
-  const isSubAdmin = user?.role === "sub_admin";
   const isGymOwner = user?.role === "gym_owner";
   const isReceptionist = user?.role === "receptionist";
   const isTrainer = user?.role === "trainer";
   const isMember = user?.role === "member";
-  const usesDesktopSidebar = (isGymOwner || isSubAdmin || isReceptionist || isPlatformAdmin || isTrainer) && width >= 1100;
+  const usesDesktopSidebar = (isGymOwner || isReceptionist || isTrainer) && width >= 1100;
   const canManageMembers = isGymOwner || hasPermission("manage_members");
-  const canViewReports = isSuperAdmin || isGymOwner || hasPermission("manage_reports");
+  const canManagePayments = isGymOwner || hasPermission("manage_payments");
+  const canViewReports = isGymOwner || hasPermission("manage_reports");
 
-  return { kind: "view1" as const, props: { Tabs, colors, styles, usesDesktopSidebar, getTabIcon, isPlatformAdmin, isMember, user, SuperAdminManageGymsScreen, canManageMembers, OwnerMembersScreen, SuperAdminCreateGymAdminScreen, canViewReports, OwnerReportsScreen, OwnerProfileScreen } };
+  return { kind: "view1" as const, props: { Tabs, colors, styles, usesDesktopSidebar, getTabIcon, isMember, isTrainer, user, canManageMembers, canManagePayments, OwnerMembersScreen, OwnerWorkoutPlansScreen, RoleDietPlansScreen, canViewReports, OwnerReportsScreen, OwnerProfileScreen } };
 }
 
 function MainTabs(...args: Parameters<typeof useMainTabsPresentation>): React.JSX.Element {
@@ -210,38 +205,15 @@ const MemberRewardsLayoutScreen = withMemberDesktopLayout(MemberRewardsScreen);
 const MemberSupportLayoutScreen = withMemberDesktopLayout(MemberSupportScreen);
 const MemberSettingsLayoutScreen = withMemberDesktopLayout(MemberSettingsScreen);
 
-const superAdminPanelNav: PulseNavItem[] = [
-  { label: "Overview", icon: "home-outline", route: "AppTabs", params: { screen: "Dashboard" } },
-  { label: "Gyms", icon: "business-outline", route: "ManageGyms" },
-  { label: "Invitations", icon: "ticket-outline", route: "Invitations" },
-  { label: "Members", icon: "people-outline", route: "MemberList" },
-  { label: "Staff", icon: "person-outline", route: "Staff" },
-  { label: "Membership plans", icon: "pricetag-outline", route: "MembershipPlans" },
-  { label: "Payments", icon: "card-outline", route: "Payments" },
-  { label: "Reports", icon: "bar-chart-outline", route: "Reports" },
-  { label: "Settings", icon: "settings-outline", route: "Settings" },
-  { label: "Profile", icon: "person-circle-outline", route: "Profile" }
-];
-
 function withOwnerPanelLayout(Component: ComponentType<any>, activeLabel: string) {
   return function OwnerPanelScreen(props: any) {
     const role = useAuthStore((state) => state.user?.role);
-    if (role === "super_admin") {
-      return (
-        <PulseDashboardLayout
-          activeLabel={activeLabel}
-          roleLabel="Super Admin"
-          navItems={superAdminPanelNav}
-        >
-          <Component {...props} />
-        </PulseDashboardLayout>
-      );
-    }
     if (role === "trainer") {
-      return <PulseDashboardLayout activeLabel={activeLabel} roleLabel="Trainer" hideDefaultHeader={activeLabel === "Members" || activeLabel === "Trainers" || activeLabel === "Staff" || activeLabel === "Profile" || activeLabel === "Account" || activeLabel === "Workouts"}><Component {...props} /></PulseDashboardLayout>;
+      const trainerActiveLabel = activeLabel === "Members" ? "Clients" : activeLabel;
+      return <PulseDashboardLayout activeLabel={trainerActiveLabel} roleLabel="Trainer" hideDefaultHeader={trainerActiveLabel === "Clients" || trainerActiveLabel === "Trainers" || trainerActiveLabel === "Staff" || trainerActiveLabel === "Profile" || trainerActiveLabel === "Account" || trainerActiveLabel === "Workouts" || trainerActiveLabel === "Diets" || trainerActiveLabel === "Attendance"}><Component {...props} /></PulseDashboardLayout>;
     }
-    if (role !== "gym_owner" && role !== "sub_admin" && role !== "receptionist") return <Component {...props} />;
-    const ownerActiveLabel = activeLabel === "Staff" ? "Receptionists" : activeLabel === "Diets" ? "Nutrition" : activeLabel;
+    if (role !== "gym_owner" && role !== "receptionist") return <Component {...props} />;
+    const ownerActiveLabel = activeLabel === "Receptionists" ? "Staff" : activeLabel === "Diets" ? "Nutrition" : activeLabel;
     return <PulseDashboardLayout activeLabel={ownerActiveLabel} roleLabel={role === "receptionist" ? "Reception" : "Gym Owner"} hideDefaultHeader={ownerActiveLabel === "Members" || ownerActiveLabel === "Trainers" || ownerActiveLabel === "Staff" || ownerActiveLabel === "Receptionists" || ownerActiveLabel === "Invitations" || ownerActiveLabel === "Profile" || ownerActiveLabel === "Account" || ownerActiveLabel === "Settings" || ownerActiveLabel === "Attendance" || ownerActiveLabel === "Pass" || ownerActiveLabel === "Workflows" || ownerActiveLabel === "Workouts" || ownerActiveLabel === "Ratings & Feedback" || ownerActiveLabel === "Reports"}><Component {...props} /></PulseDashboardLayout>;
   };
 }
@@ -255,20 +227,18 @@ const OwnerPaymentsScreen = withOwnerPanelLayout(PaymentScreen, "Payments");
 const OwnerReportsScreen = withOwnerPanelLayout(ReportsScreen, "Reports");
 const OwnerRatingsFeedbackScreen = withOwnerPanelLayout(RatingsFeedbackScreen, "Ratings & Feedback");
 const RoleInvitationsScreen = withOwnerPanelLayout(InvitationManagementScreen, "Invitations");
-const SuperAdminSettingsScreen = withOwnerPanelLayout(SettingsScreen, "Settings");
-const SuperAdminManageGymsScreen = withOwnerPanelLayout(ManageGymsScreen, "Gyms");
-const SuperAdminCreateGymAdminScreen = withOwnerPanelLayout(CreateGymAdminScreen, "Invitations");
+const OwnerInquiriesScreen = withOwnerPanelLayout(GymInquiriesScreen, "Inquiries");
 export function useOwnerSettingsScreenPresentation(props: any) {
   const role = useAuthStore((state) => state.user?.role);
   if (role === "trainer") return { kind: "view1" as const, props: {  } };
-  return { kind: "view2" as const, props: { role, props, SuperAdminSettingsScreen } };
+  return { kind: "view2" as const, props: { role, props } };
 }
 
 function OwnerSettingsScreen(...args: Parameters<typeof useOwnerSettingsScreenPresentation>): React.JSX.Element {
   return <OwnerSettingsScreenView model={useOwnerSettingsScreenPresentation(...args)} />;
 }
 const OwnerProfileScreen = withOwnerPanelLayout(ProfileScreen, "Account");
-const OwnerMemberClaimsScreen = withOwnerPanelLayout(ExistingMemberClaimsScreen, "Claims");
+const OwnerMemberClaimsScreen = withOwnerPanelLayout(ExistingMemberClaimsScreen, "Invitations");
 const OwnerMemberFormScreen = withOwnerPanelLayout(MemberFormScreen, "Members");
 const OwnerMemberProfileScreen = withOwnerPanelLayout(AdminMemberProfileScreen, "Members");
 const OwnerFeatureModuleScreen = withOwnerPanelLayout(FeaturePlaceholderScreen, "");
@@ -296,17 +266,67 @@ export function useRootNavigatorPresentation() {
   const { colorScheme, colors } = useAppTheme();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const user = useAuthStore((state) => state.user);
+  const tokens = useAuthStore((state) => state.tokens);
   const isHydrating = useAuthStore((state) => state.isHydrating);
   const hasHydrated = useAuthStore((state) => state.hasHydrated);
+  const sessionNotice = useAuthStore((state) => state.sessionNotice);
   const hydrateSession = useAuthStore((state) => state.hydrateSession);
+  const revalidateSession = useAuthStore((state) => state.revalidateSession);
+  const expireSession = useAuthStore((state) => state.expireSession);
+  const didRevalidateRef = useRef(false);
   const navigationState = !hasHydrated || isHydrating ? "loading" : isAuthenticated ? "app" : "auth";
   const isMember = user?.role === "member";
+  const planAccess = usePlanAccessGuard();
 
   useEffect(() => {
     if (!hasHydrated) {
       void hydrateSession();
+      return;
     }
-  }, [hasHydrated, hydrateSession]);
+    if (isAuthenticated && !didRevalidateRef.current) {
+      didRevalidateRef.current = true;
+      void revalidateSession();
+    }
+    if (!isAuthenticated) {
+      didRevalidateRef.current = false;
+    }
+  }, [hasHydrated, hydrateSession, isAuthenticated, revalidateSession]);
+
+  // Proactively enforce session expiration while the app is open or when a tab regains focus.
+  useEffect(() => {
+    if (!isAuthenticated || !tokens) return;
+
+    const checkSessionValidity = () => {
+      if (isSessionExpired({ tokens })) {
+        expireSession();
+        return;
+      }
+      if (isTokenExpired(tokens.access_token)) {
+        void revalidateSession();
+      }
+    };
+
+    const intervalId = setInterval(checkSessionValidity, 60_000);
+
+    if (Platform.OS !== "web" || typeof globalThis.addEventListener !== "function") {
+      return () => clearInterval(intervalId);
+    }
+
+    const doc = (globalThis as { document?: { visibilityState?: string; addEventListener?: (t: string, cb: () => void) => void; removeEventListener?: (t: string, cb: () => void) => void } }).document;
+    const onVisible = () => {
+      if (!doc || doc.visibilityState === "visible") {
+        checkSessionValidity();
+      }
+    };
+
+    globalThis.addEventListener("focus", onVisible);
+    doc?.addEventListener?.("visibilitychange", onVisible);
+    return () => {
+      clearInterval(intervalId);
+      globalThis.removeEventListener?.("focus", onVisible);
+      doc?.removeEventListener?.("visibilitychange", onVisible);
+    };
+  }, [expireSession, isAuthenticated, revalidateSession, tokens]);
 
   const navTheme = {
     ...(colorScheme === "dark" ? DarkTheme : DefaultTheme),
@@ -321,7 +341,7 @@ export function useRootNavigatorPresentation() {
     }
   };
 
-  return { kind: "view1" as const, props: { navTheme, Stack, navigationState, user, isMember, MemberAppTabsScreen, MemberMembershipLayoutScreen, MemberWorkoutLayoutScreen, MemberWorkoutDetailLayoutScreen, MemberExerciseDetailLayoutScreen, MemberWorkoutSessionLayoutScreen, MemberMealPlanLayoutScreen, MemberTrainerLayoutScreen, MemberClassesLayoutScreen, MemberNotificationsLayoutScreen, MemberGoalsLayoutScreen, MemberRewardsLayoutScreen, MemberSupportLayoutScreen, MemberSettingsLayoutScreen, MainTabs, SuperAdminManageGymsScreen, SuperAdminCreateGymAdminScreen, RoleInvitationsScreen, OwnerStaffScreen, OwnerMembersScreen, OwnerMemberClaimsScreen, OwnerMemberFormScreen, OwnerMemberProfileScreen, OwnerAttendanceScreen, OwnerPaymentsScreen, OwnerTrainersScreen, OwnerWorkoutPlansScreen, RoleDietPlansScreen, OwnerReportsScreen, OwnerRatingsFeedbackScreen, RoleNotificationsScreen, OwnerSettingsScreen, OwnerProfileScreen, RoleAIWorkoutGeneratorScreen, RoleWorkoutPlanScreen, RoleExerciseDetailScreen, RoleFeaturePlaceholderScreen } };
+  return { kind: "view1" as const, props: { navTheme, Stack, navigationState, sessionNotice, user, isMember, planAccess, MemberPlanActivationScreen, OwnerPlanActivationScreen, MemberAppTabsScreen, MemberMembershipLayoutScreen, MemberWorkoutLayoutScreen, MemberWorkoutDetailLayoutScreen, MemberExerciseDetailLayoutScreen, MemberWorkoutSessionLayoutScreen, MemberMealPlanLayoutScreen, MemberTrainerLayoutScreen, MemberClassesLayoutScreen, MemberNotificationsLayoutScreen, MemberGoalsLayoutScreen, MemberRewardsLayoutScreen, MemberSupportLayoutScreen, MemberSettingsLayoutScreen, MainTabs, RoleInvitationsScreen, OwnerInquiriesScreen, OwnerStaffScreen, OwnerMembersScreen, OwnerMemberClaimsScreen, OwnerMemberFormScreen, OwnerMemberProfileScreen, OwnerAttendanceScreen, OwnerPaymentsScreen, OwnerTrainersScreen, OwnerWorkoutPlansScreen, RoleDietPlansScreen, OwnerReportsScreen, OwnerRatingsFeedbackScreen, RoleNotificationsScreen, OwnerSettingsScreen, OwnerProfileScreen, RoleAIWorkoutGeneratorScreen, RoleWorkoutPlanScreen, RoleExerciseDetailScreen, RoleFeaturePlaceholderScreen } };
 }
 
 export function RootNavigator(...args: Parameters<typeof useRootNavigatorPresentation>): React.JSX.Element {

@@ -8,7 +8,7 @@ import { QuickAction } from "../../components/QuickAction";
 import { Screen } from "../../components/Screen";
 import { StatusBadge } from "../../components/StatusBadge";
 import { SurfacePanel } from "../../components/SurfacePanel";
-import { GymManagementPanel, MyGymPanel } from "../../features/operations/GymPanels";
+import { MyGymPanel } from "../../features/operations/GymPanels";
 import { ResourceCrudPanel } from "../../features/operations/ResourceCrudPanel";
 import {
   attendanceConfig,
@@ -18,7 +18,6 @@ import {
   trainerConfig,
   workoutPlanConfig
 } from "../../features/operations/resourceConfigs";
-import { CreateGymAdminPanel } from "../../features/rbac/CreateGymAdminPanel";
 import { MemberManagementPanel } from "../../features/rbac/MemberManagementPanel";
 import { reportsApi } from "../../services/api/reports";
 import { useAuthStore } from "../../store/useAuthStore";
@@ -47,7 +46,6 @@ const operationalPermissions: PermissionCode[] = [
 export function OperationsDashboardScreen() {
   const user = useAuthStore((state) => state.user);
   const hasPermission = useAuthStore((state) => state.hasPermission);
-  const isSuperAdmin = user?.role === "super_admin";
   const isGymAdmin = user?.role === "gym_owner";
   const availableModules = operationalPermissions.filter((permission) => hasPermission(permission));
   const { data, isLoading, error } = useQuery({
@@ -101,8 +99,6 @@ export function OperationsDashboardScreen() {
         </View>
       </SurfacePanel>
 
-      {isSuperAdmin ? <CreateGymAdminPanel /> : null}
-      <GymManagementPanel />
       {isGymAdmin ? <MyGymPanel /> : null}
       {isGymAdmin ? <MemberManagementPanel /> : null}
       <ResourceCrudPanel config={trainerConfig} />

@@ -383,11 +383,34 @@ export const workoutPlanConfig: ResourceCrudConfig<
   deleteSuccessFallback: "Workout plan was deactivated.",
   getTitle: (record) => record.title,
   getMeta: (record) => `${record.goal} - ${record.level}`,
-  getDetails: (record) => [
-    `Member: ${relatedDisplayName(record.member_name, "Not assigned")}`,
-    `Trainer: ${relatedDisplayName(record.trainer_name, "Not assigned")}`,
-    `Gym: ${relatedDisplayName(record.gym_name, "Current gym")}`,
-  ],
+  getDetails: (record) => {
+    const dayLabels = Array.isArray(record.sessions)
+      ? record.sessions
+          .map((s) => (s && typeof s === "object" ? String((s as Record<string, unknown>).day ?? "").trim() : ""))
+          .filter(Boolean)
+      : [];
+    const dateLabels = Array.isArray(record.sessions)
+      ? record.sessions.flatMap((s) => {
+          if (!s || typeof s !== "object") return [];
+          const rec = s as Record<string, unknown>;
+          if (Array.isArray(rec.dates)) return rec.dates.map((d) => String(d ?? "").trim()).filter(Boolean);
+          if (typeof rec.date === "string" && rec.date.trim()) return [rec.date.trim()];
+          return [];
+        })
+      : [];
+    const rangeLabel =
+      record.starts_at || record.ends_at
+        ? `${record.starts_at ?? "Start"} → ${record.ends_at ?? "Ongoing"}`
+        : null;
+    return [
+      `Member: ${relatedDisplayName(record.member_name, "Not assigned")}`,
+      `Trainer: ${relatedDisplayName(record.trainer_name, "Not assigned")}`,
+      ...(dateLabels.length > 0 ? [`Dates: ${dateLabels.join(", ")}`] : []),
+      ...(dayLabels.length > 0 ? [`Days: ${dayLabels.join(", ")}`] : []),
+      ...(rangeLabel ? [`Range: ${rangeLabel}`] : []),
+      `Gym: ${relatedDisplayName(record.gym_name, "Current gym")}`,
+    ];
+  },
   getStatus: (record) => ({
     label: record.is_active ? "active" : "inactive",
     tone: record.is_active ? "success" : "warning",

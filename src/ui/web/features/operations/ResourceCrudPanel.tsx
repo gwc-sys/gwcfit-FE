@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Controller } from "react-hook-form";
-import { FlatList, Image, ImageBackground, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
+import { FlatList, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { EmptyState } from "../../components/EmptyState";
 import { DatePickerField } from "../../../../components/DatePickerField";
 import { FoodNutritionMealPicker } from "../../../../components/FoodNutritionMealPicker";
@@ -440,7 +440,7 @@ export function ResourceCrudPanelView<TRead extends { id: string }, TCreate, TUp
               {getApiErrorMessage(updateMutation.error)}
             </Text>
           ) : null}
-          <View style={[styles.actionRow, diet && { flexDirection: "row", gap: 12, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 20 }]}>
+          <View style={[styles.actionRow, diet && { flexDirection: "row", flexWrap: "wrap", gap: 12, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 20 }]}>
             <PrimaryButton
               disabled={isMutating}
               loading={createMutation.isPending || updateMutation.isPending}
@@ -449,6 +449,17 @@ export function ResourceCrudPanelView<TRead extends { id: string }, TCreate, TUp
               style={[styles.actionButton, diet && { minHeight: 54, borderRadius: 12, paddingHorizontal: 20, boxShadow: "none" }]}
               labelStyle={diet ? { fontSize: 17 } : undefined}
             />
+            {editingRecord ? (
+              <PrimaryButton
+                disabled={isMutating}
+                loading={deleteMutation.isPending}
+                onPress={() => confirmDelete(editingRecord)}
+                title={config.deleteLabel}
+                variant="danger"
+                style={[styles.actionButton, diet && { minHeight: 54, borderRadius: 12, paddingHorizontal: 20, boxShadow: "none" }]}
+                labelStyle={diet ? { fontSize: 17 } : undefined}
+              />
+            ) : null}
             <PrimaryButton
               disabled={isMutating}
               onPress={closeForm}
@@ -773,18 +784,18 @@ export function ResourceCrudPanelView<TRead extends { id: string }, TCreate, TUp
                 accessibilityRole="button"
                 disabled={page === 0 || listQuery.isFetching}
                 onPress={() => setPage((value) => Math.max(0, value - 1))}
-                style={{ paddingHorizontal: 14, paddingVertical: 6, borderRadius: 9999, backgroundColor: "#1C1C1E", borderWidth: 1, borderColor: "rgba(255, 255, 255, 0.08)", opacity: page === 0 || listQuery.isFetching ? 0.5 : 1 }}
+                style={{ paddingHorizontal: 14, paddingVertical: 6, borderRadius: 9999, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, opacity: page === 0 || listQuery.isFetching ? 0.5 : 1 }}
               >
-                <Text style={{ color: "#F2F2F7", fontSize: 12.5, fontWeight: "600" }}>Previous</Text>
+                <Text style={{ color: colors.ink, fontSize: 12.5, fontWeight: "600" }}>Previous</Text>
               </Pressable>
-              <Text style={{ color: "#FFFFFF", fontSize: 13, fontWeight: "600" }}>Page {page + 1}</Text>
+              <Text style={{ color: colors.ink, fontSize: 13, fontWeight: "600" }}>Page {page + 1}</Text>
               <Pressable
                 accessibilityRole="button"
                 disabled={records.length < 50 || listQuery.isFetching}
                 onPress={() => setPage((value) => value + 1)}
-                style={{ paddingHorizontal: 14, paddingVertical: 6, borderRadius: 9999, backgroundColor: "#1C1C1E", borderWidth: 1, borderColor: "rgba(255, 255, 255, 0.08)", opacity: records.length < 50 || listQuery.isFetching ? 0.5 : 1 }}
+                style={{ paddingHorizontal: 14, paddingVertical: 6, borderRadius: 9999, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, opacity: records.length < 50 || listQuery.isFetching ? 0.5 : 1 }}
               >
-                <Text style={{ color: "#F2F2F7", fontSize: 12.5, fontWeight: "600" }}>Next</Text>
+                <Text style={{ color: colors.ink, fontSize: 12.5, fontWeight: "600" }}>Next</Text>
               </Pressable>
             </View>
           ) : (!workout || page > 0 || records.length >= 50) ? (
@@ -827,9 +838,7 @@ export function GenderWorkoutSessionPickerView({ model }: { model: ReturnType<ty
       >
         Male & female workout library
       </Text>
-      <ImageBackground
-        imageStyle={{ borderRadius: radius.md, opacity: 0.28 }}
-        source={require("../../../../../assets/images/workout-plan-library.png")}
+      <View
         style={{
           minHeight: 118,
           borderRadius: radius.md,
@@ -839,6 +848,11 @@ export function GenderWorkoutSessionPickerView({ model }: { model: ReturnType<ty
           backgroundColor: colors.surface,
         }}
       >
+        <Image
+          source={require("../../../../../assets/images/workout-plan-library.png")}
+          resizeMode="cover"
+          style={[StyleSheet.absoluteFill, { borderRadius: radius.md, opacity: 0.28 }]}
+        />
         <Text style={{ ...typography.h3, color: colors.ink }}>
           Build a structured plan
         </Text>
@@ -846,7 +860,7 @@ export function GenderWorkoutSessionPickerView({ model }: { model: ReturnType<ty
           All {genderExerciseCounts.Male + genderExerciseCounts.Female} GIF
           workouts are grouped from their image names.
         </Text>
-      </ImageBackground>
+      </View>
 
       <View style={{ flexDirection: "row", gap: spacing.sm }}>
         {(["Male", "Female"] as WorkoutGender[]).map((item) => (

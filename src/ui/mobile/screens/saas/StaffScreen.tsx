@@ -30,14 +30,13 @@ export function StaffScreenView({ model }: { model: ReturnType<typeof useStaffSc
       return (<AccessDeniedScreen />);
     }
     case "view2": {
-      const { styles, compact, usersQuery, countsQuery, isSuperAdmin, colors, beginCreate, CountCard, users, counts, platformRoleOptions, roleOptions, roleFilter, setRoleFilter, setSearch, search, showForm, editingUser, formErrors, setFormValues, formValues, user, createRoleOptions, gymsQuery, createUser, updateUser, isMutating, submitForm, closeForm, selectedUser, setSelectedUser, Detail, beginEdit, notice, deactivateUser, UserRow, confirmDeactivate, setShowForm , developerCount, gymOwnerCount } = model.props;
+      const { styles, compact, usersQuery, countsQuery, colors, beginCreate, CountCard, users, counts, roleOptions, roleFilter, setRoleFilter, setSearch, search, showForm, editingUser, formErrors, setFormValues, formValues, createRoleOptions, createUser, updateUser, isMutating, submitForm, closeForm, selectedUser, setSelectedUser, Detail, beginEdit, notice, deactivateUser, UserRow, confirmDeactivate, setShowForm } = model.props;
       const { isSmallPhone, isLargeFont } = useResponsiveLayout();
       const s = createReferenceStaffStyles(colors);
       const navigation = useNavigation<any>();
       const trainerCount = counts.trainer ?? users.filter((u) => u.role === "trainer").length;
       const receptionistCount = counts.receptionist ?? users.filter((u) => u.role === "receptionist").length;
-      const subAdminCount = counts.sub_admin ?? users.filter((u) => u.role === "sub_admin").length;
-      const allCount = (counts.trainer || 0) + (counts.receptionist || 0) + (counts.sub_admin || 0) || users.length;
+      const allCount = (counts.trainer || 0) + (counts.receptionist || 0) || users.length;
 
       const staffToRender: ManagedUser[] = users;
 
@@ -114,17 +113,6 @@ export function StaffScreenView({ model }: { model: ReturnType<typeof useStaffSc
                   Reception ({receptionistCount})
                 </Text>
               </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Admins (${subAdminCount})`}
-                onPress={() => setRoleFilter("sub_admin")}
-                style={[s.filterTab, roleFilter === "sub_admin" && s.filterTabActive, { minWidth: 84, paddingHorizontal: 12 }]}
-              >
-                <Text style={[s.filterTabText, roleFilter === "sub_admin" && s.filterTabTextActive]}>
-                  Admins ({subAdminCount})
-                </Text>
-              </Pressable>
             </ScrollView>
           </View>
 
@@ -199,9 +187,8 @@ export function StaffScreenView({ model }: { model: ReturnType<typeof useStaffSc
 
             <View style={styles.fieldGroup}>
               <Text style={styles.fieldLabel}>Role</Text>
-              {editingUser && (editingUser.role as string) === "super_admin" ? <View style={styles.readOnlyRole}><Ionicons name="code-slash-outline" size={18} color={colors.primary} /><Text style={styles.optionText}>Application Developer (role cannot be changed)</Text></View> : null}
               <View style={styles.optionGrid}>
-                {(editingUser && (editingUser.role as string) === "super_admin" ? [] : user?.role === "super_admin" ? [...createRoleOptions, { value: "gym_owner" as const, label: "Gym Owners", icon: "business-outline" as const }] : createRoleOptions).map((option) => {
+                {createRoleOptions.map((option) => {
                   const selected = formValues.role === option.value;
                   return (
                     <Pressable
@@ -241,8 +228,6 @@ export function StaffScreenView({ model }: { model: ReturnType<typeof useStaffSc
               </View>
             </View>
 
-            {user?.role === "super_admin" ? <View style={styles.fieldGroup}><Text style={styles.fieldLabel}>Gym assignment</Text><View style={styles.optionGrid}>{(gymsQuery.data ?? []).map((gym) => { const selected = formValues.gym_id === gym.id; return <Pressable key={gym.id} accessibilityRole="button" onPress={() => setFormValues((current) => ({ ...current, gym_id: gym.id }))} style={({ pressed }) => [styles.optionButton, selected && styles.optionButtonSelected, pressed && styles.pressed]}><Ionicons name="business-outline" size={18} color={selected ? colors.white : colors.muted} /><Text style={[styles.optionText, selected && styles.optionTextSelected]}>{gym.name}</Text></Pressable>; })}</View>{formErrors.gym_id ? <Text style={styles.error}>{formErrors.gym_id}</Text> : null}</View> : null}
-
             {createUser.error ? <Text style={styles.error}>{getApiErrorMessage(createUser.error)}</Text> : null}
             {updateUser.error ? <Text style={styles.error}>{getApiErrorMessage(updateUser.error)}</Text> : null}
             <View style={styles.actionRow}>
@@ -270,7 +255,7 @@ export function StaffScreenView({ model }: { model: ReturnType<typeof useStaffSc
             <Detail label="Created" value={formatDate(selectedUser.created_at)} />
             <Detail label="User ID" value={selectedUser.id} />
           </View>
-          {(selectedUser.role as string) !== "super_admin" ? <PrimaryButton title="Edit all user information" icon="create-outline" onPress={() => beginEdit(selectedUser)} /> : <Text style={styles.protectedNotice}>This Application Developer account is protected and cannot be edited from the UI.</Text>}
+          <PrimaryButton title="Edit all user information" icon="create-outline" onPress={() => beginEdit(selectedUser)} />
         </SurfacePanel>
       ) : null}
 
@@ -356,29 +341,22 @@ export function UserRowView({ model }: { model: ReturnType<typeof useUserRowPres
       const { styles, user, onView, colors, canEdit, isBusy, onEdit, onDeactivate } = model.props;
       const s = createReferenceStaffStyles(colors);
       const userInitials = initials(user.name);
-      const isSubAdmin = user.role === "sub_admin";
       const isReception = user.role === "receptionist";
       const isTrainer = user.role === "trainer";
 
-      const roleBadgeStyle = isSubAdmin
-        ? s.roleBadgeSubAdmin
-        : isReception
+      const roleBadgeStyle = isReception
         ? s.roleBadgeReception
         : isTrainer
         ? s.roleBadgeTrainer
         : s.roleBadgeDefault;
 
-      const roleTextStyle = isSubAdmin
-        ? s.roleTextSubAdmin
-        : isReception
+      const roleTextStyle = isReception
         ? s.roleTextReception
         : isTrainer
         ? s.roleTextTrainer
         : s.roleTextDefault;
 
-      const roleLabel = isSubAdmin
-        ? "Sub Admin"
-        : isReception
+      const roleLabel = isReception
         ? "Reception"
         : isTrainer
         ? "Trainer"

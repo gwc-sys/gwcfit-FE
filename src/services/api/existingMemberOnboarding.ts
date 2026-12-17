@@ -110,7 +110,12 @@ export const existingMemberOnboardingApi = {
   },
 
   bulkCreateInvites: async (payload: {
-    invites: Array<{ phone: string; invited_name?: string; existing_member_id?: string }>;
+    invites: Array<{
+      phone: string;
+      invited_name?: string;
+      existing_member_id?: string;
+      expires_in_hours?: number;
+    }>;
     expires_in_hours?: number;
   }): Promise<ExistingMemberInviteResponse[]> => {
     const response = await apiClient.post<ExistingMemberInviteResponse[]>(
@@ -121,6 +126,7 @@ export const existingMemberOnboardingApi = {
   },
 
   scanReceipt: async (payload: {
+    invitation_token: string;
     receipt_url?: string;
     ocr_text?: string;
   }): Promise<ReceiptScanResult> => {

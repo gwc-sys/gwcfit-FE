@@ -23,7 +23,7 @@ import {
 import { NoticeBanner } from "../../components/NoticeBanner";
 import { getApiErrorMessage } from "../../../../services/api/client";
 import { requestLogoutConfirmation } from "../../../../utils/logoutConfirmation";
-import { initials } from "../../../../utils/formatters";
+import { formatRole, initials } from "../../../../utils/formatters";
 import type * as React from "react";
 import type { useOwnerSettingsHubPresentation } from "../../../../screens/saas/SettingsScreen";
 import type { PlatformPlan } from "../../../../types/saas";
@@ -42,10 +42,19 @@ export function OwnerSettingsWebHub({
     errors,
     changePassword,
     submitPasswordChange,
+    resetPasswordForm,
     logout,
     user,
+    isTrainer,
+    isReceptionist,
+    canConfigureGym,
     gymQuery,
     updateGymMutation,
+    profileChangeRequestsQuery,
+    submitGymProfileRequestMutation,
+    approveGymProfileRequestMutation,
+    rejectGymProfileRequestMutation,
+    cancelGymProfileRequestMutation,
     subscriptionQuery,
     securityEventsQuery,
     ticketsQuery,
@@ -143,7 +152,7 @@ export function OwnerSettingsWebHub({
     redSquircleColor: colors.danger,
     violetSquircleBg: ALPHA.accent12,
     violetSquircleColor: colors.primary,
-    graySquircleBg: ALPHA.black08,
+    graySquircleBg: themeIsDark ? ALPHA.neutralSoftDark : ALPHA.black08,
     graySquircleColor: colors.textSecondary,
     orangeSquircleBg: ALPHA.accent12,
     orangeSquircleColor: colors.primary,
@@ -162,6 +171,7 @@ export function OwnerSettingsWebHub({
 
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [isEditingGym, setIsEditingGym] = useState(false);
+  const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
 
   // Step-Up Security Modal state
   const [stepUpVisible, setStepUpVisible] = useState(false);
@@ -197,7 +207,7 @@ export function OwnerSettingsWebHub({
 
   const handleVerifyStepUp = () => {
     if (!stepUpPassword.trim()) {
-      setStepUpError("Please enter your current owner password.");
+      setStepUpError(`Please enter your current ${accountRoleLabel.toLowerCase()} password.`);
       return;
     }
     setStepUpError(null);
@@ -240,9 +250,9 @@ export function OwnerSettingsWebHub({
   };
 
   // My Profile Form State
-  const [profileName, setProfileName] = useState(user?.full_name || "Pulsefit Trial");
-  const [profileEmail, setProfileEmail] = useState(user?.email || "raskar.gwc@gmail.com");
-  const [profilePhone, setProfilePhone] = useState(user?.phone || "9021329710");
+  const [profileName, setProfileName] = useState(user?.full_name || "");
+  const [profileEmail, setProfileEmail] = useState(user?.email || "");
+  const [profilePhone, setProfilePhone] = useState(user?.phone || "");
 
   useEffect(() => {
     if (user?.full_name) setProfileName(user.full_name);
@@ -277,43 +287,46 @@ export function OwnerSettingsWebHub({
   // Gym Profile Form State
   const gymData = gymQuery?.data;
   const gymSettings = (gymData?.settings || {}) as Record<string, any>;
-  const [gymName, setGymName] = useState<string>(gymData?.name || "ZD Fitness");
-  const [gymEmail, setGymEmail] = useState<string>(gymData?.email || "raskar.gwc@gmail.com");
-  const [gymPhone, setGymPhone] = useState<string>(gymData?.phone || "9021329710");
-  const [gymAddress, setGymAddress] = useState<string>(gymData?.address || "2nd Floor, Alandi Road Commercial Complex, Moshi");
-  const [gymLandmark, setGymLandmark] = useState<string>(String(gymSettings.landmark || "Near Moshi Toll Plaza & BRTS Bus Stand"));
-  const [gymCity, setGymCity] = useState<string>(String(gymSettings.city || "Pune"));
-  const [gymState, setGymState] = useState<string>(String(gymSettings.state || "Maharashtra"));
-  const [gymPincode, setGymPincode] = useState<string>(String(gymSettings.pincode || "412105"));
-  const [gymOpensAt, setGymOpensAt] = useState<string>(String(gymSettings.opening_time || "05:30 AM"));
-  const [gymClosesAt, setGymClosesAt] = useState<string>(String(gymSettings.closing_time || "10:30 PM"));
-  const [gymWeeklyOff, setGymWeeklyOff] = useState<string[]>(Array.isArray(gymSettings.weekly_off) ? gymSettings.weekly_off : ["Sunday"]);
-  const [gymWebsite, setGymWebsite] = useState<string>(String(gymSettings.website_url || "https://zdfitness.in"));
-  const [gymInstagram, setGymInstagram] = useState<string>(String(gymSettings.instagram_handle || "@zdfitness_pune"));
+  const [gymName, setGymName] = useState<string>(gymData?.name || "");
+  const [gymEmail, setGymEmail] = useState<string>(gymData?.email || "");
+  const [gymPhone, setGymPhone] = useState<string>(gymData?.phone || "");
+  const [gymAddress, setGymAddress] = useState<string>(gymData?.address || "");
+  const [gymLandmark, setGymLandmark] = useState<string>(String(gymSettings.landmark || ""));
+  const [gymCity, setGymCity] = useState<string>(String(gymSettings.city || ""));
+  const [gymState, setGymState] = useState<string>(String(gymSettings.state || ""));
+  const [gymPincode, setGymPincode] = useState<string>(String(gymSettings.pincode || ""));
+  const [gymOpensAt, setGymOpensAt] = useState<string>(String(gymSettings.opening_time || ""));
+  const [gymClosesAt, setGymClosesAt] = useState<string>(String(gymSettings.closing_time || ""));
+  const [gymWeeklyOff, setGymWeeklyOff] = useState<string[]>(Array.isArray(gymSettings.weekly_off) ? gymSettings.weekly_off : []);
+  const [gymWebsite, setGymWebsite] = useState<string>(String(gymSettings.website_url || ""));
+  const [gymInstagram, setGymInstagram] = useState<string>(String(gymSettings.instagram_handle || ""));
   const [specialClosures, setSpecialClosures] = useState<Array<{ date: string; reason: string }>>(
-    Array.isArray(gymSettings.special_closures) ? gymSettings.special_closures : [{ date: "2026-11-24", reason: "Quarterly Equipment Calibration" }]
+    Array.isArray(gymSettings.special_closures) ? gymSettings.special_closures : []
   );
   const [newClosureDate, setNewClosureDate] = useState<string>("");
   const [newClosureReason, setNewClosureReason] = useState<string>("");
 
+  const syncFormFromGymData = (data: typeof gymData) => {
+    if (!data) return;
+    setGymName(data.name || "");
+    setGymEmail(data.email || "");
+    setGymPhone(data.phone || "");
+    setGymAddress(data.address || "");
+    const s = (data.settings || {}) as Record<string, any>;
+    setGymLandmark(String(s.landmark || ""));
+    setGymCity(String(s.city || ""));
+    setGymState(String(s.state || ""));
+    setGymPincode(String(s.pincode || ""));
+    setGymOpensAt(String(s.opening_time || ""));
+    setGymClosesAt(String(s.closing_time || ""));
+    setGymWeeklyOff(Array.isArray(s.weekly_off) ? s.weekly_off : []);
+    setGymWebsite(String(s.website_url || ""));
+    setGymInstagram(String(s.instagram_handle || ""));
+    setSpecialClosures(Array.isArray(s.special_closures) ? s.special_closures : []);
+  };
+
   useEffect(() => {
-    if (gymData) {
-      if (gymData.name) setGymName(gymData.name);
-      if (gymData.email) setGymEmail(gymData.email);
-      if (gymData.phone) setGymPhone(gymData.phone);
-      if (gymData.address) setGymAddress(gymData.address);
-      const s = (gymData.settings || {}) as Record<string, any>;
-      if (s.landmark) setGymLandmark(String(s.landmark));
-      if (s.city) setGymCity(String(s.city));
-      if (s.state) setGymState(String(s.state));
-      if (s.pincode) setGymPincode(String(s.pincode));
-      if (s.opening_time) setGymOpensAt(String(s.opening_time));
-      if (s.closing_time) setGymClosesAt(String(s.closing_time));
-      if (Array.isArray(s.weekly_off)) setGymWeeklyOff(s.weekly_off);
-      if (s.website_url) setGymWebsite(String(s.website_url));
-      if (s.instagram_handle) setGymInstagram(String(s.instagram_handle));
-      if (Array.isArray(s.special_closures)) setSpecialClosures(s.special_closures);
-    }
+    syncFormFromGymData(gymData);
   }, [gymData]);
 
   const toggleWeeklyOff = (day: string) => {
@@ -336,25 +349,68 @@ export function OwnerSettingsWebHub({
     showBanner("Closure date added. Click 'Save Gym Profile' to persist.", "info");
   };
 
+  const requiresOwnerApproval = Boolean(isReceptionist && !canConfigureGym);
+  const profileChangeRequests = profileChangeRequestsQuery?.data ?? [];
+  const pendingProfileRequests = profileChangeRequests.filter((r) => r.status === "pending");
+  const latestProfileRequest = profileChangeRequests[0] ?? null;
+  const isGymSaving = Boolean(
+    updateGymMutation.isPending || submitGymProfileRequestMutation?.isPending,
+  );
+
+  const formatDiffValue = (val: unknown): string => {
+    if (val == null || val === "") return "Not set";
+    if (Array.isArray(val)) {
+      if (val.length === 0) return "None";
+      return val
+        .map((item) =>
+          item && typeof item === "object" && "date" in item
+            ? `${(item as any).date} (${(item as any).reason || "Closed"})`
+            : String(item),
+        )
+        .join(", ");
+    }
+    return String(val);
+  };
+
   const handleSaveGymProfile = () => {
+    const profilePayload = {
+      name: gymName.trim(),
+      email: gymEmail.trim() || null,
+      phone: gymPhone.trim(),
+      address: gymAddress.trim(),
+      settings: {
+        landmark: gymLandmark.trim(),
+        city: gymCity.trim(),
+        state: gymState.trim(),
+        pincode: gymPincode.trim(),
+        opening_time: gymOpensAt.trim(),
+        closing_time: gymClosesAt.trim(),
+        weekly_off: gymWeeklyOff,
+        website_url: gymWebsite.trim(),
+        instagram_handle: gymInstagram.trim(),
+        special_closures: specialClosures,
+      },
+    };
+
+    if (requiresOwnerApproval) {
+      submitGymProfileRequestMutation.mutate(profilePayload, {
+        onSuccess: () => {
+          setIsEditingGym(false);
+          syncFormFromGymData(gymData);
+          showBanner("Submitted for Gym Owner approval. Changes will go live once approved.", "info");
+        },
+        onError: (err) => showBanner(getApiErrorMessage(err), "error"),
+      });
+      return;
+    }
+
     updateGymMutation.mutate(
       {
-        name: gymName.trim(),
+        ...profilePayload,
         email: gymEmail.trim(),
-        phone: gymPhone.trim(),
-        address: gymAddress.trim(),
         settings: {
           ...gymSettings,
-          landmark: gymLandmark.trim(),
-          city: gymCity.trim(),
-          state: gymState.trim(),
-          pincode: gymPincode.trim(),
-          opening_time: gymOpensAt.trim(),
-          closing_time: gymClosesAt.trim(),
-          weekly_off: gymWeeklyOff,
-          website_url: gymWebsite.trim(),
-          instagram_handle: gymInstagram.trim(),
-          special_closures: specialClosures,
+          ...profilePayload.settings,
         },
       },
       {
@@ -369,12 +425,12 @@ export function OwnerSettingsWebHub({
 
   // Business & Payments Form State
   const checkoutData = checkoutSettingsQuery?.data;
-  const [legalBusinessName, setLegalBusinessName] = useState<string>(String(gymSettings.legal_name || "ZD Fitness & Wellness Pvt. Ltd."));
-  const [gstin, setGstin] = useState<string>(String(gymSettings.gstin || "27AABCZ1234F1Z5"));
-  const [upiId, setUpiId] = useState<string>(checkoutData?.upi_id || "9021329710@upi");
-  const [qrActive, setQrActive] = useState<boolean>(checkoutData?.enabled ?? true);
-  const [receiptPrefix, setReceiptPrefix] = useState<string>(String(gymSettings.receipt_prefix || "ZDF-2026-"));
-  const [receiptFooter, setReceiptFooter] = useState<string>(String(gymSettings.receipt_footer || "Thank you for training with ZD Fitness. Membership fees are non-transferable."));
+  const [legalBusinessName, setLegalBusinessName] = useState<string>(String(gymSettings.legal_name || ""));
+  const [gstin, setGstin] = useState<string>(String(gymSettings.gstin || ""));
+  const [upiId, setUpiId] = useState<string>(checkoutData?.upi_id || "");
+  const [qrActive, setQrActive] = useState<boolean>(checkoutData?.enabled ?? false);
+  const [receiptPrefix, setReceiptPrefix] = useState<string>(String(gymSettings.receipt_prefix || ""));
+  const [receiptFooter, setReceiptFooter] = useState<string>(String(gymSettings.receipt_footer || ""));
 
   useEffect(() => {
     if (checkoutData) {
@@ -390,7 +446,7 @@ export function OwnerSettingsWebHub({
   const handleSaveBusiness = () => {
     saveCheckoutSettingsMutation.mutate(
       {
-        payee_name: String(gymSettings.legal_name || user?.full_name || "ZD fitness"),
+        payee_name: String(gymSettings.legal_name || gymData?.name || user?.full_name || ""),
         upi_id: upiId.trim(),
         qr_image_url: checkoutData?.qr_image_url || "",
         enabled: qrActive,
@@ -496,16 +552,52 @@ export function OwnerSettingsWebHub({
   };
 
   // Derived values
-  const userInitials = initials(user?.full_name || "Pulsefit Trial") || "PT";
+  const accountRoleLabel = isReceptionist ? "Reception" : isTrainer ? "Trainer" : "Owner";
+  const roleDisplay = user?.role ? formatRole(user.role) : "Account";
+  const userInitials = initials(user?.full_name || "Account") || "U";
   const isEmailVerified = Boolean(user?.is_email_verified);
   const isMobileVerified = Boolean(user?.profile?.phone_verified);
   const pendingEmail = user?.profile?.pending_email;
   const pendingPhone = user?.profile?.pending_phone;
-  const rawGymCode = gymData?.code || gymData?.id?.slice(0, 6)?.toUpperCase() || "5EA3EA";
-  const gymCode = rawGymCode.startsWith("PULS-") ? rawGymCode : `PULS-${rawGymCode}`;
+  const rawGymCode = gymData?.code || gymData?.id?.slice(0, 6)?.toUpperCase() || "";
+  const gymCode = rawGymCode ? (rawGymCode.startsWith("PULS-") ? rawGymCode : `PULS-${rawGymCode}`) : "";
   const softwareSub = subscriptionQuery?.data;
   const securityEvents = securityEventsQuery?.data || [];
+  const activeSessions = securityEvents.filter((ev) => ev.status === "success");
   const tickets = ticketsQuery?.data || [];
+
+  const [oldPasswordReady, setOldPasswordReady] = useState(Platform.OS !== "web");
+
+  useEffect(() => {
+    if (currentSection === "security") {
+      resetPasswordForm?.();
+      if (Platform.OS === "web") {
+        setOldPasswordReady(false);
+      }
+    }
+  }, [currentSection, resetPasswordForm]);
+
+  const formatSessionTime = (isoDate?: string | null): string => {
+    if (!isoDate) return "Active recently";
+    const parsed = new Date(isoDate);
+    if (Number.isNaN(parsed.getTime())) return "Active recently";
+    const diffMs = Date.now() - parsed.getTime();
+    const diffMin = Math.floor(diffMs / 60000);
+    if (diffMin < 1) return "Just now";
+    if (diffMin < 60) return `${diffMin} min ago`;
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) return `${diffHr} hr${diffHr === 1 ? "" : "s"} ago`;
+    const diffDays = Math.floor(diffHr / 24);
+    if (diffDays < 7) return `${diffDays} day${diffDays === 1 ? "" : "s"} ago`;
+    return parsed.toLocaleDateString();
+  };
+
+  const getSessionIcon = (deviceOrUa?: string | null): "phone-portrait-outline" | "tablet-portrait-outline" | "laptop-outline" => {
+    const val = (deviceOrUa || "").toLowerCase();
+    if (val.includes("ipad") || val.includes("tablet")) return "tablet-portrait-outline";
+    if (val.includes("iphone") || val.includes("android") || val.includes("mobile")) return "phone-portrait-outline";
+    return "laptop-outline";
+  };
 
   // Notification preference mapping
   const notifPrefs = notificationPrefsQuery?.data || [];
@@ -615,18 +707,18 @@ export function OwnerSettingsWebHub({
                 <View style={styles.profileMeta}>
                   <View style={styles.nameRow}>
                     <Text style={[styles.profileName, { color: t.textPrimary }]} numberOfLines={1}>
-                      {user?.full_name || "PulseFit Trial"}
+                      {user?.full_name || "Account"}
                     </Text>
                     <View style={[styles.ownerBadge, { backgroundColor: t.ownerBadgeBg }]}>
-                      <Text style={[styles.ownerBadgeText, { color: t.ownerBadgeText }]}>Gym Owner</Text>
+                      <Text style={[styles.ownerBadgeText, { color: t.ownerBadgeText }]}>{roleDisplay}</Text>
                     </View>
                   </View>
 
                   <Text style={[styles.profileSubText, { color: t.textSecondary }]} numberOfLines={1}>
-                    {gymData?.name || "ZD Fitness"} • {gymCode}
+                    {gymData?.name || user?.gym_name || "Your Gym"}{gymCode ? ` • ${gymCode}` : ""}
                   </Text>
                   <Text style={[styles.profileSubText, { color: t.textSecondary }]} numberOfLines={1}>
-                    {user?.email || "raskar.gwc@gmail.com"}
+                    {user?.email || ""}
                   </Text>
                 </View>
               </View>
@@ -709,7 +801,7 @@ export function OwnerSettingsWebHub({
                   <View style={styles.rowContent}>
                     <Text style={[styles.rowTitle, { color: t.textPrimary }]}>My Profile</Text>
                     <Text style={[styles.rowSubtitle, { color: t.textSecondary }]}>
-                      Owner photo, verified login email & mobile
+                      {accountRoleLabel} photo, verified login email & mobile
                     </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={t.chevron} />
@@ -733,15 +825,24 @@ export function OwnerSettingsWebHub({
                   <View style={styles.rowContent}>
                     <Text style={[styles.rowTitle, { color: t.textPrimary }]}>Gym Profile</Text>
                     <Text style={[styles.rowSubtitle, { color: t.textSecondary }]} numberOfLines={1}>
-                      {gymData?.name || "ZD Fitness"} • Address, map pin, hours & holidays
+                      {gymData?.name || user?.gym_name || "Your Gym"} • Address, map pin, hours & holidays
                     </Text>
                   </View>
-                  <View style={[styles.locationBadge, { backgroundColor: t.blueSquircleBg }]}>
-                    <Ionicons name="location-sharp" size={12} color={t.blueSquircleColor} />
-                    <Text style={[styles.locationBadgeText, { color: t.blueSquircleColor }]}>
-                      {gymCity || "Pune"}
-                    </Text>
-                  </View>
+                  {pendingProfileRequests.length > 0 ? (
+                    <View style={[styles.locationBadge, { backgroundColor: t.ownerBadgeBg }]}>
+                      <Ionicons name="time-outline" size={12} color={t.ownerBadgeText} />
+                      <Text style={[styles.locationBadgeText, { color: t.ownerBadgeText }]}>
+                        {canConfigureGym ? `${pendingProfileRequests.length} Pending Approval` : "Pending Approval"}
+                      </Text>
+                    </View>
+                  ) : gymCity ? (
+                    <View style={[styles.locationBadge, { backgroundColor: t.blueSquircleBg }]}>
+                      <Ionicons name="location-sharp" size={12} color={t.blueSquircleColor} />
+                      <Text style={[styles.locationBadgeText, { color: t.blueSquircleColor }]}>
+                        {gymCity}
+                      </Text>
+                    </View>
+                  ) : null}
                   <Ionicons name="chevron-forward" size={16} color={t.chevron} />
                 </Pressable>
 
@@ -760,7 +861,9 @@ export function OwnerSettingsWebHub({
                   <View style={styles.rowContent}>
                     <Text style={[styles.rowTitle, { color: t.textPrimary }]}>Security</Text>
                     <Text style={[styles.rowSubtitle, { color: t.textSecondary }]}>
-                      Password, step-up auth & {securityEvents.length || 2} active sessions
+                      {securityEventsQuery?.isLoading && securityEvents.length === 0
+                        ? "Password, step-up auth & active sessions"
+                        : `Password, step-up auth & ${activeSessions.length} active session${activeSessions.length === 1 ? "" : "s"}`}
                     </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={t.chevron} />
@@ -814,7 +917,7 @@ export function OwnerSettingsWebHub({
                   </View>
                   <View style={[styles.statusPill, { backgroundColor: t.blueSquircleBg }]}>
                     <Text style={[styles.statusPillText, { color: t.blueSquircleColor, fontWeight: "700" }]}>
-                      {softwareSub?.tier_slug?.toUpperCase() || "PRO"}
+                      {softwareSub?.tier_slug && softwareSub.tier_slug !== "none" ? softwareSub.tier_slug.toUpperCase() : "NONE"}
                     </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={t.chevron} />
@@ -887,7 +990,7 @@ export function OwnerSettingsWebHub({
                   </View>
                   <View style={[styles.statusPill, { backgroundColor: t.cardSecondary }]}>
                     <Text style={[styles.statusPillText, { color: t.textSecondary }]}>
-                      {tickets.length > 0 ? `${tickets.length} Ticket${tickets.length > 1 ? "s" : ""}` : "1 Ticket"}
+                      {`${tickets.length} Ticket${tickets.length === 1 ? "" : "s"}`}
                     </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={t.chevron} />
@@ -1042,7 +1145,7 @@ export function OwnerSettingsWebHub({
               {/* Role & Scope */}
               <View style={styles.formRow}>
                 <Text style={[styles.formFieldLabel, { color: t.textPrimary }]}>Role & Tenant Scope</Text>
-                <Text style={[styles.formFieldValue, { color: t.textSecondary }]}>Gym Owner (Server-enforced)</Text>
+                <Text style={[styles.formFieldValue, { color: t.textSecondary }]}>{roleDisplay} (Server-enforced)</Text>
               </View>
             </View>
           </View>
@@ -1067,13 +1170,15 @@ export function OwnerSettingsWebHub({
               {isEditingGym ? (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Save Gym Profile"
+                  accessibilityLabel={requiresOwnerApproval ? "Send Gym Profile for Approval" : "Save Gym Profile"}
                   onPress={handleSaveGymProfile}
-                  disabled={updateGymMutation.isPending}
+                  disabled={isGymSaving}
                   style={[styles.navActionPill, { backgroundColor: t.accent }]}
                 >
                   <Text style={styles.navActionPillText}>
-                    {updateGymMutation.isPending ? "Saving..." : "Save"}
+                    {requiresOwnerApproval
+                      ? (isGymSaving ? "Submitting..." : "Send for Approval")
+                      : (isGymSaving ? "Saving..." : "Save")}
                   </Text>
                 </Pressable>
               ) : (
@@ -1087,6 +1192,219 @@ export function OwnerSettingsWebHub({
                 </Pressable>
               )}
             </View>
+
+            {/* Receptionist Approval Notice & Request Status */}
+            {requiresOwnerApproval ? (
+              <View style={[styles.insetCard, { backgroundColor: t.card, padding: 14, gap: 10, marginBottom: 14 }]}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <Ionicons name="information-circle-outline" size={18} color={t.link} />
+                  <Text style={{ flex: 1, fontSize: 13, fontWeight: "600", color: t.textPrimary }}>
+                    Changes made by Reception require Gym Owner approval before going live.
+                  </Text>
+                </View>
+
+                {latestProfileRequest ? (
+                  <View style={{ gap: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: t.hairline }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                      <Text style={{ fontSize: 12, fontWeight: "700", color: t.textSecondary }}>
+                        {`Latest Request (${latestProfileRequest.id})`}
+                      </Text>
+                      <View
+                        style={[
+                          styles.locationBadge,
+                          {
+                            backgroundColor:
+                              latestProfileRequest.status === "approved"
+                                ? t.verifiedBadgeBg
+                                : latestProfileRequest.status === "rejected"
+                                  ? t.logoutBtnBg
+                                  : t.ownerBadgeBg,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.locationBadgeText,
+                            {
+                              color:
+                                latestProfileRequest.status === "approved"
+                                  ? t.verifiedBadgeText
+                                  : latestProfileRequest.status === "rejected"
+                                    ? t.logoutBtnText
+                                    : t.ownerBadgeText,
+                            },
+                          ]}
+                        >
+                          {latestProfileRequest.status.toUpperCase()}
+                        </Text>
+                      </View>
+                    </View>
+                    {latestProfileRequest.changes.map((diff) => (
+                      <View key={diff.field} style={{ gap: 2 }}>
+                        <Text style={{ fontSize: 12, fontWeight: "700", color: t.textPrimary }}>
+                          {diff.label}
+                        </Text>
+                        <Text style={{ fontSize: 12, color: t.textSecondary }}>
+                          {`${formatDiffValue(diff.current_value)} → ${formatDiffValue(diff.requested_value)}`}
+                        </Text>
+                      </View>
+                    ))}
+                    {latestProfileRequest.review_note ? (
+                      <Text style={{ fontSize: 12, color: t.textSecondary }}>
+                        {`Owner note: ${latestProfileRequest.review_note}`}
+                      </Text>
+                    ) : null}
+                    {latestProfileRequest.status === "pending" ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Cancel pending request"
+                        disabled={cancelGymProfileRequestMutation.isPending}
+                        onPress={() =>
+                          cancelGymProfileRequestMutation.mutate(latestProfileRequest.id, {
+                            onSuccess: () => showBanner("Pending request cancelled.", "info"),
+                            onError: (err) => showBanner(getApiErrorMessage(err), "error"),
+                          })
+                        }
+                        style={{
+                          alignSelf: "flex-start",
+                          paddingHorizontal: 12,
+                          paddingVertical: 6,
+                          borderRadius: 8,
+                          backgroundColor: t.logoutBtnBg,
+                        }}
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: "700", color: t.logoutBtnText }}>
+                          {cancelGymProfileRequestMutation.isPending ? "Cancelling..." : "Cancel Request"}
+                        </Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+
+            {/* Gym Owner Pending Approval Queue */}
+            {canConfigureGym && pendingProfileRequests.length > 0 ? (
+              <View style={{ gap: 12, marginBottom: 14 }}>
+                {pendingProfileRequests.map((req) => (
+                  <View
+                    key={req.id}
+                    style={[
+                      styles.insetCard,
+                      {
+                        backgroundColor: t.card,
+                        padding: 16,
+                        gap: 12,
+                        borderWidth: 1,
+                        borderColor: t.accent,
+                      },
+                    ]}
+                  >
+                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                      <View style={{ gap: 2 }}>
+                        <Text style={{ fontSize: 15, fontWeight: "700", color: t.textPrimary }}>
+                          Pending Gym Profile Approval
+                        </Text>
+                        <Text style={{ fontSize: 12, color: t.textSecondary }}>
+                          {`Requested by ${req.requested_by_name} • ${new Date(req.requested_at).toLocaleString()}`}
+                        </Text>
+                      </View>
+                      <View style={[styles.locationBadge, { backgroundColor: t.ownerBadgeBg }]}>
+                        <Ionicons name="time-outline" size={12} color={t.ownerBadgeText} />
+                        <Text style={[styles.locationBadgeText, { color: t.ownerBadgeText }]}>
+                          PENDING
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View style={{ gap: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: t.hairline }}>
+                      {req.changes.map((diff) => (
+                        <View key={diff.field} style={{ gap: 2 }}>
+                          <Text style={{ fontSize: 12, fontWeight: "700", color: t.textPrimary }}>
+                            {diff.label}
+                          </Text>
+                          <Text style={{ fontSize: 13, color: t.textSecondary }}>
+                            {`${formatDiffValue(diff.current_value)} → ${formatDiffValue(diff.requested_value)}`}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+
+                    <TextInput
+                      style={[
+                        styles.formInputFull,
+                        { backgroundColor: t.inputBg, color: t.textPrimary, borderColor: t.inputBorder },
+                      ]}
+                      placeholder="Optional note for reception..."
+                      placeholderTextColor={t.textTertiary}
+                      value={reviewNotes[req.id] ?? ""}
+                      onChangeText={(val) =>
+                        setReviewNotes((prev) => ({ ...prev, [req.id]: val }))
+                      }
+                    />
+
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Approve request ${req.id}`}
+                        disabled={approveGymProfileRequestMutation.isPending || rejectGymProfileRequestMutation.isPending}
+                        onPress={() =>
+                          approveGymProfileRequestMutation.mutate(
+                            { requestId: req.id, reviewNote: reviewNotes[req.id] },
+                            {
+                              onSuccess: () => {
+                                setIsEditingGym(false);
+                                showBanner("Reception gym profile changes approved and applied.", "success");
+                              },
+                              onError: (err) => showBanner(getApiErrorMessage(err), "error"),
+                            },
+                          )
+                        }
+                        style={{
+                          flex: 1,
+                          paddingVertical: 10,
+                          borderRadius: 10,
+                          backgroundColor: t.success,
+                          alignItems: "center",
+                        }}
+                      >
+                        <Text style={{ fontSize: 13, fontWeight: "700", color: colors.white }}>
+                          {approveGymProfileRequestMutation.isPending ? "Approving..." : "Approve & Apply"}
+                        </Text>
+                      </Pressable>
+
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Reject request ${req.id}`}
+                        disabled={approveGymProfileRequestMutation.isPending || rejectGymProfileRequestMutation.isPending}
+                        onPress={() =>
+                          rejectGymProfileRequestMutation.mutate(
+                            { requestId: req.id, reviewNote: reviewNotes[req.id] },
+                            {
+                              onSuccess: () => {
+                                showBanner("Gym profile change request rejected.", "info");
+                              },
+                              onError: (err) => showBanner(getApiErrorMessage(err), "error"),
+                            },
+                          )
+                        }
+                        style={{
+                          flex: 1,
+                          paddingVertical: 10,
+                          borderRadius: 10,
+                          backgroundColor: t.logoutBtnBg,
+                          alignItems: "center",
+                        }}
+                      >
+                        <Text style={{ fontSize: 13, fontWeight: "700", color: t.logoutBtnText }}>
+                          {rejectGymProfileRequestMutation.isPending ? "Rejecting..." : "Reject"}
+                        </Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                ))}
+              </View>
+            ) : null}
 
             {/* Map Location Card */}
             <View style={[styles.insetCard, { backgroundColor: t.card, padding: 14, gap: 10 }]}>
@@ -1262,7 +1580,9 @@ export function OwnerSettingsWebHub({
 
             {/* Change Password Card */}
             <View style={[styles.insetCard, { backgroundColor: t.card, padding: 16, gap: 10 }]}>
-              <Text style={[styles.groupHeaderInner, { color: t.textSecondary }]}>CHANGE OWNER PASSWORD</Text>
+              <Text style={[styles.groupHeaderInner, { color: t.textSecondary }]}>
+                {`CHANGE ${accountRoleLabel.toUpperCase()} PASSWORD`}
+              </Text>
 
               <Controller
                 control={control}
@@ -1270,11 +1590,19 @@ export function OwnerSettingsWebHub({
                 render={({ field: { onChange, value } }) => (
                   <TextInput
                     style={[styles.formInputFull, { backgroundColor: t.inputBg, color: t.textPrimary, borderColor: t.inputBorder }]}
-                    placeholder="Current password"
+                    placeholder="Enter current password"
                     placeholderTextColor={t.textTertiary}
                     secureTextEntry
-                    value={value}
+                    value={value ?? ""}
                     onChangeText={onChange}
+                    autoComplete="new-password"
+                    textContentType="none"
+                    importantForAutofill="no"
+                    autoCorrect={false}
+                    autoCapitalize="none"
+                    readOnly={!oldPasswordReady}
+                    onFocus={() => setOldPasswordReady(true)}
+                    onPressIn={() => setOldPasswordReady(true)}
                   />
                 )}
               />
@@ -1291,8 +1619,13 @@ export function OwnerSettingsWebHub({
                     placeholder="New password (minimum 8 characters)"
                     placeholderTextColor={t.textTertiary}
                     secureTextEntry
-                    value={value}
+                    value={value ?? ""}
                     onChangeText={onChange}
+                    autoComplete="new-password"
+                    textContentType="none"
+                    importantForAutofill="no"
+                    autoCorrect={false}
+                    autoCapitalize="none"
                   />
                 )}
               />
@@ -1319,47 +1652,85 @@ export function OwnerSettingsWebHub({
             <View style={[styles.insetCard, { backgroundColor: t.card, marginTop: 14, padding: 16 }]}>
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
                 <Text style={[styles.groupHeaderInner, { color: t.textSecondary }]}>
-                  ACTIVE SESSIONS ({securityEvents.length || 2})
+                  ACTIVE SESSIONS ({activeSessions.length})
                 </Text>
-                <Pressable
-                  style={[styles.pillBtnSmall, { backgroundColor: t.logoutBtnBg }]}
-                  onPress={() => {
-                    revokeSessionsMutation.mutate(undefined, {
-                      onSuccess: () => showBanner("Other sessions have been signed out.", "success"),
-                    });
-                  }}
-                >
-                  <Text style={[styles.pillBtnSmallText, { color: t.destructive }]}>Sign Out Others</Text>
-                </Pressable>
+                {activeSessions.length > 1 && (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={revokeSessionsMutation.isPending}
+                    style={[styles.pillBtnSmall, { backgroundColor: t.logoutBtnBg }]}
+                    onPress={() => {
+                      revokeSessionsMutation.mutate(undefined, {
+                        onSuccess: () => showBanner("Other sessions have been signed out.", "success"),
+                        onError: (err) => showBanner(getApiErrorMessage(err), "error"),
+                      });
+                    }}
+                  >
+                    <Text style={[styles.pillBtnSmallText, { color: t.destructive }]}>
+                      {revokeSessionsMutation.isPending ? "Signing Out..." : "Sign Out Others"}
+                    </Text>
+                  </Pressable>
+                )}
               </View>
 
-              <View style={[styles.sessionItem, { backgroundColor: t.cardSecondary }]}>
-                <Ionicons name="phone-portrait-outline" size={20} color={t.textPrimary} />
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.sessionDeviceName, { color: t.textPrimary }]}>iPhone 16 Pro • iOS 18.1</Text>
-                  <Text style={[styles.sessionSubText, { color: t.textSecondary }]}>Active now • Current Session</Text>
-                </View>
-                <View style={[styles.currentSessionBadge, { backgroundColor: t.verifiedBadgeBg }]}>
-                  <Text style={[styles.currentSessionBadgeText, { color: t.verifiedBadgeText }]}>Current</Text>
-                </View>
-              </View>
+              {securityEventsQuery?.isLoading && activeSessions.length === 0 ? (
+                <Text style={[styles.bodyTextSmall, { color: t.textSecondary }]}>
+                  Loading active sessions...
+                </Text>
+              ) : activeSessions.length === 0 ? (
+                <Text style={[styles.bodyTextSmall, { color: t.textSecondary }]}>
+                  No active sessions found.
+                </Text>
+              ) : (
+                activeSessions.map((session, idx) => {
+                  const subParts = [
+                    session.ip_address ? `IP ${session.ip_address}` : null,
+                    session.is_current ? "Active now • Current Session" : formatSessionTime(session.created_at),
+                  ].filter(Boolean);
 
-              <View style={[styles.sessionItem, { backgroundColor: t.cardSecondary, marginTop: 8 }]}>
-                <Ionicons name="laptop-outline" size={20} color={t.textPrimary} />
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.sessionDeviceName, { color: t.textPrimary }]}>MacBook Pro • Chrome Web Panel</Text>
-                  <Text style={[styles.sessionSubText, { color: t.textSecondary }]}>Pune, MH • 2 hours ago</Text>
-                </View>
-                <Pressable
-                  onPress={() => {
-                    revokeSessionsMutation.mutate(undefined, {
-                      onSuccess: () => showBanner("Device revoked.", "success"),
-                    });
-                  }}
-                >
-                  <Text style={[styles.revokeBtnText, { color: t.destructive }]}>Revoke</Text>
-                </Pressable>
-              </View>
+                  return (
+                    <View
+                      key={session.id}
+                      style={[
+                        styles.sessionItem,
+                        { backgroundColor: t.cardSecondary, marginTop: idx === 0 ? 0 : 8 },
+                      ]}
+                    >
+                      <Ionicons
+                        name={getSessionIcon(session.device_name || session.user_agent)}
+                        size={20}
+                        color={t.textPrimary}
+                      />
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.sessionDeviceName, { color: t.textPrimary }]}>
+                          {session.device_name || "Web Browser Session"}
+                        </Text>
+                        <Text style={[styles.sessionSubText, { color: t.textSecondary }]}>
+                          {subParts.join(" • ")}
+                        </Text>
+                      </View>
+                      {session.is_current ? (
+                        <View style={[styles.currentSessionBadge, { backgroundColor: t.verifiedBadgeBg }]}>
+                          <Text style={[styles.currentSessionBadgeText, { color: t.verifiedBadgeText }]}>Current</Text>
+                        </View>
+                      ) : (
+                        <Pressable
+                          accessibilityRole="button"
+                          disabled={revokeSessionsMutation.isPending}
+                          onPress={() => {
+                            revokeSessionsMutation.mutate(undefined, {
+                              onSuccess: () => showBanner("Other sessions have been signed out.", "success"),
+                              onError: (err) => showBanner(getApiErrorMessage(err), "error"),
+                            });
+                          }}
+                        >
+                          <Text style={[styles.revokeBtnText, { color: t.destructive }]}>Revoke</Text>
+                        </Pressable>
+                      )}
+                    </View>
+                  );
+                })
+              )}
             </View>
 
             {/* 2FA Dependency Notice */}
@@ -1368,7 +1739,7 @@ export function OwnerSettingsWebHub({
                 TWO-FACTOR AUTHENTICATION (2FA)
               </Text>
               <Text style={[styles.bodyTextSmall, { color: t.textSecondary }]}>
-                Two-factor SMS verification requires a configured carrier provider. Once connected in SaaS configuration, OTP codes will be enforced at every owner sign-in.
+                {`Two-factor SMS verification requires a configured carrier provider. Once connected in SaaS configuration, OTP codes will be enforced at every ${accountRoleLabel.toLowerCase()} sign-in.`}
               </Text>
             </View>
           </View>
@@ -1642,7 +2013,7 @@ export function OwnerSettingsWebHub({
                 </View>
                 <View style={[styles.qrInfoCard, { backgroundColor: t.cardSecondary }]}>
                   <View style={{ flex: 1 }}>
-                    <Text style={[styles.qrTitle, { color: t.textPrimary }]}>ZD fitness</Text>
+                    <Text style={[styles.qrTitle, { color: t.textPrimary }]}>{gymData?.name || legalBusinessName || "Your Gym"}</Text>
                     <Text style={[styles.qrSub, { color: t.textSecondary }]}>{upiId}</Text>
                   </View>
                   <Ionicons name="qr-code-outline" size={32} color={t.accent} />
@@ -1851,18 +2222,23 @@ export function OwnerSettingsWebHub({
             <View style={[styles.modalSheet, { backgroundColor: t.card }]}>
               <View style={styles.modalGrabber} />
               <Text style={[styles.modalKicker, { color: t.accent }]}>STEP-UP SECURITY CHECK</Text>
-              <Text style={[styles.modalTitle, { color: t.textPrimary }]}>Confirm Owner Password</Text>
+              <Text style={[styles.modalTitle, { color: t.textPrimary }]}>{`Confirm ${accountRoleLabel} Password`}</Text>
               <Text style={[styles.modalSubtitle, { color: t.textSecondary }]}>
                 For your protection, sensitive changes to business details, active sessions, or payout settings require password confirmation.
               </Text>
 
               <TextInput
                 style={[styles.formInputFull, { backgroundColor: t.inputBg, color: t.textPrimary, borderColor: t.inputBorder, marginTop: 12 }]}
-                placeholder={`Enter current password for ${user?.email || "owner"}`}
+                placeholder={`Enter current password for ${user?.email || "your account"}`}
                 placeholderTextColor={t.textTertiary}
                 secureTextEntry={!stepUpShowPassword}
                 value={stepUpPassword}
                 onChangeText={setStepUpPassword}
+                autoComplete="new-password"
+                textContentType="none"
+                importantForAutofill="no"
+                autoCorrect={false}
+                autoCapitalize="none"
               />
 
               {stepUpError && <Text style={styles.modalErrorText}>{stepUpError}</Text>}
@@ -2672,7 +3048,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 5,
     borderRadius: 3,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: "rgba(142, 142, 147, 0.4)",
     alignSelf: "center",
     marginBottom: 14,
   },

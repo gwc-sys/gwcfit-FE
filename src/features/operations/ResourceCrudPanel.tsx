@@ -9,7 +9,6 @@ import { Controller, useForm } from "react-hook-form";
 import {
   FlatList,
   Image,
-  ImageBackground,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -159,7 +158,8 @@ export function useResourceCrudPanelPresentation<
   const currentUser = useAuthStore((state) => state.user);
   const canAccess = hasPermission(config.permission);
   const autoAssignCurrentTrainer =
-    config.key === "diet-plans" && currentUser?.role === "trainer";
+    currentUser?.role === "trainer" &&
+    (config.key === "diet-plans" || config.key === "workout-plans" || config.key === "attendance");
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState("");
   const [sortDirection, setSortDirection] = useState<SortDirection>("az");
@@ -296,7 +296,6 @@ export function useResourceCrudPanelPresentation<
     (field) =>
       !field.hidden &&
       !(autoAssignCurrentTrainer && field.relation === "trainer") &&
-      !(autoAssignCurrentTrainer && field.name === "calories_per_day") &&
       (!editingRecord || !field.createOnly),
   );
   const isMutating =
@@ -358,10 +357,10 @@ export function useResourceCrudPanelPresentation<
   const submit = handleSubmit((values) => {
     setNotice(null);
     const schema = editingRecord ? config.updateSchema : config.createSchema;
-    // The trainer editor omits nutrition targets; retain the existing API default.
-    const payloadValues = autoAssignCurrentTrainer
-      ? { ...values, calories_per_day: values.calories_per_day || "2000" }
-      : values;
+    const payloadValues =
+      autoAssignCurrentTrainer && config.key === "diet-plans"
+        ? { ...values, calories_per_day: values.calories_per_day || "2000" }
+        : values;
     const parsed = schema.safeParse(payloadValues);
 
     if (!parsed.success) {

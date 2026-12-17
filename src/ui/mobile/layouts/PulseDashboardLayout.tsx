@@ -1,7 +1,7 @@
 import { Pressable } from "../components/NativePressable";
+import { AdaptiveGlassSurface } from "../components/AdaptiveGlassSurface";
 import { useReducedMotion } from "react-native-reanimated";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import type { ReactNode } from "react";
 import { Modal, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { initials } from "../../../utils/formatters";
@@ -9,6 +9,7 @@ import { requestLogoutConfirmation } from "../../../utils/logoutConfirmation";
 import { Screen, EmbeddedScreenContext } from "../components/Screen";
 import { createWorkspaceChromeStyles } from "./WorkspaceChrome.styles";
 import { AppLogo } from "../../../components/AppLogo";
+import { getMobileGlassTokens } from "../theme/theme";
 import type * as React from "react";
 import type { usePulseDashboardLayoutPresentation, useGymOwnerSidebarPresentation, useOwnerAccountItemPresentation, useMobileBrandButtonPresentation, usePulseDashboardHeaderPresentation, useHeaderCircleButtonPresentation } from "../../../components/dashboard/PulseDashboardLayout";
 
@@ -19,7 +20,7 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
   if (typeof model !== "object" || !("kind" in model)) return model;
   switch (model.kind) {
     case "view1": {
-      const { hideDefaultHeader, styles, contentStyle, refreshControl, isDesktop: _isDesktop, isTrainer, isGymOwner, GymOwnerSidebar, activeLabel, navigation, isPlatformAdmin, colors, resolvedRoleLabel, sidebarItems, setAccountMenuOpen, userName, MobileBrandButton, firstName, ownerDate, unreadNotificationCount, resolvedTrainerSearch, setResolvedTrainerSearch, trainerDate, children, accountMenuOpen, user, OwnerAccountItem, isDark, toggleColorScheme, logout } = model.props;
+      const { hideDefaultHeader, styles, contentStyle, refreshControl, isDesktop: _isDesktop, isTrainer, isGymOwner, GymOwnerSidebar, activeLabel, navigation, colors, resolvedRoleLabel, sidebarItems, setAccountMenuOpen, userName, MobileBrandButton, firstName, ownerDate, unreadNotificationCount, showTrainerSearch, resolvedTrainerSearch, setResolvedTrainerSearch, trainerDate, children, accountMenuOpen, user, OwnerAccountItem, isDark, toggleColorScheme, logout } = model.props;
       const chrome = createWorkspaceChromeStyles(colors, width);
       const isDashboard = activeLabel === "Dashboard" || activeLabel === "Overview";
       const workspaceScrolls = isDashboard || Boolean(contentStyle);
@@ -27,7 +28,13 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
       return (
     <Screen reference scroll={workspaceScrolls} noPadding style={[chrome.root, { backgroundColor: colors.background }]} contentContainerStyle={[workspaceScrolls ? chrome.dashboardContent : chrome.pageContent, contentStyle]} refreshControl={refreshControl}>
       {!hideDefaultHeader && (isDashboard || isTrainer || isGymOwner) ? <View style={chrome.navigationBar}>
-        {showBack ? <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => navigation.goBack()} style={chrome.iconButton}><Ionicons name="chevron-back" size={24} color={colors.primary} /></Pressable> : null}
+        {showBack ? (
+          <AdaptiveGlassSurface variant="regular" shape="circle" interactive>
+            <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => navigation.goBack()} style={[chrome.iconButton, { backgroundColor: "transparent", borderWidth: 0 }]}>
+              <Ionicons name="chevron-back" size={22} color={colors.primary} />
+            </Pressable>
+          </AdaptiveGlassSurface>
+        ) : null}
         <View style={chrome.brand}>
           <View style={chrome.brandMark}><AppLogo size={22} /></View>
           <View style={chrome.identity}>
@@ -35,19 +42,27 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
             <Text numberOfLines={1} style={chrome.role}>{resolvedRoleLabel}</Text>
           </View>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Notifications${unreadNotificationCount ? `, ${unreadNotificationCount} unread` : ""}`} onPress={() => navigation.navigate("Notifications")} style={({ pressed }) => [chrome.iconButton, pressed && chrome.pressed]}>
-          <Ionicons name="notifications-outline" size={22} color={colors.ink} />
-          {unreadNotificationCount > 0 ? <View style={[chrome.notificationDot, { minWidth: 18, height: 18, width: undefined, borderRadius: 9, top: 2, right: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 3 }]}><Text style={{ color: "#FFFFFF", fontSize: 10, fontWeight: "700" }}>{unreadNotificationCount >= 10 ? "10+" : unreadNotificationCount}</Text></View> : null}
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Open account menu" onPress={() => setAccountMenuOpen(true)} style={({ pressed }) => [chrome.accountButton, isGymOwner && chrome.ownerAccountTrigger, pressed && chrome.pressed]}>
-          {isGymOwner ? <Ionicons name="person-circle-outline" size={30} color={colors.primary} /> : <Text style={chrome.accountInitials}>{initials(userName) || "U"}</Text>}
-        </Pressable>
+        <AdaptiveGlassSurface variant="regular" shape="circle" interactive>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Notifications${unreadNotificationCount ? `, ${unreadNotificationCount} unread` : ""}`} onPress={() => navigation.navigate("Notifications")} style={({ pressed }) => [chrome.iconButton, { backgroundColor: "transparent", borderWidth: 0 }, pressed && chrome.pressed]}>
+            <Ionicons name="notifications-outline" size={21} color={colors.ink} />
+            {unreadNotificationCount > 0 ? <View style={[chrome.notificationDot, { minWidth: 18, height: 18, width: undefined, borderRadius: 9, top: 2, right: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 3 }]}><Text style={{ color: "#FFFFFF", fontSize: 10, fontWeight: "700" }}>{unreadNotificationCount >= 10 ? "10+" : unreadNotificationCount}</Text></View> : null}
+          </Pressable>
+        </AdaptiveGlassSurface>
+        <AdaptiveGlassSurface variant={isGymOwner ? "regular" : "tinted"} shape="circle" interactive>
+          <Pressable accessibilityRole="button" accessibilityLabel={isGymOwner ? "Open my account" : "Open account menu"} onPress={() => (isGymOwner ? navigation.navigate("Profile", { view: "hub" }) : setAccountMenuOpen(true))} style={({ pressed }) => [chrome.accountButton, { backgroundColor: "transparent", borderWidth: 0 }, pressed && chrome.pressed]}>
+            {isGymOwner ? <Ionicons name="person-circle-outline" size={28} color={colors.primary} /> : <Text style={chrome.accountInitials}>{initials(userName) || "U"}</Text>}
+          </Pressable>
+        </AdaptiveGlassSurface>
       </View> : null}
-      {!hideDefaultHeader && isTrainer && activeLabel !== "Members" && activeLabel !== "Attendance" && activeLabel !== "Diets" && activeLabel !== "Profile" ? <View style={chrome.searchBar}>
-        <Ionicons name="search-outline" size={20} color={colors.muted} />
-        <TextInput accessibilityLabel="Search workspace" value={resolvedTrainerSearch} onChangeText={setResolvedTrainerSearch} placeholder="Search workspace" placeholderTextColor={colors.subtle} style={chrome.searchInput} />
-        {resolvedTrainerSearch ? <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setResolvedTrainerSearch("")} style={chrome.clearButton}><Ionicons name="close-circle" size={20} color={colors.muted} /></Pressable> : null}
-      </View> : null}
+      {!hideDefaultHeader && isTrainer && showTrainerSearch ? (
+        <AdaptiveGlassSurface variant="regular" shape="capsule" interactive style={{ marginHorizontal: width < 380 ? 16 : width >= 768 ? 28 : 20, marginVertical: 10 }}>
+          <View style={[chrome.searchBar, { marginHorizontal: 0, marginVertical: 0, backgroundColor: "transparent", borderWidth: 0 }]}>
+            <Ionicons name="search-outline" size={19} color={getMobileGlassTokens(isDark).textSecondary} />
+            <TextInput accessibilityLabel="Search clients" value={resolvedTrainerSearch} onChangeText={setResolvedTrainerSearch} placeholder="Search clients" placeholderTextColor={getMobileGlassTokens(isDark).textTertiary} style={chrome.searchInput} />
+            {resolvedTrainerSearch ? <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setResolvedTrainerSearch("")} style={chrome.clearButton}><Ionicons name="close-circle" size={19} color={getMobileGlassTokens(isDark).textSecondary} /></Pressable> : null}
+          </View>
+        </AdaptiveGlassSurface>
+      ) : null}
       {!hideDefaultHeader && isDashboard && isGymOwner ? <View style={[chrome.overview, { paddingTop: 12, paddingBottom: 16 }]}>
         <Text style={chrome.subtitle}>{new Date().getHours() < 12 ? "Good morning," : new Date().getHours() < 18 ? "Good afternoon," : "Good evening,"}</Text>
         <Text accessibilityRole="header" style={chrome.title}>{userName}</Text>
@@ -74,11 +89,19 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
             ]}
             onPress={() => setAccountMenuOpen(false)}
           >
-            <Pressable accessibilityRole="button"
+            <AdaptiveGlassSurface
+              variant="regular"
+              shape="rounded"
+              cornerRadius={22}
+              elevated
               style={[
                 styles.ownerAccountMenu,
                 isTrainer && styles.trainerAccountMenu,
+                { backgroundColor: "transparent", borderWidth: 0, paddingVertical: 0 },
               ]}
+            >
+            <Pressable accessibilityRole="button"
+              style={{ width: "100%" }}
               onPress={(event) => event.stopPropagation()}
              accessible={false} importantForAccessibility="no">
               <ScrollView bounces={false} showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
@@ -128,18 +151,18 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
                 trainer={isTrainer}
                 onPress={() => {
                   setAccountMenuOpen(false);
-                  navigation.navigate("Profile");
+                  navigation.navigate("Profile", { view: "my_profile" });
                 }}
                 styles={styles}
               />
               {isTrainer ? (
                 <OwnerAccountItem
-                  icon="settings-outline"
-                  label="Settings"
+                  icon="star-outline"
+                  label="My Ratings & Reviews"
                   trainer
                   onPress={() => {
                     setAccountMenuOpen(false);
-                    navigation.navigate("Profile");
+                    navigation.navigate("Profile", { view: "ratings" });
                   }}
                   styles={styles}
                 />
@@ -173,7 +196,7 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
                   trainer
                   onPress={() => {
                     setAccountMenuOpen(false);
-                    navigation.navigate("Profile");
+                    navigation.navigate("Profile", { view: "security" });
                   }}
                   styles={styles}
                 />
@@ -214,6 +237,7 @@ export function PulseDashboardLayoutView({ model }: { model: ReturnType<typeof u
               />
               </ScrollView>
             </Pressable>
+            </AdaptiveGlassSurface>
           </Pressable>
         </Modal>
       ) : null}
@@ -354,7 +378,7 @@ export function OwnerAccountItemView({ model }: { model: ReturnType<typeof useOw
       <Ionicons
         name={icon}
         size={trainer ? 20 : 19}
-        color={danger ? "#FF3B30" : trainer ? "#E91E63" : "#E91E63"}
+        color={danger ? "#FF3B30" : "#E91E63"}
       />
       <Text
         style={[

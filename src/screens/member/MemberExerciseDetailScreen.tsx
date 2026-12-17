@@ -9,7 +9,7 @@ import { useMemo, useState } from "react";
 import { ActivityIndicator, Image, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
 import { Screen } from "../../components/Screen";
-import { useMemberWorkouts } from "../../hooks/useMember";
+import { useMemberProfile, useMemberWorkouts } from "../../hooks/useMember";
 import { getApiErrorMessage } from "../../services/api/client";
 import { exercisesOf } from "./MemberWorkoutDetailScreen";
 import type { ExerciseData } from "./MemberWorkoutDetailScreen";
@@ -36,11 +36,13 @@ export function useMemberExerciseDetailScreenPresentation() {
   const route = useRoute<any>();
   const navigation = useNavigation<any>();
   const query = useMemberWorkouts();
+  const profileQuery = useMemberProfile();
+  const memberGender = profileQuery.data?.gender ?? null;
   const { width } = useWindowDimensions();
   const stacked = width < 1050;
   const [tab, setTab] = useState<Tab>("exercises");
   const workout = query.data?.find((item) => item.workout_plan_uuid === route.params?.workoutPlanUuid);
-  const exercises = useMemo(() => workout ? exercisesOf(workout) : [], [workout]);
+  const exercises = useMemo(() => workout ? exercisesOf(workout, memberGender) : [], [workout, memberGender]);
   const exercise = exercises[Number(route.params?.exerciseIndex ?? 0)];
 
   if (query.isLoading) return { kind: "view1" as const, props: { s } };
@@ -53,49 +55,49 @@ export function useMemberExerciseDetailScreenPresentation() {
   const statusDone = workout.completion_status.toLowerCase().includes("complete");
   const start = () => statusDone ? undefined : navigation.navigate("MemberWorkoutSession", { workoutPlanUuid: workout.workout_plan_uuid, exerciseIndex: Number(route.params?.exerciseIndex ?? 0) });
 
-  return { kind: "view3" as const, props: { s, query, navigation, exercise, workout, Button, statusDone, start, stacked, fallbackImage, Panel, Tag, Metric, minutes, focusImage, Legend, setTab, tab, steps, TrainerTips, Summary, exercises, totalSets, lowReps, difficulty } };
+  return { kind: "view3" as const, props: { s, query, navigation, exercise, workout, memberGender, Button, statusDone, start, stacked, fallbackImage, Panel, Tag, Metric, minutes, focusImage, Legend, setTab, tab, steps, TrainerTips, Summary, exercises, totalSets, lowReps, difficulty } };
 }
 
 export function MemberExerciseDetailScreen(...args: Parameters<typeof useMemberExerciseDetailScreenPresentation>): React.JSX.Element {
   return <MemberExerciseDetailScreenView model={useMemberExerciseDetailScreenPresentation(...args)} />;
 }
 
-export function useButtonPresentation({ icon, label, onPress, outline }: { icon: Icon; label: string; onPress: () => void; outline?: boolean }) { return { kind: "view1" as const, props: { onPress, s, outline, icon, label } }; }
+export function useButtonPresentation({ icon, label, onPress, outline }: { icon: Icon; label: string; onPress: () => void; outline?: boolean }) { const { colors } = useAppTheme(); const themed = useMemo(() => createStyles(colors), [colors]); return { kind: "view1" as const, props: { onPress, s: themed, outline, icon, label } }; }
 
 function Button(...args: Parameters<typeof useButtonPresentation>): React.JSX.Element {
   return <ButtonView model={useButtonPresentation(...args)} />;
 }
-export function usePanelPresentation({ title, children, style }: { title?: string; children: React.ReactNode; style?: any }) { return { kind: "view1" as const, props: { s, style, title, children } }; }
+export function usePanelPresentation({ title, children, style }: { title?: string; children: React.ReactNode; style?: any }) { const { colors } = useAppTheme(); const themed = useMemo(() => createStyles(colors), [colors]); return { kind: "view1" as const, props: { s: themed, style, title, children } }; }
 
 function Panel(...args: Parameters<typeof usePanelPresentation>): React.JSX.Element {
   return <PanelView model={usePanelPresentation(...args)} />;
 }
-export function useTagPresentation({ label }: { label: string }) { return { kind: "view1" as const, props: { s, label } }; }
+export function useTagPresentation({ label }: { label: string }) { const { colors } = useAppTheme(); const themed = useMemo(() => createStyles(colors), [colors]); return { kind: "view1" as const, props: { s: themed, label } }; }
 
 function Tag(...args: Parameters<typeof useTagPresentation>): React.JSX.Element {
   return <TagView model={useTagPresentation(...args)} />;
 }
-export function useMetricPresentation({ icon, label, value, tone }: { icon: Icon; label: string; value: string; tone: string }) { return { kind: "view1" as const, props: { s, tone, icon, label, value } }; }
+export function useMetricPresentation({ icon, label, value, tone }: { icon: Icon; label: string; value: string; tone: string }) { const { colors } = useAppTheme(); const themed = useMemo(() => createStyles(colors), [colors]); return { kind: "view1" as const, props: { s: themed, tone, icon, label, value } }; }
 
 function Metric(...args: Parameters<typeof useMetricPresentation>): React.JSX.Element {
   return <MetricView model={useMetricPresentation(...args)} />;
 }
-export function useLegendPresentation({ tone, label, value }: { tone: string; label: string; value: string }) { return { kind: "view1" as const, props: { s, tone, label, value } }; }
+export function useLegendPresentation({ tone, label, value }: { tone: string; label: string; value: string }) { const { colors } = useAppTheme(); const themed = useMemo(() => createStyles(colors), [colors]); return { kind: "view1" as const, props: { s: themed, tone, label, value } }; }
 
 function Legend(...args: Parameters<typeof useLegendPresentation>): React.JSX.Element {
   return <LegendView model={useLegendPresentation(...args)} />;
 }
-export function useSummaryPresentation({ icon, label, value, tone }: { icon: Icon; label: string; value: string; tone: string }) { return { kind: "view1" as const, props: { s, tone, icon, label, value } }; }
+export function useSummaryPresentation({ icon, label, value, tone }: { icon: Icon; label: string; value: string; tone: string }) { const { colors } = useAppTheme(); const themed = useMemo(() => createStyles(colors), [colors]); return { kind: "view1" as const, props: { s: themed, tone, icon, label, value } }; }
 
 function Summary(...args: Parameters<typeof useSummaryPresentation>): React.JSX.Element {
   return <SummaryView model={useSummaryPresentation(...args)} />;
 }
-export function useTrainerTipsPresentation({ exercise }: { exercise: ExerciseData }) { return { kind: "view1" as const, props: { Panel, s, Tip, exercise } }; }
+export function useTrainerTipsPresentation({ exercise }: { exercise: ExerciseData }) { const { colors } = useAppTheme(); const themed = useMemo(() => createStyles(colors), [colors]); return { kind: "view1" as const, props: { Panel, s: themed, Tip, exercise } }; }
 
 function TrainerTips(...args: Parameters<typeof useTrainerTipsPresentation>): React.JSX.Element {
   return <TrainerTipsView model={useTrainerTipsPresentation(...args)} />;
 }
-export function useTipPresentation({ icon, text, tone }: { icon: Icon; text: string; tone: string }) { return { kind: "view1" as const, props: { s, tone, icon, text } }; }
+export function useTipPresentation({ icon, text, tone }: { icon: Icon; text: string; tone: string }) { const { colors } = useAppTheme(); const themed = useMemo(() => createStyles(colors), [colors]); return { kind: "view1" as const, props: { s: themed, tone, icon, text } }; }
 
 function Tip(...args: Parameters<typeof useTipPresentation>): React.JSX.Element {
   return <TipView model={useTipPresentation(...args)} />;

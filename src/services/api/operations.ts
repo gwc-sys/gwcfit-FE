@@ -1,4 +1,4 @@
-import { apiClient } from "./client";
+import { apiClient, resolveAbortSignal, type AbortSignalInput } from "./client";
 import type {
   Attendance,
   AttendanceCreatePayload,
@@ -7,9 +7,12 @@ import type {
   DietPlanCreatePayload,
   DietPlanUpdatePayload,
   Gym,
-  DeveloperGym,
-  GymCreatePayload,
+  GymProfileChangeDecisionResponse,
+  GymProfileChangeRequest,
+  GymProfileChangeRequestPayload,
   GymSoftwareSubscription,
+  GymSubscriptionRenewalPayload,
+  GymSubscriptionRenewalResponse,
   GymSupportTicket,
   GymUpdatePayload,
   GymUser,
@@ -18,6 +21,8 @@ import type {
   MembershipPlan,
   MembershipPlanCreatePayload,
   MembershipPlanUpdatePayload,
+  MemberInquiry,
+  MemberInquiryCount,
   MessageResponse,
   Payment,
   PaymentCreatePayload,
@@ -25,15 +30,20 @@ import type {
   Trainer,
   TrainerRatingSummary,
   TrainerCreatePayload,
+  TrainerSelfUpdatePayload,
   TrainerUpdatePayload,
   RoleName,
   UserCreatePayload,
   UserRoleCounts,
   UserUpdatePayload,
+  DayWiseWorkoutAssignPayload,
+  DefaultWorkoutCatalog,
+  WeeklyProgramAssignPayload,
   WorkoutPlan,
   WorkoutPlanCreatePayload,
   WorkoutPlanUpdatePayload
 } from "../../types/saas";
+import type { DefaultMealCatalog, MemberNutritionDaySummary, MemberWorkoutScheduleOverview } from "../../types/member";
 
 export type ListParams = {
   skip?: number;
@@ -53,8 +63,8 @@ export type UserListParams = ListParams & {
 };
 
 type CrudApi<TRead, TCreate, TUpdate> = {
-  list: (params?: ListParams) => Promise<TRead[]>;
-  get: (id: string) => Promise<TRead>;
+  list: (params?: ListParams, signal?: AbortSignal) => Promise<TRead[]>;
+  get: (id: string, signal?: AbortSignal) => Promise<TRead>;
   create: (payload: TCreate) => Promise<TRead>;
   update: (id: string, payload: TUpdate) => Promise<TRead>;
   remove: (id: string) => Promise<MessageResponse>;
@@ -62,12 +72,12 @@ type CrudApi<TRead, TCreate, TUpdate> = {
 
 function createCrudApi<TRead, TCreate, TUpdate>(basePath: string): CrudApi<TRead, TCreate, TUpdate> {
   return {
-    async list(params?: ListParams) {
-      const response = await apiClient.get<TRead[]>(basePath, { params });
+    async list(params?: ListParams, signal?: AbortSignal) {
+      const response = await apiClient.get<TRead[]>(basePath, { params, signal });
       return response.data;
     },
-    async get(id: string) {
-      const response = await apiClient.get<TRead>(`${basePath}/${id}`);
+    async get(id: string, signal?: AbortSignal) {
+      const response = await apiClient.get<TRead>(`${basePath}/${id}`, { signal });
       return response.data;
     },
     async create(payload: TCreate) {
@@ -86,16 +96,10 @@ function createCrudApi<TRead, TCreate, TUpdate>(basePath: string): CrudApi<TRead
 }
 
 export const gymsApi = {
-  async list(params?: ListParams) {
-    const response = await apiClient.get<Gym[]>("/gyms", { params });
-    return response.data;
-  },
-  async create(payload: GymCreatePayload) {
-    const response = await apiClient.post<Gym>("/gyms", payload);
-    return response.data;
-  },
-  async getMyGym() {
-    const response = await apiClient.get<Gym>("/gyms/me");
+  async getMyGym(signal?: AbortSignalInput) {
+    const response = await apiClient.get<Gym>("/gyms/me", {
+      signal: resolveAbortSignal(signal),
+    });
     return response.data;
   },
   async updateMyGym(payload: GymUpdatePayload) {
@@ -104,6 +108,13 @@ export const gymsApi = {
   },
   async getSubscription() {
     const response = await apiClient.get<GymSoftwareSubscription>("/gyms/me/subscription");
+    return response.data;
+  },
+  async requestSubscriptionRenewal(payload: GymSubscriptionRenewalPayload) {
+    const response = await apiClient.post<GymSubscriptionRenewalResponse>(
+      "/gyms/me/subscription/renewal-request",
+      payload
+    );
     return response.data;
   },
   async getSupportTickets() {
@@ -118,32 +129,53 @@ export const gymsApi = {
     const response = await apiClient.post<MessageResponse>("/gyms/me/deletion-request", payload);
     return response.data;
   },
-  async get(gymId: string) {
-    const response = await apiClient.get<Gym>(`/gyms/${gymId}`);
+  async listProfileChangeRequests(signal?: AbortSignalInput) {
+    const response = await apiClient.get<GymProfileChangeRequest[]>(
+      "/gyms/me/profile-change-requests",
+      { signal: resolveAbortSignal(signal) }
+    );
     return response.data;
   },
-  async listDeveloper() {
-    const response = await apiClient.get<DeveloperGym[]>("/developer/gyms");
+  async submitProfileChangeRequest(payload: GymProfileChangeRequestPayload) {
+    const response = await apiClient.post<GymProfileChangeRequest>(
+      "/gyms/me/profile-change-requests",
+      payload
+    );
     return response.data;
   },
-  async grantPaymentGrace(gymId: string, days: number) {
-    return (await apiClient.post<Gym>(`/gyms/${gymId}/payment-grace`, { days })).data;
-  },
-  async reactivate(gymId: string, platform_plan_id?: string, activation_type?: "paid" | "free") {
-    return (await apiClient.post<Gym>(`/gyms/${gymId}/reactivate`, { platform_plan_id, activation_type })).data;
-  },
-  async suspend(gymId: string, reason: "manual" | "platform_unpaid" = "manual") {
-    const response = await apiClient.post<Gym>(`/gyms/${gymId}/suspend`, null, { params: { reason } });
+  async approveProfileChangeRequest(requestId: string, review_note?: string | null) {
+    const response = await apiClient.post<GymProfileChangeDecisionResponse>(
+      `/gyms/me/profile-change-requests/${requestId}/approve`,
+      { review_note: review_note || null }
+    );
     return response.data;
   },
-  async remove(gymId: string) {
-    const response = await apiClient.delete<MessageResponse>(`/gyms/${gymId}`);
+  async rejectProfileChangeRequest(requestId: string, review_note?: string | null) {
+    const response = await apiClient.post<GymProfileChangeDecisionResponse>(
+      `/gyms/me/profile-change-requests/${requestId}/reject`,
+      { review_note: review_note || null }
+    );
+    return response.data;
+  },
+  async cancelProfileChangeRequest(requestId: string) {
+    const response = await apiClient.post<GymProfileChangeRequest>(
+      `/gyms/me/profile-change-requests/${requestId}/cancel`
+    );
     return response.data;
   }
 };
 
 export const trainersApi = {
   ...createCrudApi<Trainer, TrainerCreatePayload, TrainerUpdatePayload>("/trainers"),
+  async me() {
+    return (await apiClient.get<Trainer>("/trainers/me")).data;
+  },
+  async updateMe(payload: TrainerSelfUpdatePayload) {
+    return (await apiClient.patch<Trainer>("/trainers/me", payload)).data;
+  },
+  async myFeedback() {
+    return (await apiClient.get<TrainerRatingSummary>("/trainers/me/feedback")).data;
+  },
   async getFeedback(id: string) {
     return (await apiClient.get<TrainerRatingSummary>(`/trainers/${id}/feedback`)).data;
   },
@@ -186,8 +218,10 @@ export const attendanceApi = {
     const response = await apiClient.get<import("../../types/saas").DailyAttendanceQr>("/attendance/daily/qr");
     return response.data;
   },
-  async today() {
-    const response = await apiClient.get<import("../../types/saas").DailyAttendanceStats>("/attendance/daily/today");
+  async today(signal?: AbortSignalInput) {
+    const response = await apiClient.get<import("../../types/saas").DailyAttendanceStats>("/attendance/daily/today", {
+      signal: resolveAbortSignal(signal),
+    });
     return response.data;
   },
   async scanDailyQr(token: string) {
@@ -201,7 +235,85 @@ export const membershipPlansApi = createCrudApi<
   MembershipPlanCreatePayload,
   MembershipPlanUpdatePayload
 >("/membership-plans");
-export const workoutPlansApi = createCrudApi<WorkoutPlan, WorkoutPlanCreatePayload, WorkoutPlanUpdatePayload>(
-  "/workout-plans"
-);
-export const dietPlansApi = createCrudApi<DietPlan, DietPlanCreatePayload, DietPlanUpdatePayload>("/diet-plans");
+export const workoutPlansApi = {
+  ...createCrudApi<WorkoutPlan, WorkoutPlanCreatePayload, WorkoutPlanUpdatePayload>("/workout-plans"),
+  async getDefaultCatalog() {
+    const response = await apiClient.get<DefaultWorkoutCatalog>("/workout-plans/default-catalog");
+    return response.data;
+  },
+  async getMemberWeeklySchedule(
+    memberId: string,
+    params?: { weekOffset?: number; horizonDays?: number },
+  ) {
+    const queryParams: Record<string, number> = {};
+    if (typeof params?.weekOffset === "number" && params.weekOffset > 0) {
+      queryParams.week_offset = params.weekOffset;
+    }
+    if (typeof params?.horizonDays === "number" && params.horizonDays > 0) {
+      queryParams.horizon_days = params.horizonDays;
+    }
+    const response = await apiClient.get<MemberWorkoutScheduleOverview>(
+      `/workout-plans/member/${memberId}/weekly-schedule`,
+      { params: Object.keys(queryParams).length > 0 ? queryParams : undefined },
+    );
+    return response.data;
+  },
+  async assignDayWise(payload: DayWiseWorkoutAssignPayload) {
+    const response = await apiClient.post<WorkoutPlan>("/workout-plans/assign-day-wise", payload);
+    return response.data;
+  },
+  async assignWeeklyProgram(payload: WeeklyProgramAssignPayload) {
+    const response = await apiClient.post<WorkoutPlan[]>(
+      "/workout-plans/assign-weekly-program",
+      payload,
+    );
+    return response.data;
+  },
+};
+export const dietPlansApi = {
+  ...createCrudApi<DietPlan, DietPlanCreatePayload, DietPlanUpdatePayload>("/diet-plans"),
+  async getDefaultCatalog() {
+    const response = await apiClient.get<DefaultMealCatalog>("/diet-plans/default-catalog");
+    return response.data;
+  },
+  async getMemberNutritionDay(memberId: string, targetDate?: string) {
+    const response = await apiClient.get<MemberNutritionDaySummary>(
+      `/diet-plans/member/${memberId}/nutrition-day`,
+      { params: targetDate ? { target_date: targetDate } : undefined },
+    );
+    return response.data;
+  },
+  async generateFromWorkout(payload: {
+    member_id: string;
+    trainer_id?: string | null;
+    workout_key?: string;
+    target_date?: string;
+    starts_at?: string;
+    ends_at?: string;
+    title?: string;
+    calories_per_day?: number;
+  }) {
+    const response = await apiClient.post<DietPlan>("/diet-plans/generate-from-workout", payload);
+    return response.data;
+  },
+  async removeAllForMember(memberId: string) {
+    const response = await apiClient.delete<{ message: string }>(`/diet-plans/member/${memberId}`);
+    return response.data;
+  },
+};
+export const memberInquiriesApi = {
+  async count() {
+    return (await apiClient.get<MemberInquiryCount>("/member-inquiries/count")).data;
+  },
+  async list(signal?: AbortSignalInput) {
+    return (await apiClient.get<MemberInquiry[]>("/member-inquiries", {
+      signal: resolveAbortSignal(signal),
+    })).data;
+  },
+  async create(payload: Pick<MemberInquiry, "full_name" | "email" | "phone" | "message" | "primary_goal">) {
+    return (await apiClient.post<MemberInquiry>("/member-inquiries", payload)).data;
+  },
+  async update(id: string, payload: Pick<Partial<MemberInquiry>, "status" | "message">) {
+    return (await apiClient.patch<MemberInquiry>(`/member-inquiries/${id}`, payload)).data;
+  },
+};

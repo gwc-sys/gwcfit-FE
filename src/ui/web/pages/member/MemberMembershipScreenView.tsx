@@ -1,4 +1,5 @@
 import { getMemberC, darkThemeColors } from "../../../../theme/colors";
+import { useAppTheme } from "../../../../theme/AppThemeProvider";
 import React, { useState, useMemo } from "react";
 import {
   View,
@@ -22,9 +23,6 @@ import { MemberPaymentReceipt } from "../../../../features/operations/MemberPaym
 import { membershipCheckoutApi } from "../../../../services/api/membershipCheckout";
 import { getApiErrorMessage } from "../../../../services/api/client";
 
-// ─── Theme Colors ─────────────────────────────────────────────────────────────
-const C = getMemberC(darkThemeColors);
-
 // ─── Plan Interface ───────────────────────────────────────────────────────────
 interface PricingPlan {
   id: string;
@@ -41,6 +39,11 @@ interface PricingPlan {
 }
 
 export function MemberMembershipScreenView(_props?: any) {
+  const theme = typeof useAppTheme === "function" ? useAppTheme() : null;
+  const isDark = theme?.isDark ?? true;
+  const C = useMemo(() => getMemberC(theme?.colors ?? darkThemeColors), [theme?.colors]);
+  const styles = useMemo(() => createStyles(C, isDark), [C, isDark]);
+
   const navigation = useNavigation<any>();
   const queryClient = useQueryClient();
   const query = useMemberMembership();
@@ -145,16 +148,8 @@ export function MemberMembershipScreenView(_props?: any) {
     });
   }, []);
 
-  // Pass QR payload
-  const passQrValue = useMemo(() => {
-    return JSON.stringify({
-      member_uuid: membership?.member_uuid || user?.id,
-      name: membership?.member_name || user?.full_name,
-      plan: planName,
-      status: membership?.status || "active",
-      valid_until: expiryDate,
-    });
-  }, [membership, user, planName, expiryDate]);
+  // Static plaintext PII QR codes are intentionally disabled for security.
+  // Short-lived opaque single-use QR tokens (Mode A) are issued on the Attendance screen.
 
   // Handle plan purchase / upgrade submission
   const handleProceedToPayment = async () => {
@@ -200,7 +195,7 @@ export function MemberMembershipScreenView(_props?: any) {
             onPress={() => navigation.goBack?.()}
             style={styles.backButton}
           >
-            <Ionicons name="chevron-back" size={18} color={C.white} />
+            <Ionicons name="chevron-back" size={18} color={C.ink} />
           </Pressable>
           <View>
             <Text style={styles.pageTitle}>Membership</Text>
@@ -234,7 +229,7 @@ export function MemberMembershipScreenView(_props?: any) {
             onPress={() => navigation.navigate("MemberNotifications")}
             style={styles.bellBtn}
           >
-            <Ionicons name="notifications-outline" size={18} color={C.white} />
+            <Ionicons name="notifications-outline" size={18} color={C.ink} />
             {unreadNotifications.length > 0 ? <View style={styles.bellBadgeDot} /> : null}
           </Pressable>
 
@@ -531,7 +526,7 @@ export function MemberMembershipScreenView(_props?: any) {
           {filteredHistory.length === 0 ? (
             <View style={styles.historyCard}>
               <View style={styles.historyLeft}>
-                <View style={[styles.receiptIconBox, { backgroundColor: "rgba(255,255,255,0.05)", borderColor: C.cardBorder }]}>
+                <View style={[styles.receiptIconBox, { backgroundColor: isDark ? "rgba(255,255,255,0.05)" : "#F2F2F7", borderColor: C.cardBorder }]}>
                   <Ionicons name="receipt-outline" size={18} color={C.muted} />
                 </View>
                 <View>
@@ -612,19 +607,13 @@ export function MemberMembershipScreenView(_props?: any) {
                           </Text>
                         </View>
 
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel="View Receipt"
-                          onPress={openReceipt}
-                          disabled={!isPaidItem || isGenerating}
-                          style={styles.downloadReceiptBtn}
-                        >
+                        <View style={styles.downloadReceiptBtn}>
                           {isGenerating ? (
                             <ActivityIndicator size="small" color={C.muted} />
                           ) : (
                             <Ionicons name="document-text-outline" size={16} color={C.muted} />
                           )}
-                        </Pressable>
+                        </View>
                       </View>
                     </Pressable>
                   )}
@@ -634,12 +623,6 @@ export function MemberMembershipScreenView(_props?: any) {
           )}
         </View>
       </ScrollView>
-
-      {/* ── Floating Ask Gemini Pill ── */}
-      <View style={styles.floatingGeminiPill}>
-        <Ionicons name="sparkles" size={13} color="#007AFF" />
-        <Text style={styles.floatingGeminiText}>Ask Gemini</Text>
-      </View>
 
       {/* ── Digital Pass Modal (Real QR Code) ── */}
       <Modal
@@ -693,17 +676,33 @@ export function MemberMembershipScreenView(_props?: any) {
               </View>
             </View>
 
-            {/* QR Scanner Display with Real Scannable QR */}
+            {/* Secure Dynamic Pass Notice (replaces static plaintext PII QR) */}
             <View style={styles.passQrContainer}>
-              <View style={styles.passQrBox}>
-                <QRCode
-                  value={passQrValue}
-                  size={160}
-                  backgroundColor="#FFFFFF"
-                  color="#1C1C1E"
-                />
+              <View
+                style={[
+                  styles.passQrBox,
+                  { padding: 20, alignItems: "center", justifyContent: "center", gap: 8, width: 220 },
+                ]}
+              >
+                <Ionicons name="shield-checkmark-outline" size={40} color="#E91E63" />
+                <Text style={{ color: C.ink, fontWeight: "700", fontSize: 13, textAlign: "center" }}>
+                  Dynamic Pass Required
+                </Text>
+                <Text style={{ color: C.muted, fontSize: 11.5, textAlign: "center", lineHeight: 16 }}>
+                  For your privacy, static QR codes containing member details are disabled. Open Attendance to use NFC tap or a rotating 45-second single-use QR pass.
+                </Text>
               </View>
-              <Text style={styles.passQrHint}>Scan at reception turnstile kiosk</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Open live attendance pass"
+                style={[styles.passCloseBtn, { backgroundColor: "#E91E63", marginTop: 10, paddingHorizontal: 18 }]}
+                onPress={() => {
+                  setDigitalPassModalOpen(false);
+                  navigation.navigate("MemberAttendance");
+                }}
+              >
+                <Text style={[styles.passCloseBtnText, { color: "#FFFFFF" }]}>Open Live NFC / QR Pass</Text>
+              </Pressable>
             </View>
 
             {/* Validity details */}
@@ -763,7 +762,7 @@ export function MemberMembershipScreenView(_props?: any) {
                   {selectedCheckoutPlan.features.map((feat, idx) => (
                     <View key={idx} style={styles.featureItemRow}>
                       <Ionicons name="checkmark-circle" size={16} color={C.green} />
-                      <Text style={[styles.featureItemText, { color: C.white }]}>{feat}</Text>
+                      <Text style={[styles.featureItemText, { color: C.ink }]}>{feat}</Text>
                     </View>
                   ))}
                 </View>
@@ -839,7 +838,13 @@ export function MemberMembershipScreenView(_props?: any) {
 }
 
 // ─── Stylesheet ───────────────────────────────────────────────────────────────
-const styles = StyleSheet.create({
+function createStyles(C: ReturnType<typeof getMemberC>, isDark: boolean) {
+  const insetBg = isDark ? "rgba(255, 255, 255, 0.05)" : "#F2F2F7";
+  const headerControlBg = isDark ? C.card : "#F2F2F7";
+  const trackBg = isDark ? "rgba(255, 255, 255, 0.14)" : "rgba(0, 0, 0, 0.12)";
+  const modalBackdropBg = isDark ? "rgba(0, 0, 0, 0.8)" : "rgba(0, 0, 0, 0.45)";
+
+  return StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: C.bg,
@@ -867,7 +872,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 12,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: headerControlBg,
     borderWidth: 1,
     borderColor: C.cardBorder,
     alignItems: "center",
@@ -876,7 +881,7 @@ const styles = StyleSheet.create({
   pageTitle: {
     fontSize: 24,
     fontWeight: "800",
-    color: C.white,
+    color: C.ink,
     letterSpacing: -0.5,
   },
   pageSubtitle: {
@@ -891,7 +896,7 @@ const styles = StyleSheet.create({
   searchBar: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: C.card,
+    backgroundColor: headerControlBg,
     borderWidth: 1,
     borderColor: C.cardBorder,
     borderRadius: 12,
@@ -901,7 +906,7 @@ const styles = StyleSheet.create({
     minWidth: 200,
   },
   searchInput: {
-    color: C.white,
+    color: C.ink,
     fontSize: 13,
     flex: 1,
     padding: 0,
@@ -911,7 +916,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 7,
-    backgroundColor: C.card,
+    backgroundColor: headerControlBg,
     borderWidth: 1,
     borderColor: C.cardBorder,
     borderRadius: 12,
@@ -919,7 +924,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   datePillText: {
-    color: C.white,
+    color: C.ink,
     fontSize: 13,
     fontWeight: "600",
   },
@@ -927,7 +932,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: C.card,
+    backgroundColor: headerControlBg,
     borderWidth: 1,
     borderColor: C.cardBorder,
     alignItems: "center",
@@ -1012,7 +1017,7 @@ const styles = StyleSheet.create({
   currentPlanTitle: {
     fontSize: 28,
     fontWeight: "800",
-    color: C.white,
+    color: C.ink,
     letterSpacing: -0.5,
   },
   currentPlanSubtitle: {
@@ -1054,7 +1059,7 @@ const styles = StyleSheet.create({
   leftRingCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderWidth: 1,
     borderColor: C.cardBorder,
     borderRadius: 18,
@@ -1073,7 +1078,7 @@ const styles = StyleSheet.create({
     height: 96,
     borderRadius: 48,
     borderWidth: 6,
-    borderColor: "#1C1C1E",
+    borderColor: trackBg,
     alignItems: "center",
     justifyContent: "center",
     position: "relative",
@@ -1097,7 +1102,7 @@ const styles = StyleSheet.create({
   ringCenterNumber: {
     fontSize: 22,
     fontWeight: "800",
-    color: C.white,
+    color: C.ink,
   },
   ringCenterLabel: {
     fontSize: 8,
@@ -1115,7 +1120,7 @@ const styles = StyleSheet.create({
   periodPlanName: {
     fontSize: 16,
     fontWeight: "800",
-    color: C.white,
+    color: C.ink,
   },
   periodDaysCompleted: {
     fontSize: 12,
@@ -1135,7 +1140,7 @@ const styles = StyleSheet.create({
   miniStatCard: {
     flex: 1,
     minWidth: 120,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderWidth: 1,
     borderColor: C.cardBorder,
     borderRadius: 14,
@@ -1154,13 +1159,13 @@ const styles = StyleSheet.create({
   miniStatVal: {
     fontSize: 18,
     fontWeight: "800",
-    color: C.white,
+    color: C.ink,
     letterSpacing: -0.5,
   },
   miniStatValSmall: {
     fontSize: 12,
     fontWeight: "700",
-    color: C.white,
+    color: C.ink,
   },
   miniStatKey: {
     fontSize: 11,
@@ -1196,9 +1201,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderWidth: 1,
-    borderColor: "#1C1C1E",
+    borderColor: C.cardBorder,
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 10,
@@ -1206,7 +1211,7 @@ const styles = StyleSheet.create({
   viewPassBtnText: {
     fontSize: 13,
     fontWeight: "700",
-    color: C.white,
+    color: C.ink,
   },
   upgradePlanBtn: {
     borderWidth: 1,
@@ -1228,14 +1233,14 @@ const styles = StyleSheet.create({
   },
   autoRenewLabel: {
     fontSize: 13,
-    color: C.white,
+    color: C.ink,
     fontWeight: "600",
   },
   toggleTrack: {
     width: 42,
     height: 24,
     borderRadius: 12,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: trackBg,
     justifyContent: "center",
     paddingHorizontal: 2,
     ...(Platform.OS === "web" ? ({ cursor: "pointer" } as any) : {}),
@@ -1262,7 +1267,7 @@ const styles = StyleSheet.create({
   plansSectionTitle: {
     fontSize: 22,
     fontWeight: "800",
-    color: C.white,
+    color: C.ink,
   },
   plansSectionSubtitle: {
     fontSize: 13,
@@ -1303,7 +1308,7 @@ const styles = StyleSheet.create({
     borderColor: C.primary,
     shadowColor: C.primary,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
+    shadowOpacity: isDark ? 0.25 : 0.14,
     shadowRadius: 18,
   },
   popularBadgeWrap: {
@@ -1326,7 +1331,7 @@ const styles = StyleSheet.create({
   planCardTitle: {
     fontSize: 16,
     fontWeight: "800",
-    color: C.white,
+    color: C.ink,
   },
   planPriceRow: {
     flexDirection: "row",
@@ -1335,7 +1340,7 @@ const styles = StyleSheet.create({
   planPriceAmount: {
     fontSize: 28,
     fontWeight: "900",
-    color: C.white,
+    color: C.ink,
     letterSpacing: -1,
   },
   planPriceDuration: {
@@ -1348,7 +1353,7 @@ const styles = StyleSheet.create({
     color: C.muted,
   },
   visitsPill: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderRadius: 20,
     paddingHorizontal: 12,
     paddingVertical: 5,
@@ -1406,7 +1411,7 @@ const styles = StyleSheet.create({
   historySectionTitle: {
     fontSize: 18,
     fontWeight: "800",
-    color: C.white,
+    color: C.ink,
   },
   historyCard: {
     flexDirection: "row",
@@ -1438,7 +1443,7 @@ const styles = StyleSheet.create({
   historyPlanTitle: {
     fontSize: 15,
     fontWeight: "700",
-    color: C.white,
+    color: C.ink,
   },
   historyPlanDates: {
     fontSize: 12,
@@ -1453,7 +1458,7 @@ const styles = StyleSheet.create({
   historyPriceText: {
     fontSize: 18,
     fontWeight: "800",
-    color: C.white,
+    color: C.ink,
   },
   paidBadge: {
     backgroundColor: C.greenBg,
@@ -1473,35 +1478,10 @@ const styles = StyleSheet.create({
     padding: 4,
   },
 
-  // ── Floating Gemini Pill
-  floatingGeminiPill: {
-    position: "absolute",
-    bottom: 20,
-    right: 28,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    backgroundColor: "#1C1C1E",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.12)",
-    borderRadius: 24,
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    shadowColor: "#000000",
-    shadowOpacity: 0.4,
-    shadowRadius: 10,
-    elevation: 10,
-  },
-  floatingGeminiText: {
-    color: C.white,
-    fontWeight: "600",
-    fontSize: 13,
-  },
-
   // ── Modals
   modalBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.8)",
+    backgroundColor: modalBackdropBg,
     alignItems: "center",
     justifyContent: "center",
     padding: 20,
@@ -1509,7 +1489,7 @@ const styles = StyleSheet.create({
   passModalCard: {
     width: "100%",
     maxWidth: 420,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: C.card,
     borderWidth: 1,
     borderColor: C.cardBorder,
     borderRadius: 24,
@@ -1530,14 +1510,16 @@ const styles = StyleSheet.create({
   passGymName: {
     fontSize: 20,
     fontWeight: "900",
-    color: C.white,
+    color: C.ink,
     marginTop: 2,
   },
   modalCloseCircle: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
+    borderWidth: 1,
+    borderColor: C.cardBorder,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1545,7 +1527,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 14,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     padding: 14,
     borderRadius: 16,
     borderWidth: 1,
@@ -1567,7 +1549,7 @@ const styles = StyleSheet.create({
   passMemberName: {
     fontSize: 15,
     fontWeight: "800",
-    color: C.white,
+    color: C.ink,
   },
   passMemberId: {
     fontSize: 12,
@@ -1581,7 +1563,9 @@ const styles = StyleSheet.create({
   },
   passQrContainer: {
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: insetBg,
+    borderWidth: 1,
+    borderColor: C.cardBorder,
     borderRadius: 18,
     padding: 20,
     gap: 8,
@@ -1591,7 +1575,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   passQrHint: {
-    color: "#F2F2F7",
+    color: C.muted,
     fontSize: 11,
     fontWeight: "600",
   },
@@ -1607,11 +1591,11 @@ const styles = StyleSheet.create({
   passValVal: {
     fontSize: 13,
     fontWeight: "700",
-    color: C.white,
+    color: C.ink,
     marginTop: 2,
   },
   passCloseBtn: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderWidth: 1,
     borderColor: C.cardBorder,
     borderRadius: 50,
@@ -1620,7 +1604,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   passCloseBtnText: {
-    color: C.white,
+    color: C.ink,
     fontWeight: "700",
     fontSize: 14,
   },
@@ -1629,7 +1613,7 @@ const styles = StyleSheet.create({
   checkoutModalCard: {
     width: "100%",
     maxWidth: 440,
-    backgroundColor: "#1C1C1E",
+    backgroundColor: C.card,
     borderWidth: 1,
     borderColor: C.cardBorder,
     borderRadius: 24,
@@ -1644,7 +1628,7 @@ const styles = StyleSheet.create({
   checkoutModalTitle: {
     fontSize: 20,
     fontWeight: "800",
-    color: C.white,
+    color: C.ink,
   },
   checkoutModalSubtitle: {
     fontSize: 13,
@@ -1652,7 +1636,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   checkoutFeaturesList: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     padding: 14,
     borderRadius: 16,
     borderWidth: 1,
@@ -1668,13 +1652,13 @@ const styles = StyleSheet.create({
     color: C.muted,
   },
   txInput: {
-    backgroundColor: "#1C1C1E",
+    backgroundColor: insetBg,
     borderWidth: 1,
     borderColor: C.cardBorder,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    color: C.white,
+    color: C.ink,
     fontSize: 13,
     ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as any) : {}),
   },
@@ -1695,7 +1679,7 @@ const styles = StyleSheet.create({
   checkoutTotalVal: {
     fontSize: 22,
     fontWeight: "900",
-    color: C.white,
+    color: C.ink,
   },
   checkoutNoticeBox: {
     flexDirection: "row",
@@ -1733,3 +1717,4 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
 });
+}

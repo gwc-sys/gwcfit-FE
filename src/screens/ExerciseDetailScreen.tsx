@@ -2,7 +2,7 @@ import type * as React from "react";
 import { ExerciseDetailScreenView } from "./ExerciseDetailScreen.presentation";
 import { styles } from "./ExerciseDetailScreen.styles";
 import { useEffect, useMemo, useState } from "react";
-import { ImageBackground, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Check, Clock, Flame, MoreVertical, Pause, Play, RotateCcw } from "../components/icons";
